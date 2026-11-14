@@ -1250,7 +1250,7 @@ Tanda T11 de la revisión contra `DESIGN.md` (inventario I1), elegida por el usu
 - En una captura a 375 px los títulos del panel se vieron casi blancos en el marco claro. Era el arnés (el tema se fuerza después de cargar): medido de nuevo, el color era `ink` en los dos temas.
 
 ### ⚠️ NO verificado
-- **Producción:** todo se miró en local. Sin push al escribir esto.
+- **Producción:** todo se miró en local, no en el sitio desplegado. Subido después de escribir esto: `c65c1e3`, CI #101 y Deploy #97 (smoke y E2E) en verde, SonarCloud en OK con 0 issues abiertas.
 - **Estados que no se vieron en Chrome** (los cubren los tests, no una captura): la donación confirmada, pendiente y rechazada; la cuenta de Mercado Pago vinculada, caída y la confirmación de desvincular (en local no hay credenciales de OAuth); la vinculación exitosa; "Tu cuenta se borró"; la grilla de Momentos con fotos y su publicación abierta (el seed no trae fotos y no se sube nada); los resultados de "Buscar en el mapa" (no se llamó a Nominatim); los esqueletos de carga.
 - 768 y 1024 px no se miraron. Lo táctil (arrastrar la hoja, el pin del mapa), tampoco: no hay dispositivo.
 - El contraste no se midió con el script de 2c: los tokens usados están entre los que mide `paletteContrast.test.ts`.
@@ -1258,3 +1258,9 @@ Tanda T11 de la revisión contra `DESIGN.md` (inventario I1), elegida por el usu
 - "Proyectos patrocinados" con "Proponer" al lado ocupa dos renglones en el marco de 358 px útiles; a 375 px reales debería entrar en uno, no se midió.
 - **Sin tocar:** `FollowListModal` sigue escribiendo "Argentina" cuando la persona no cargó su ubicación (un dato de relleno, como los que T10 sacó del mapa).
 - `DeleteAccountSection` y `CvSection` (dentro de los perfiles) siguen con su botón propio: no estaban en la lista de T11.
+
+### Decisiones del usuario al cierre (14/11), sin hacer
+- Los tres globitos verdes de Notificaciones ("acuerdo cerrado", "te sumaste al equipo", "ONG validada") pasan a gris.
+- Los mensajes "$100" y "$500.000" del monto mínimo y máximo se unifican a "$ 100" y "$ 500.000" (texto del backend).
+- La próxima tanda es T8 (crear un voluntariado en 5 pasos).
+- Este commit de documentación queda local, sin push, por decisión del usuario: se sube con el próximo.
