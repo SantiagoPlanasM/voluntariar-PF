@@ -231,10 +231,21 @@ En este orden:
 7. [x] **T9: reseñas y filtros como hojas** (§340, 14/11): `ReviewsModal` y `FilterModal` usan `Sheet`. Reseñas
    con "Participó en … · mes y año" y "Reseñas de personas que participaron", sin el chip "Excelente / Muy
    bueno" ni colores fijos. Filtros con `aria-pressed`, sin colores en `style` y "Mostrar 1 voluntariado".
-   Commit local, **sin push** (falta el OK). **Nada se vio en el navegador**: lo que más importa mirar es que la
-   hoja de filtros quede por encima del mapa de Explorar.
-8. **Lo próximo:** otra tanda de diseño (T8, T10–T13), o lo que siga de la Etapa 3: reputación (antes, que el
-   usuario defina qué se mide) o empleados de empresa con cupos reservados. Elige el usuario.
+   En producción (`37f104f`, CI #98, Deploy #94, SonarCloud en OK con 0 issues). **Nada se vio en el
+   navegador**: lo que más importa mirar es que la hoja de filtros quede por encima del mapa de Explorar.
+8. **Lo próximo: mirar en Chrome lo del 14/11** (§337–§340, todo en producción y nada visto): a 375 y 1440 px,
+   en claro y oscuro. En orden: la hoja de filtros sobre el mapa de Explorar; la hoja de reseñas; el detalle
+   del voluntariado de la ONG (cabecera con título largo y dos botones a 375 px, renglón de las horas);
+   "Impacto"; propuestas de patrocinio; el diálogo de retirar una propuesta; y los botones que pasaron de verde
+   a negro (T5).
+9. **Para decidir con el usuario** (quedó sin respuesta el 14/11):
+   - "KPI" o "indicador" en los controles de "Impacto".
+   - Los globitos verdes de "acuerdo cerrado", "te sumaste al equipo" y "ONG validada" en Notificaciones.
+   - Un monto con centavos: `$ 99,5` (como quedó) o `$ 99,50`.
+   - Los mensajes "$100" y "$500.000" del monto mínimo y máximo (texto del backend, toca los dos lados).
+10. **Después:** otra tanda de diseño (T8 crear en 5 pasos, T10 mapa, T11 pantallas sueltas, T12 insignia de
+    verificada con backend, T13 sumar pantallas a `DESIGN.md`), o lo que siga de la Etapa 3: reputación (antes,
+    que el usuario defina qué se mide) o empleados de empresa con cupos reservados. Elige el usuario.
 
 ## Devolución de los directores (5/11)
 
