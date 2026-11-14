@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Sparkles, Zap, Calendar, Laptop, MapPin, Check, Globe } from 'lucide-react';
 import { Project } from '../../lib/api';
 import { normalizeText } from '../../lib/format';
-import { CATEGORY_COLORS } from './ProjectMap';
+import { FILTER_CATEGORIES } from '../volunteering/filterCategories';
 import { Button } from '../ui/Button';
 import { Sheet } from '../ui/Sheet';
 
@@ -199,7 +199,7 @@ export function FilterModal({
             )}
           </div>
           <div className="flex flex-wrap gap-2">
-            {Object.keys(CATEGORY_COLORS).map(name => {
+            {FILTER_CATEGORIES.map(name => {
               const isSelected = draft.categories.includes(name);
               return (
                 <button key={name} type="button" aria-pressed={isSelected} onClick={() => toggleCategory(name)}

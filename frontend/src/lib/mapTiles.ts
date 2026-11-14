@@ -13,8 +13,28 @@ export const TILE_ATTRIBUTION = '© <a href="https://www.openstreetmap.org/copyr
 // Coordenadas base de Córdoba Capital
 export const DEFAULT_CENTER = { lat: -31.4201, lng: -64.1888 };
 
+// Lo que se ve mientras cargan los mosaicos: un gris claro como el del mapa. No sale de los tokens porque los
+// mosaicos son claros también en el tema oscuro (lo mismo vale para los pines, más abajo).
+export const MAP_BACKGROUND = '#f1f3f4';
+
 export function addBaseTiles(map: L.Map) {
+  // Fondo y tipografía del contenedor: la hoja de Leaflet pone gris `#ddd` y Helvetica. Antes lo pisaba un
+  // `<style>` con `!important` repetido en cada mapa.
+  const el = map.getContainer();
+  el.style.backgroundColor = MAP_BACKGROUND;
+  el.style.fontFamily = 'inherit';
   return L.tileLayer(TILE_URL, { maxZoom: 19, attribution: TILE_ATTRIBUTION }).addTo(map);
+}
+
+/** El punto de "mi ubicación": tinta con borde blanco y un pulso alrededor. */
+export function createUserIcon() {
+  const html = `
+    <div class="relative flex items-center justify-center">
+      <div class="w-4 h-4 bg-[#0F1419] rounded-full border-2 border-white shadow-md z-10"></div>
+      <div class="absolute w-8 h-8 bg-[#0F1419] rounded-full opacity-25 animate-ping"></div>
+    </div>
+  `;
+  return L.divIcon({ html, className: 'user-loc-pin', iconSize: [16, 16], iconAnchor: [8, 8] });
 }
 
 export function createPinIcon(bg: string, isSelected: boolean) {

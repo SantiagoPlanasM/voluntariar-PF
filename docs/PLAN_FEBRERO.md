@@ -241,7 +241,7 @@ En este orden:
    En producción (`3cdfeaa`, CI #99, Deploy #95, SonarCloud en OK con 0 issues). Vistos y sin tocar, para sumar
    a sus tandas:
    - T10 (mapa): a 375 px el botón flotante "Lista" tapa la tarjeta del voluntariado elegido; el mapa dice
-     "10 proyectos" y los filtros "12 voluntariados".
+     "10 proyectos" y los filtros "12 voluntariados". **Corregido en §343.**
    - T8 (crear): "Continuar" sigue con la paleta vieja y en oscuro queda gris, distinto de "Publicar".
    - T11 (sueltas): en el perfil de la empresa a 375 px el título de cada proyecto patrocinado se corta mucho y el
      tacho de "retirar" no tiene `aria-label`; en el inicio, la etiqueta del puntaje dice "1 reseñas".
@@ -250,10 +250,14 @@ En este orden:
    - [x] Un monto con centavos va con dos decimales: `$ 99,50` (§342).
    - [ ] Los globitos verdes de "acuerdo cerrado", "te sumaste al equipo" y "ONG validada" en Notificaciones.
    - [ ] Los mensajes "$100" y "$500.000" del monto mínimo y máximo (texto del backend, toca los dos lados).
-10. **Lo próximo: T10, el mapa** (elegido por el usuario el 14/11). `ProjectMap` es la pantalla con más deuda (95
-    clases de la paleta vieja, botones de 28 a 36 px, `rounded-3xl`, "Ver Proyecto", `CATEGORY_COLORS` que sobra).
-    Sumar lo visto en §341: a 375 px "Lista" tapa la tarjeta del voluntariado elegido, y "10 proyectos" contra
-    "12 voluntariados". **Después:** T8 (crear en 5 pasos), T11 (pantallas sueltas), T12 (insignia de verificada,
+10. [x] **T10: el mapa** (§343, 14/11; elegido por el usuario): `ProjectMap` (chico y ampliado) con los tokens y los
+    componentes comunes, sin la paleta vieja ni colores por categoría; "voluntariados" en vez de "proyectos";
+    botones de ícono con nombre accesible; un solo "Cerrar"; filtros con `aria-pressed`; los pines tienen nombre.
+    Lo visto en §341, corregido: en la vista de mapa la pantalla mide lo que se ve y el mapa llena lo que deja la
+    cabecera, así "Lista" no tapa la tarjeta del elegido; y el mapa dice "10 en el mapa · 2 remotos". Visto en
+    Chrome local a 375 y 1440 px, claro y oscuro. **Sin push.** No se hizo: marcadores con la foto (lo pide el
+    diseño) ni unificar las categorías de los filtros con las del alta.
+11. **Después** (elige el usuario): T8 (crear en 5 pasos), T11 (pantallas sueltas), T12 (insignia de verificada,
     con backend), T13 (sumar pantallas a `DESIGN.md`), o la Etapa 3: reputación (antes, que el usuario defina qué
     se mide) o empleados de empresa con cupos reservados.
 

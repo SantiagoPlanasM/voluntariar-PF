@@ -280,7 +280,9 @@ describe('superficies blancas con opacidad en modo oscuro', () => {
         if (!SOBRE_FOTO.has(key) && !hasDark(m[1])) missing.push(key);
       }
     }
-    expect(seen).toBeGreaterThan(5); // si no encuentra ninguna, el test no probaría nada
+    // Si no encuentra ninguna, el test no probaría nada. Eran más de cinco: casi todas estaban en el mapa, que desde
+    // T10 (§343) usa `bg-surface`. Queda la del carrusel.
+    expect(seen).toBeGreaterThan(0);
     expect([...new Set(missing)]).toEqual([]);
   });
 

@@ -1155,3 +1155,55 @@ Dos de las cuatro decisiones pendientes del punto 9 de "Para retomar", tomadas p
 - Los montos negativos se escriben `$ -99,50` (signo después del `$`). Ya era así; hoy ninguna pantalla muestra montos negativos.
 - Sin push al escribir esto.
 - **Siguen sin decidir** (punto 9): los globitos verdes de Notificaciones y los mensajes "$100" / "$500.000" del monto mínimo y máximo (texto del backend).
+
+
+## 343. El mapa de Explorar con los tokens (T10)
+
+Tanda T10 de la revisión contra `DESIGN.md`, elegida por el usuario el 14/11. `ProjectMap` era la pantalla con más deuda (hallazgos B5, B6, B7, B8 e I1) y sumaba lo visto en §341.
+
+### Qué se hizo
+- **`ProjectMap.tsx` reescrito** (de 835 a 577 líneas), el mapa chico y el ampliado:
+  - Sin la paleta vieja (`gray-`, `bg-white/NN`), sin `rounded-3xl`, sin sombras con nombre ni `backdrop-blur`: lo que flota sobre el mapa es `bg-surface` con borde `hairline` y la sombra `--elev-popover`. Queda un solo color fijo, la tinta de los pines (`#0F1419`), porque el mapa es claro también en oscuro.
+  - Se fueron `CATEGORY_COLORS` y `getCategoryColor` (todas las categorías tenían el mismo color). La lista de categorías para filtrar pasó a `volunteering/filterCategories.ts` (`FILTER_CATEGORIES`); la usan el mapa ampliado y `FilterModal`.
+  - Lo repetido en los dos mapas quedó en una pieza: `useLocate` ("Centrar en mi ubicación"), `MapControls` y `SelectedCard`.
+  - **Textos:** "voluntariados" en vez de "proyectos". La pastilla dice **"10 en el mapa · 2 remotos"**: los remotos no tienen lugar y se cuentan aparte, así el número cierra con el de los filtros (en §341 decía "10 proyectos" contra "12 voluntariados"). El diálogo se llama "Mapa de voluntariados" y dice "N en el mapa" o "N de M en el mapa"; "Ver voluntariado" (antes "Ver" y "Ver Proyecto"); "No hay voluntariados en esas categorías" con "Ver todos".
+  - **Accesibilidad:** los botones de ícono tienen `aria-label` (solo tenían `title`) y `type="button"`; el zoom usa íconos en vez de los caracteres "+" y "−"; "Cerrar detalle" mide 44 px (medía 24); el diálogo tiene un solo "Cerrar" (había dos, uno por tamaño de pantalla); los filtros de categoría llevan `aria-pressed` y "Todos" está siempre; cada pin lleva el título del voluntariado como nombre (Leaflet lo hace botón, pero no tenía nombre); la foto de la tarjeta lleva `alt` vacío (el título está al lado).
+  - **Tarjeta del elegido:** título (hasta dos renglones), ONG y lugar, cada uno en su renglón, y el botón a lo ancho. Sin textos de relleno: antes decía "Organización Solidaria", "Córdoba" o "General" cuando faltaba el dato.
+  - El aviso de "no hay" del mapa ampliado solo aparece con un filtro elegido (antes también en un mapa vacío, hablando de categorías que nadie eligió).
+  - El diálogo pasó de `z-[99999]` a `z-50`, como las hojas: el aviso de "tu navegador no permite ubicarte" (`z-[60]`) ya no queda tapado.
+  - En el mapa chico los cuatro controles van de a dos por renglón.
+- **`lib/mapTiles.ts`:** `addBaseTiles` pone el fondo y la tipografía en el contenedor (antes, un `<style>` con `!important` repetido en cada mapa) y `createUserIcon` dibuja el punto del usuario. El selector de ubicación del alta (`LocationPicker`) recibe el mismo fondo.
+- **`ExploreScreen`, lo visto en §341 ("Lista" tapaba la tarjeta del elegido):** en la vista de mapa la pantalla mide lo que se ve (sin la barra de abajo en el celular), el mapa llena lo que deja la cabecera (`flex-1`, mínimo 280 px) y el relleno de abajo es el lugar del botón flotante. Antes el mapa medía `68vh` con `!important`. El mapa chico avisa a Leaflet cuando cambia su tamaño (`ResizeObserver`), porque la cabecera crece con los filtros elegidos.
+- `paletteContrast.test.ts`: la guarda "encontró más de 5 `bg-white/NN`" pasó a "más de 0": casi todos estaban en el mapa.
+- Docs: `FRONTEND_CONTEXT.md`, `PLAN_FEBRERO.md` y `CLAUDE.md` (conteos).
+
+### Verificación
+- Rojo → verde: los 28 tests de la primera versión de `ProjectMapPanel.test.tsx` fallaron contra el mapa viejo. Uno de ellos ("con voluntariados no muestra el aviso") es un rojo débil: fallaba porque el diálogo todavía tenía el nombre viejo.
+- Frontend: **1642**/1642 (antes 1599; +43), `typecheck` sin errores. Cobertura: sentencias 92,89 %, ramas 89,54 %, funciones 90,51 %, líneas 95,20 %.
+- `npm audit`: 0 en los dos paquetes.
+- Mutación (41 mutantes sobre `ProjectMap`, `mapTiles`, `ExploreScreen` y `filterCategories`, con corrida de control en verde): 38 muertos en la primera pasada. Uno no dio un resultado válido (la corrida no devolvió resumen) y repetido murió. Los 2 vivos se cubrieron con un test cada uno y murieron: "Ver voluntariado no cierra el diálogo" (en Explorar el diálogo se va igual porque la pantalla se desmonta) y "una categoría menos".
+- **En Chrome local** (API y Vite locales, la base de prueba de §341), claro y oscuro:
+  - Vista de mapa, con medición de rectángulos (tarjeta contra "Lista", tarjeta contra controles, pastilla contra controles, mapa contra "Lista") y de scroll: 375×640 y 375×812 con y sin un filtro, 390×844, 768×1024 con filtro y 1440. Sin superposiciones y sin scroll de página en ninguno.
+  - Mapa ampliado a 375 y 1440 px: abierto, con un filtro y un pin elegido, y con una categoría vacía.
+  - De paso, "Agregar indicador" (§342) a 375 px: entra (el botón termina en 343 de 358 px).
+- Saltos de línea: `ProjectMap.tsx` se reescribió y se volvió a dejar en CRLF; el resto, sin cambios.
+- Backend: no se tocó y no se corrió.
+
+### Errores propios
+- **Escribí el componente antes de ver los tests en rojo.** Lo corregí en el momento: guardé la versión nueva, puse la vieja, corrí los tests (28 de 28 en rojo) y volví a poner la nueva.
+- Los tests de los últimos ajustes (controles de a dos, alto del mapa en Explorar, `ResizeObserver`, `absolute inset-0`) se escribieron **después** del código, al verlo en el navegador. Los cubre la mutación, no un rojo previo.
+- El primer arreglo de "Lista" fue restar un alto fijo (`100dvh - 310px`): con un filtro elegido la cabecera crece y la tarjeta volvía a quedar tapada. Lo vi al medir a 812 px y lo cambié por el diseño con `flex`.
+- La primera versión de la tarjeta dejaba el lugar cortado ("Galpón Centr…") y, en un celular bajo, tapaba el botón "Alejar". Las dos cosas se vieron en la primera captura.
+- Un test nuevo buscaba `type="button"` con una expresión que se cortaba en las flechas `=>`; lo reescribí antes de correrlo.
+- Se cortó la conexión con la mutación corriendo en segundo plano. Al volver confirmé que seguía viva y esperé a que terminara antes de tocar el código (los mutantes se escriben sobre el archivo real).
+
+### ⚠️ NO verificado
+- **Producción:** todo se miró en local. Sin push al escribir esto.
+- Lo táctil: arrastrar y pellizcar el mapa, tocar los pines con el dedo. No hay dispositivo. Tampoco se probó el teclado sobre los pines (tienen nombre y Leaflet los hace botones; no se recorrieron con Tab).
+- Celulares de menos de 640 px de alto o apaisados: ahí el mínimo de 280 px del mapa gana y la página vuelve a tener scroll; no se midió.
+- 1440 px se miró en un marco achicado, con un alto que no es el de una pantalla real (1340 px).
+- "Centrar en mi ubicación" con permiso dado o negado en un navegador real (los tests usan un doble). Si el permiso se niega, el mapa vuelve al centro de Córdoba sin avisar: ya era así y no se cambió.
+- El contraste no se midió con el script de 2c: los tokens usados (`ink`, `ink-soft`, `ink-muted` sobre `surface` y `surface-soft`) están entre los que mide `paletteContrast.test.ts`.
+- **No se hizo**, y el diseño lo pide: los marcadores "con su foto" (siguen siendo pines de tinta).
+- **Sin tocar:** las categorías de los filtros (7, con "Construcción") no son las del formulario de alta (8, con "Arte y Cultura" y "Deportes"). Ya era así; quedó anotado en `filterCategories.ts`.
+- `frontend/src/app/components/FeedPostCard.test.tsx` tiene los saltos de línea mezclados desde antes de esta sesión; no se tocó.

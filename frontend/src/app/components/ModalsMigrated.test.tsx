@@ -100,12 +100,12 @@ describe('ReviewsModal', () => {
 });
 
 describe('ProjectMap: mapa ampliado', () => {
-  test('diálogo "Mapa de Voluntariados", el foco entra, Escape cierra y vuelve al botón que lo abrió', async () => {
+  test('diálogo "Mapa de voluntariados", el foco entra, Escape cierra y vuelve al botón que lo abrió', async () => {
     render(<MemoryRouter><ProjectMap projects={[project as never]} /></MemoryRouter>);
-    const opener = screen.getByTitle('Abrir mapa ampliado (Pop-up)');
+    const opener = screen.getByRole('button', { name: 'Abrir mapa ampliado' });
     opener.focus();
     fireEvent.click(opener);
-    const d = await screen.findByRole('dialog', { name: 'Mapa de Voluntariados' });
+    const d = await screen.findByRole('dialog', { name: 'Mapa de voluntariados' });
     expect(d.contains(document.activeElement)).toBe(true);
     fireEvent.keyDown(document.body, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
@@ -130,8 +130,8 @@ describe('ProjectMap: mapa ampliado', () => {
     expect(screen.queryByRole('button', { name: 'Cerrar detalle' })).not.toBeInTheDocument();
 
     await selectByPin();
-    fireEvent.click(screen.getByTitle('Abrir mapa ampliado (Pop-up)'));
-    const d = await screen.findByRole('dialog', { name: 'Mapa de Voluntariados' });
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir mapa ampliado' }));
+    const d = await screen.findByRole('dialog', { name: 'Mapa de voluntariados' });
     fireEvent.click(within(d).getByRole('button', { name: 'Cerrar detalle' }));
     expect(within(d).queryByRole('button', { name: 'Cerrar detalle' })).not.toBeInTheDocument();
   });

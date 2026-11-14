@@ -121,7 +121,7 @@ describe('<ProjectMap /> mosaicos y atribución', () => {
   test('mapa chico y ampliado: mosaicos de OpenStreetMap (no de Google ni de CARTO) con su atribución', () => {
     const tileLayer = vi.spyOn(L, 'tileLayer');
     const { container } = renderMap([P1]);
-    fireEvent.click(screen.getByTitle('Abrir mapa ampliado (Pop-up)'));
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir mapa ampliado' }));
     expect(tileLayer).toHaveBeenCalledTimes(2);
     for (const url of tileUrls(tileLayer)) {
       expect(url).toBe('https://tile.openstreetmap.org/{z}/{x}/{y}.png');
@@ -147,16 +147,16 @@ describe('<ProjectMap /> los remotos no van al mapa', () => {
   test('mapa chico: sin pin para los remotos (por modalidad o por "remoto"/"virtual" en la ubicación); híbrido sí', () => {
     const { container } = renderMap([P1, remoto, remotoPorTexto, virtual, hibrido]);
     expect(pins(container)).toHaveLength(2);
-    expect(screen.getByText('2 proyectos')).toBeInTheDocument();
+    expect(screen.getByText('2 en el mapa · 3 remotos')).toBeInTheDocument();
   });
 
   test('mapa ampliado: tampoco; el título y los conteos por categoría no los cuentan', () => {
     renderMap([P1, P2, remoto, remotoPorTexto]);
-    fireEvent.click(screen.getByTitle('Abrir mapa ampliado (Pop-up)'));
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir mapa ampliado' }));
     expect(pins(modalRoot())).toHaveLength(2);
-    expect(screen.getByText('2 proyectos solidarios geolocalizados')).toBeInTheDocument();
-    expect(screen.getByTitle('Filtrar por Educación (1 proyectos)')).toBeInTheDocument();
-    expect(screen.getByTitle('Filtrar por Salud (1 proyectos)')).toBeInTheDocument();
+    expect(screen.getByText('2 en el mapa')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Educación (1)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Salud (1)' })).toBeInTheDocument();
   });
 });
 
@@ -198,10 +198,10 @@ describe('<ProjectMap /> encuadra los pines', () => {
   test('mapa ampliado sin pin elegido: encuadra; con el filtro de categoría, encuadra los que quedan', () => {
     renderMap([P1, P2, LEJOS]);
     fitBounds.mockClear();
-    fireEvent.click(screen.getByTitle('Abrir mapa ampliado (Pop-up)'));
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir mapa ampliado' }));
     expect(fitBounds).toHaveBeenCalledTimes(1);
     expect(bounds(fitBounds.mock.calls[0])).toEqual([-31.41, -64.19, -30.889557, -62.646618]);
-    fireEvent.click(screen.getByTitle('Filtrar por Salud (1 proyectos)'));
+    fireEvent.click(screen.getByRole('button', { name: 'Salud (1)' }));
     expect(fitBounds).toHaveBeenCalledTimes(2);
     expect(bounds(fitBounds.mock.calls[1])).toEqual([-31.41, -64.19, -31.41, -64.19]);
   });
@@ -210,9 +210,9 @@ describe('<ProjectMap /> encuadra los pines', () => {
     const { container } = renderMap([P1, P2, LEJOS]);
     fireEvent.click(pins(container)[0]);
     fitBounds.mockClear();
-    fireEvent.click(screen.getByTitle('Abrir mapa ampliado (Pop-up)'));
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir mapa ampliado' }));
     expect(fitBounds).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByTitle('Filtrar por Salud (1 proyectos)'));
+    fireEvent.click(screen.getByRole('button', { name: 'Salud (1)' }));
     expect(fitBounds).toHaveBeenCalledTimes(1);
     expect(bounds(fitBounds.mock.calls[0])).toEqual([-31.41, -64.19, -31.41, -64.19]);
   });
@@ -244,7 +244,7 @@ describe('<ProjectMap /> mapa chico — marcadores', () => {
   test('"Centrar en mi ubicación" agrega un solo punto del usuario, que sobrevive a los redibujos', () => {
     mockGeolocation(-31.5, -64.3);
     const { container } = renderMap([P1, P2]);
-    fireEvent.click(screen.getByTitle('Centrar en mi ubicación'));
+    fireEvent.click(screen.getByRole('button', { name: 'Centrar en mi ubicación' }));
     expect(userPins(container)).toHaveLength(1);
     const userIcon = container.querySelector('.user-loc-pin') as HTMLElement;
     expect(userIcon.innerHTML).toContain('bg-[#0F1419]');
@@ -268,7 +268,7 @@ describe('<ProjectMap /> mapa chico — marcadores', () => {
 });
 
 describe('<ProjectMap /> mapa ampliado — marcadores', () => {
-  const openModal = () => fireEvent.click(screen.getByTitle('Abrir mapa ampliado (Pop-up)'));
+  const openModal = () => fireEvent.click(screen.getByRole('button', { name: 'Abrir mapa ampliado' }));
 
   test('abre con un pin por proyecto y respeta el seleccionado del mapa chico', () => {
     const { container } = renderMap([P1, P2]);
@@ -293,7 +293,7 @@ describe('<ProjectMap /> mapa ampliado — marcadores', () => {
     const { onSelectProject } = renderMap([P1, P2, P3]);
     openModal();
     expect(pins(modalRoot())).toHaveLength(3);
-    fireEvent.click(screen.getByTitle('Filtrar por Salud (1 proyectos)'));
+    fireEvent.click(screen.getByRole('button', { name: 'Salud (1)' }));
     const p = pins(modalRoot());
     expect(p).toHaveLength(1);
     fireEvent.click(p[0]);
@@ -310,11 +310,11 @@ describe('<ProjectMap /> mapa ampliado — marcadores', () => {
     renderMap([Q1, Q2]);
     openModal();
     marker.mockClear();
-    fireEvent.click(screen.getByTitle('Filtrar por Salud (1 proyectos)'));   // redibuja todo: deja [Q1]
-    fireEvent.click(screen.getByTitle('Quitar filtro: Salud'));              // vuelve a [Q1, Q2]
+    fireEvent.click(screen.getByRole('button', { name: 'Salud (1)' }));   // redibuja todo: deja [Q1]
+    fireEvent.click(screen.getByRole('button', { name: 'Salud (1)' }));              // vuelve a [Q1, Q2]
     const [, q2Completa] = dibujados().slice(-2);
     marker.mockClear();
-    fireEvent.click(screen.getByTitle('Filtrar por Educación (1 proyectos)')); // solo Q2: pasa a ser el primero
+    fireEvent.click(screen.getByRole('button', { name: 'Educación (1)' })); // solo Q2: pasa a ser el primero
     expect(pins(modalRoot())).toHaveLength(1);
     expect(dibujados()).toEqual([q2Completa]);
   });
@@ -325,7 +325,7 @@ describe('<ProjectMap /> mapa ampliado — marcadores', () => {
     openModal();
     const modal = modalRoot();
     expect(userPins(modal)).toHaveLength(0);
-    act(() => { fireEvent.click(modal.querySelector('[title="Centrar en mi ubicación"]')!); });
+    act(() => { fireEvent.click(modal.querySelector('[aria-label="Centrar en mi ubicación"]')!); });
     expect(userPins(modal)).toHaveLength(1);
     fireEvent.click(pins(modal)[0]);
     expect(userPins(modal)).toHaveLength(1);
@@ -338,7 +338,7 @@ describe('<ProjectMap />: sin geolocalización', () => {
     Object.defineProperty(navigator, 'geolocation', { configurable: true, value: undefined });
     const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
     render(<UiProvider><MemoryRouter><ProjectMap projects={[P1]} onSelectProject={vi.fn()} /></MemoryRouter></UiProvider>);
-    fireEvent.click(screen.getAllByTitle('Centrar en mi ubicación')[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Centrar en mi ubicación' })[0]);
     expect(await screen.findByRole('alert')).toHaveTextContent('Tu navegador no permite ubicarte en el mapa');
     expect(alertSpy).not.toHaveBeenCalled();
   });

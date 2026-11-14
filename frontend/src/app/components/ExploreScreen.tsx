@@ -144,8 +144,13 @@ export function ExploreScreen() {
   const shown = isVolunteer && recommendations.length > 0 && !hasActiveFilters ? genericProjects : filteredProjects;
 
   return (
-    <div className="min-h-screen bg-canvas md:bg-canvas-soft pb-24">
-      <div className="max-w-[760px] mx-auto px-3 md:px-6 pt-4 md:pt-8 flex flex-col gap-4">
+    // En la vista de mapa la pantalla mide justo lo que se ve (sin la barra de abajo en el celular) y el mapa llena
+    // lo que deja la cabecera, tenga los renglones que tenga. El relleno de abajo es el lugar del botón flotante
+    // "Lista": así nunca tapa la tarjeta del voluntariado elegido (visto a 375 px, §341).
+    <div className={`bg-canvas md:bg-canvas-soft ${mapView
+      ? 'flex flex-col min-h-[calc(100dvh-56px-env(safe-area-inset-bottom,0px))] md:min-h-dvh pb-[76px] md:pb-[92px]'
+      : 'min-h-screen pb-24'}`}>
+      <div className={`w-full max-w-[760px] mx-auto px-3 md:px-6 pt-4 md:pt-8 flex flex-col gap-4 ${mapView ? 'flex-1' : ''}`}>
         <h1 className="text-[22px] font-bold tracking-[-0.3px] px-1">Explorar</h1>
 
         {/* Búsqueda grande + filtros */}
@@ -230,7 +235,8 @@ export function ExploreScreen() {
           <InlineError message={loadError} onRetry={loadProjects} />
         ) : mapView ? (
           // Con error de carga no se dibuja: un mapa sin pines también diría "no hay nada" (REVISION S1).
-          <ProjectMap projects={filteredProjects} className="!h-[68vh] !rounded-2xl" />
+          // 280 px de mínimo: lo que ocupan los controles de arriba más la tarjeta de abajo.
+          <ProjectMap projects={filteredProjects} className="flex-1 min-h-[280px]" />
         ) : loading ? (
           <div role="status" aria-label="Cargando voluntariados" className="grid grid-cols-2 gap-x-2 gap-y-5">
             {Array.from({ length: 6 }).map((_, i) => (

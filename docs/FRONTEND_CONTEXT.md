@@ -85,9 +85,14 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
   - "Para vos" muestra hasta 6, y la lista general saca solo esas.
   - Filtros: `FilterModal` / `filterProjects()` (categoría, tipo, modalidad, costo y carga horaria de 2 o 5 h por semana; los fugaces siempre pasan). Compara con `normalizeText`. La hoja es una `Sheet`: cada opción lleva `aria-pressed`, la categoría elegida va en `bg-ink text-on-ink` (sin colores en `style`) y el botón cuenta en singular y plural ("Mostrar 1 voluntariado").
   - Con error, no dibuja el mapa.
+  - Vista de mapa: la pantalla mide lo que se ve y el mapa llena lo que deja la cabecera (`flex-1 min-h-[280px]`); el relleno de abajo (76 px, 92 en escritorio) es el lugar del botón flotante "Lista", que así no tapa la tarjeta del elegido.
 - **`ProjectMap`** (Leaflet + OpenStreetMap, `lib/mapTiles.ts`):
   - Un proyecto sin coordenadas va a un punto de respaldo estable, que sale del hash de su id. Los remotos no van al mapa (`isRemote`).
   - Los dos mapas encuadran todos los pines (`fitToProjects`, zoom hasta 13) y vuelven a encuadrar al filtrar.
+  - Con tokens: lo que flota es `bg-surface` con borde `hairline` y `--elev-popover`. El único color fijo es la tinta de los pines (`#0F1419`): el mapa es claro en los dos temas. El fondo y la tipografía del contenedor los pone `addBaseTiles`.
+  - Dice "N en el mapa" y, si hay remotos, "· N remotos". El alto lo pone quien lo usa por `className` (solo, 280 px); avisa a Leaflet si cambia de tamaño (`ResizeObserver`).
+  - Piezas comunes a los dos mapas: `useLocate`, `MapControls` y `SelectedCard` (título, ONG, lugar y "Ver voluntariado"; sin textos de relleno). Cada pin lleva el título como nombre.
+  - Mapa ampliado ("Mapa de voluntariados"): filtro por categoría con `aria-pressed` y "Todos"; las categorías salen de `volunteering/filterCategories.ts`, igual que en `FilterModal`.
 - **`LocationPicker`:** busca con `geocodeAddress` (Nominatim; una búsqueda por segundo, sin autocompletar), toca el mapa o arrastra el pin. Guarda 6 decimales.
 - **`ProjectDetails`:** los datos y la validación del comentario están en `volunteering/projectFacts.ts`.
   - Con fecha (§315), muestra cuándo es (`scheduleLabel`) y "Agregar a Google Calendar" / "Descargar .ics" (`projectEvent`). Con hora, evento con hora; sin hora, o varios días sin hora de fin, día completo.
@@ -253,7 +258,7 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
   - Si la carga se dispara desde varios lugares: `useLatestRequest()` (`start()` / `isLatest(req)`).
 - **Modales:** siempre `<Modal>` (`role="dialog"`, Escape, foco atrapado y devuelto), nunca un `div fixed` propio. Va con `labelledBy` o `label`.
   - Si cerrar puede perder datos: `closeOnOverlay={false}` y confirmar.
-  - `FilterModal` y el mapa ampliado usan `createPortal`, por encima de Leaflet.
+  - `FilterModal` y el mapa ampliado usan `createPortal`, por encima de Leaflet, con `z-50` (los avisos, `z-[60]`, quedan arriba).
   - No agregar listeners de Escape en `window`.
   - Las hojas usan `Sheet` (abajo en el celular, diálogo en escritorio).
 - **Accesibilidad:**
