@@ -39,6 +39,15 @@ const renderIt = () => render(<MemoryRouter><CompanyDashboard /></MemoryRouter>)
 describe('<CompanyDashboard />', () => {
   beforeEach(() => vi.mocked(api.empresas.dashboard).mockReset());
 
+  // T11 (§344), visto en Chrome a 375 px: el título quedaba en "Reforestación Ur…" al lado del chip del estado.
+  test('el título de cada proyecto usa hasta dos renglones, no se corta en uno', async () => {
+    vi.mocked(api.empresas.dashboard).mockResolvedValue(dashboard());
+    renderIt();
+    const titulo = (await screen.findAllByText('Reforestación Urbana'))[0];
+    expect(titulo.className).toContain('line-clamp-2');
+    expect(titulo.className).not.toContain('truncate');
+  });
+
   test('muestra los 4 KPIs con los valores del backend', async () => {
     vi.mocked(api.empresas.dashboard).mockResolvedValue(dashboard());
     renderIt();

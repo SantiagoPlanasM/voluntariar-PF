@@ -29,6 +29,16 @@ describe('<MercadoPagoAccountSection />', () => {
     expect(connect).toHaveBeenCalledTimes(1);
   });
 
+  // T11 (§344): un segundo clic mientras se pide la URL abriría dos autorizaciones.
+  test('mientras pide la URL de Mercado Pago, "Vincular" no se puede tocar de nuevo', async () => {
+    vi.spyOn(api.ngos.mercadopago, 'get').mockResolvedValue(state(null));
+    const connect = vi.spyOn(api.ngos.mercadopago, 'connect').mockReturnValue(new Promise(() => {}));
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'Vincular Mercado Pago' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Vincular Mercado Pago' })).toBeDisabled());
+    expect(connect).toHaveBeenCalledTimes(1);
+  });
+
   test('la sección tiene el ancla #mercadopago (el cartel del panel apunta ahí)', async () => {
     vi.spyOn(api.ngos.mercadopago, 'get').mockResolvedValue(state(null));
     const { container } = render(<MemoryRouter><MercadoPagoAccountSection /></MemoryRouter>);

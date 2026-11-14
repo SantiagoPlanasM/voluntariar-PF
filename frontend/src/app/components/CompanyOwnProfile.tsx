@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Loader2, Menu, Pencil, Plus, Save, X, Sprout, Send, Trash2 } from 'lucide-react';
+import { Menu, Pencil, Plus, Sprout, Send, Trash2 } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { api, Empresa, Patrocinio, Project } from '../../lib/api';
 import { useAuth } from '../../lib/AuthContext';
@@ -12,7 +12,7 @@ import { InlineError } from './LoadError';
 import { SponsorshipPointForm } from './SponsorshipPointForm';
 import { ProfilePhotoPicker } from './ProfilePhotoPicker';
 import { ProfileHeader } from '../ui/ProfileHeader';
-import { Button } from '../ui/Button';
+import { Button, IconButton } from '../ui/Button';
 import { useConfirm } from '../ui/UiProvider';
 import { PROFILE_FIELD } from '../ui/fieldStyles';
 
@@ -170,8 +170,8 @@ export function CompanyOwnProfile() {
   const inp = PROFILE_FIELD;
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="max-w-[640px] mx-auto md:pt-8">
+    <div className="min-h-screen bg-canvas-soft">
+      <div className="w-full max-w-[640px] mx-auto md:pt-8">
         <div className="bg-canvas md:rounded-2xl md:border md:border-hairline pb-4">
           <ProfileHeader
             name={empresa.name}
@@ -198,25 +198,25 @@ export function CompanyOwnProfile() {
         </div>
       </div>
 
-      <div className="max-w-[640px] mx-auto p-4 space-y-4">
+      <div className="w-full max-w-[640px] mx-auto p-4 flex flex-col gap-4">
         {editing ? (
-          <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 space-y-4">
-            <h2 className="font-bold text-sm text-gray-900">Editar información</h2>
+          <div className="bg-surface rounded-xl border border-hairline p-4 flex flex-col gap-4">
+            <h2 className="text-lg font-bold tracking-[-0.2px]">Editar información</h2>
 
             <div>
-              <p className="text-xs font-semibold text-gray-600 mb-1.5">Nombre *</p>
+              <p className="text-[13px] font-semibold text-ink-soft mb-1.5">Nombre *</p>
               <input className={inp} placeholder="Nombre de la empresa" aria-label="Nombre" value={form.name}
                 onChange={e => { setForm(f => ({ ...f, name: e.target.value })); setSaveErr(''); }} />
             </div>
 
             <div>
-              <p className="text-xs font-semibold text-gray-600 mb-1.5">Industria / Rubro</p>
+              <p className="text-[13px] font-semibold text-ink-soft mb-1.5">Industria / Rubro</p>
               <input className={inp} placeholder="Ej: Tecnología, Retail, Alimentos" aria-label="Industria / Rubro" value={form.industry}
                 onChange={e => setForm(f => ({ ...f, industry: e.target.value }))} />
             </div>
 
             <div>
-              <p className="text-xs font-semibold text-gray-600 mb-1.5">Categoría de interés</p>
+              <p className="text-[13px] font-semibold text-ink-soft mb-1.5">Categoría de interés</p>
               <select className={inp} aria-label="Categoría de interés" value={form.category} onChange={e => setForm(f => ({ ...f, category: e.target.value }))}>
                 <option value="">Sin especificar</option>
                 {CATEGORIES.map(c => <option key={c}>{c}</option>)}
@@ -224,30 +224,26 @@ export function CompanyOwnProfile() {
             </div>
 
             <div>
-              <p className="text-xs font-semibold text-gray-600 mb-1.5">Ubicación</p>
+              <p className="text-[13px] font-semibold text-ink-soft mb-1.5">Ubicación</p>
               <input className={inp} placeholder="Ej: Córdoba, Argentina" aria-label="Ubicación" value={form.location}
                 onChange={e => setForm(f => ({ ...f, location: e.target.value }))} />
             </div>
 
             <div>
-              <p className="text-xs font-semibold text-gray-600 mb-1.5">Descripción</p>
-              <textarea className={inp + ' resize-none'} rows={3} aria-label="Descripción" value={form.description}
+              <p className="text-[13px] font-semibold text-ink-soft mb-1.5">Descripción</p>
+              <textarea className={inp + ' h-auto py-3 resize-none'} rows={3} aria-label="Descripción" value={form.description}
                 onChange={e => setForm(f => ({ ...f, description: e.target.value }))} />
             </div>
 
             <div>
-              <p className="text-xs font-semibold text-gray-600 mb-1.5">Misión de RSE</p>
-              <textarea className={inp + ' resize-none'} rows={2} aria-label="Misión de RSE" value={form.mission}
+              <p className="text-[13px] font-semibold text-ink-soft mb-1.5">Misión de RSE</p>
+              <textarea className={inp + ' h-auto py-3 resize-none'} rows={2} aria-label="Misión de RSE" value={form.mission}
                 onChange={e => setForm(f => ({ ...f, mission: e.target.value }))} />
             </div>
 
-            {saveErr && <p className="text-sm bg-surface-soft text-critical px-3 py-2 rounded-xl">{saveErr}</p>}
+            {saveErr && <p role="alert" className="text-[15px] bg-surface-soft text-critical px-3 py-2 rounded-xl">{saveErr}</p>}
 
-            <button onClick={handleSave} disabled={saving}
-              className="w-full py-3 bg-ink text-on-ink rounded-xl text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-60 hover:opacity-90 transition-[opacity]">
-              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-              Guardar cambios
-            </button>
+            <Button block onClick={handleSave} busy={saving} busyLabel="Guardando…">Guardar cambios</Button>
           </div>
         ) : (
           <>
@@ -255,24 +251,23 @@ export function CompanyOwnProfile() {
 
             {/* Patrocinios: API real desde 2026-09 (roadmap punto 5), ver
                 routes/empresas.js y routes/ngos.js. */}
-            <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-              <div className="p-4 border-b border-gray-100 flex items-center justify-between">
-                <h2 className="font-bold text-sm text-gray-900">Proyectos patrocinados</h2>
-                <button onClick={() => { setShowPropose(v => !v); setProposeErr(''); }}
-                  className="flex items-center gap-1 text-xs font-bold text-violet-600 hover:text-violet-700">
-                  <Send className="w-3.5 h-3.5" />Proponer
-                </button>
+            <div className="bg-surface rounded-xl border border-hairline overflow-hidden">
+              <div className="pl-4 pr-2 py-2 border-b border-hairline flex items-center justify-between gap-2">
+                <h2 className="text-lg font-bold tracking-[-0.2px]">Proyectos patrocinados</h2>
+                <Button variant="text" aria-expanded={showPropose} onClick={() => { setShowPropose(v => !v); setProposeErr(''); }}>
+                  <Send size={16} strokeWidth={1.75} aria-hidden="true" />Proponer
+                </Button>
               </div>
 
               {showPropose && (
-                <div className="p-4 bg-violet-50/50 border-b border-gray-100 space-y-2">
-                  {proposeErr && <p className="text-xs text-critical">{proposeErr}</p>}
+                <div className="p-4 border-b border-hairline flex flex-col gap-3">
+                  {proposeErr && <p role="alert" className="text-[13px] text-critical">{proposeErr}</p>}
                   {activeProjects.length === 0 ? (
-                    <p className="text-xs text-gray-500">No hay proyectos activos disponibles para proponer ahora mismo.</p>
+                    <p className="text-[13px] text-ink-muted">No hay proyectos activos disponibles para proponer ahora mismo.</p>
                   ) : (
                     <>
                       <select
-                        className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-violet-500"
+                        className={inp}
                         aria-label="Proyecto a patrocinar" value={proposeProjectId} onChange={e => setProposeProjectId(e.target.value)}
                       >
                         <option value="">Elegí un proyecto...</option>
@@ -281,7 +276,7 @@ export function CompanyOwnProfile() {
                         ))}
                       </select>
                       <textarea
-                        className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm resize-none focus:outline-none focus:ring-2 focus:ring-violet-500"
+                        className={inp + ' h-auto py-3 resize-none'}
                         rows={2} placeholder="Mensaje para la ONG (opcional)"
                         aria-label="Mensaje para la ONG" value={proposeMsg} onChange={e => setProposeMsg(e.target.value)}
                       />
@@ -344,47 +339,45 @@ export function CompanyOwnProfile() {
                           <p className="text-xs text-ink-soft">Llegaste al máximo de {MAX_POINTS} puntos.</p>
                         ))}
                       </div>
-                      <button onClick={handlePropose} disabled={proposing}
-                        className="w-full py-2 bg-ink text-on-ink rounded-xl text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-60 hover:opacity-90 transition-[opacity]">
-                        {proposing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-                        Enviar propuesta
-                      </button>
+                      <Button block onClick={handlePropose} busy={proposing} busyLabel="Enviando…">Enviar propuesta</Button>
                     </>
                   )}
                 </div>
               )}
 
-              {withdrawError && <p role="alert" className="mx-4 mt-3 text-sm bg-surface-soft text-critical rounded-xl px-3 py-2">{withdrawError}</p>}
+              {withdrawError && <p role="alert" className="mx-4 mt-3 text-[15px] bg-surface-soft text-critical rounded-xl px-3 py-2">{withdrawError}</p>}
               {patrociniosError ? (
                 <div className="p-4"><InlineError message={patrociniosError} onRetry={loadPatrocinios} /></div>
               ) : patrocinios.length === 0 ? (
                 <div className="text-center py-8 px-4">
-                  <Sprout className="w-8 h-8 text-gray-300 mx-auto mb-2" />
-                  <p className="text-gray-400 text-sm">Todavía no hay patrocinios</p>
+                  <Sprout className="w-8 h-8 text-ink-muted mx-auto mb-2" strokeWidth={1.75} aria-hidden="true" />
+                  <p className="text-ink-muted text-[15px]">Todavía no hay patrocinios</p>
                 </div>
               ) : (
-                <div className="divide-y divide-gray-50">
+                <div className="divide-y divide-hairline">
                   {patrocinios.map(p => (
-                    <div key={p.project_id} className="p-4 flex items-center gap-3">
+                    <div key={p.project_id} className="pl-4 pr-2 py-3 flex items-start gap-3">
                       {p.project_image
                         ? <img src={p.project_image} alt="" className="w-12 h-12 rounded-xl object-cover flex-shrink-0" />
-                        : <div className="w-12 h-12 rounded-xl bg-gray-100 flex-shrink-0" />
+                        : <div className="w-12 h-12 rounded-xl bg-surface-soft flex-shrink-0" />
                       }
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-semibold text-gray-900 truncate">{p.project_title}</p>
-                        <p className="text-xs text-gray-400 truncate">{p.ngo_name}</p>
-                        <Link to={`/company/patrocinios/${p.empresa_id}/${p.project_id}`} className="text-xs font-semibold text-ink underline">
+                      {/* §341: a 375 px el chip y el tacho al costado dejaban el título en "Reforestaci…". El título usa
+                          hasta dos renglones y el estado va debajo, en la columna del texto. */}
+                      <div className="min-w-0 flex-1 flex flex-col items-start gap-0.5">
+                        <p className="text-[15px] font-semibold line-clamp-2 break-words">{p.project_title}</p>
+                        <p className="text-[13px] text-ink-muted max-w-full truncate">{p.ngo_name}</p>
+                        <span className={`mt-1 text-xs font-bold px-2 py-1 rounded-full ${SPONSORSHIP_BADGE[p.estado]}`}>
+                          {SPONSORSHIP_LABEL[p.estado]}
+                        </span>
+                        <Link to={`/company/patrocinios/${p.empresa_id}/${p.project_id}`} className="min-h-11 inline-flex items-center text-[13px] font-semibold text-ink underline">
                           Ver acuerdo
                         </Link>
                       </div>
-                      <span className={`text-xs font-bold px-2 py-1 rounded-full flex-shrink-0 ${SPONSORSHIP_BADGE[p.estado]}`}>
-                        {SPONSORSHIP_LABEL[p.estado]}
-                      </span>
                       {p.estado === 'propuesto' && (
-                        <button onClick={() => handleWithdraw(p)}
-                          className="w-11 h-11 flex items-center justify-center rounded-full hover:bg-red-50 flex-shrink-0" title="Retirar propuesta">
-                          <Trash2 className="w-3.5 h-3.5 text-red-400" />
-                        </button>
+                        <IconButton label={`Retirar la propuesta para ${p.project_title}`} title="Retirar propuesta"
+                          className="!text-critical" onClick={() => handleWithdraw(p)}>
+                          <Trash2 size={18} strokeWidth={1.75} aria-hidden="true" />
+                        </IconButton>
                       )}
                     </div>
                   ))}

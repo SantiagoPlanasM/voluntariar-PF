@@ -5,9 +5,10 @@
 // cambia el code por los tokens. El code sirve UNA vez: un ref evita el segundo pedido del efecto en StrictMode.
 // Sin code o sin state (por ejemplo, la ONG no autorizó) no se llama al backend.
 import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router';
-import { CheckCircle, Loader2, XCircle } from 'lucide-react';
+import { useLocation } from 'react-router';
+import { CheckCircle, XCircle } from 'lucide-react';
 import { api, ApiError } from '../../lib/api';
+import { ButtonLink } from '../ui/Button';
 
 export function MercadoPagoReturn() {
   const { search } = useLocation();
@@ -31,32 +32,33 @@ export function MercadoPagoReturn() {
       });
   }, [code, state]);
 
-  const link = 'px-4 py-2 rounded-xl text-sm font-semibold transition-colors';
   let content: React.ReactNode;
   if (status === 'loading') {
-    content = <p className="text-sm text-gray-500 flex items-center justify-center gap-2"><Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />Vinculando tu cuenta…</p>;
+    content = <p role="status" className="text-[15px] text-ink-soft">Vinculando tu cuenta…</p>;
   } else if (status === 'done') {
     content = (
       <>
-        <CheckCircle className="w-10 h-10 text-ink mx-auto" aria-hidden="true" />
-        <h1 className="text-lg font-bold text-gray-900">Tu cuenta de Mercado Pago quedó vinculada</h1>
-        <p className="text-sm text-gray-600">Tus proyectos ya pueden recibir donaciones, y la plata te llega a esa cuenta.</p>
-        <Link to="/ngo/profile" className={`${link} bg-ink text-on-ink hover:opacity-90 inline-block`}>Ir a mi perfil</Link>
+        <CheckCircle className="w-10 h-10 mx-auto" strokeWidth={1.75} aria-hidden="true" />
+        <h1 className="text-lg font-bold tracking-[-0.2px]">Tu cuenta de Mercado Pago quedó vinculada</h1>
+        <p className="text-[15px] text-ink-soft">Tus proyectos ya pueden recibir donaciones, y la plata te llega a esa cuenta.</p>
+        <ButtonLink variant="primary" to="/ngo/profile" className="self-center">Ir a mi perfil</ButtonLink>
       </>
     );
   } else {
     content = (
       <>
-        <XCircle className="w-10 h-10 text-red-400 mx-auto" aria-hidden="true" />
-        <h1 className="text-lg font-bold text-gray-900">No se pudo vincular la cuenta</h1>
-        <p className="text-sm text-gray-600">{error}</p>
-        <Link to="/ngo/profile#mercadopago" className={`${link} bg-gray-100 text-gray-700 hover:bg-gray-200 inline-block`}>Volver a intentar</Link>
+        <XCircle className="w-10 h-10 text-critical mx-auto" strokeWidth={1.75} aria-hidden="true" />
+        <h1 className="text-lg font-bold tracking-[-0.2px]">No se pudo vincular la cuenta</h1>
+        <p className="text-[15px] text-ink-soft">{error}</p>
+        <ButtonLink to="/ngo/profile#mercadopago" className="self-center">Volver a intentar</ButtonLink>
       </>
     );
   }
   return (
-    <div className="w-full min-h-screen bg-gray-50 px-4 py-16 max-w-md mx-auto">
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 text-center space-y-3">{content}</div>
+    <div className="min-h-screen bg-canvas-soft">
+      <div className="w-full max-w-md mx-auto px-4 py-16">
+        <div className="bg-surface rounded-xl border border-hairline p-6 text-center flex flex-col gap-3">{content}</div>
+      </div>
     </div>
   );
 }

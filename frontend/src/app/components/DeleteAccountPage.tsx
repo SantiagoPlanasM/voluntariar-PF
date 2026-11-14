@@ -4,11 +4,12 @@
 // puede abrirse en otro dispositivo, y el código del link es lo que autoriza. Explica qué se borra y recién con
 // "Sí, borrar mi cuenta" lo hace; después cierra la sesión (si había una en este navegador).
 import { useState } from 'react';
-import { Link, useLocation } from 'react-router';
+import { useLocation } from 'react-router';
 import { AlertTriangle, CheckCircle, XCircle } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/AuthContext';
 import { userMessage } from '../../lib/format';
+import { Button, ButtonLink } from '../ui/Button';
 
 const NETWORK_ERROR = 'No pudimos conectarnos. Revisá tu conexión y probá de nuevo.';
 
@@ -33,36 +34,37 @@ export function DeleteAccountPage() {
   };
 
   const card = (icon: React.ReactNode, title: string, body: React.ReactNode) => (
-    <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 space-y-3">
-      <div className="flex justify-center">{icon}</div>
-      <h1 className="text-lg font-bold text-gray-900 text-center">{title}</h1>
-      <div className="text-sm text-gray-600 space-y-2">{body}</div>
+    <div className="bg-surface rounded-xl border border-hairline p-6 flex flex-col gap-3">
+      <div className="flex justify-center" aria-hidden="true">{icon}</div>
+      <h1 className="text-lg font-bold tracking-[-0.2px] text-center">{title}</h1>
+      <div className="text-[15px] text-ink-soft flex flex-col gap-2">{body}</div>
     </div>
   );
-  const home = <Link to="/" className="inline-block px-4 py-2 rounded-xl text-sm font-semibold bg-gray-100 text-gray-700">Ir al inicio</Link>;
+  const home = <ButtonLink to="/">Ir al inicio</ButtonLink>;
 
   let content: React.ReactNode;
   if (done) {
-    content = card(<CheckCircle className="w-10 h-10 text-ink" />, 'Tu cuenta se borró',
+    content = card(<CheckCircle className="w-10 h-10" strokeWidth={1.75} />, 'Tu cuenta se borró',
       <><p className="text-center">Gracias por haber sido parte de VoluntariAR.</p><div className="text-center">{home}</div></>);
   } else if (!token) {
-    content = card(<XCircle className="w-10 h-10 text-gray-300" />, 'Este link no es válido',
+    content = card(<XCircle className="w-10 h-10 text-ink-muted" strokeWidth={1.75} />, 'Este link no es válido',
       <><p className="text-center">Pedí uno nuevo desde tu perfil, con "Borrar mi cuenta".</p><div className="text-center">{home}</div></>);
   } else {
-    content = card(<AlertTriangle className="w-10 h-10 text-red-500" />, 'Borrar tu cuenta', <>
+    content = card(<AlertTriangle className="w-10 h-10 text-critical" strokeWidth={1.75} />, 'Borrar tu cuenta', <>
       <p>Al confirmar se borran tu cuenta y todo lo que cuelga de ella: tu perfil, inscripciones, mensajes, notificaciones,
          Momentos, seguimientos y, si sos voluntario, tu CV.</p>
       <p><strong>Si sos una ONG</strong>, se borran también tus proyectos y, con ellos, las inscripciones de los voluntarios.</p>
       <p>Las donaciones que hiciste dejan de verse, pero lo que ya recaudó cada proyecto queda. <strong>No se puede deshacer.</strong></p>
-      {error && <p role="alert" className="text-red-600">{error}</p>}
+      {error && <p role="alert" className="text-critical">{error}</p>}
       <div className="flex flex-wrap justify-center gap-2 pt-1">
-        <button type="button" onClick={confirm} disabled={deleting}
-          className="px-4 py-2 rounded-xl text-sm font-bold bg-critical text-on-ink hover:opacity-90 disabled:opacity-60">
-          {deleting ? 'Borrando…' : 'Sí, borrar mi cuenta'}
-        </button>
+        <Button onClick={confirm} busy={deleting} busyLabel="Borrando…" className="!bg-critical">Sí, borrar mi cuenta</Button>
         {home}
       </div>
     </>);
   }
-  return <div className="w-full min-h-screen bg-gray-50 px-4 py-16 max-w-md mx-auto">{content}</div>;
+  return (
+    <div className="min-h-screen bg-canvas-soft">
+      <div className="w-full max-w-md mx-auto px-4 py-16">{content}</div>
+    </div>
+  );
 }

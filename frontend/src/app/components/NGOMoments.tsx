@@ -32,22 +32,21 @@ export function NGOMoments() {
   useEffect(() => { loadNgo(); }, [loadNgo]);
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <header className="bg-white border-b border-gray-100 sticky top-0 z-10">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-4">
-          <h1 className="text-base sm:text-lg font-bold text-gray-900">Momentos</h1>
-          <p className="text-xs text-gray-400">Fotos de tus voluntariados. Podés borrar cualquier publicación de tus proyectos.</p>
-        </div>
-      </header>
+    <div className="min-h-screen bg-canvas-soft">
+      <div className="w-full max-w-xl mx-auto p-4 md:pt-10 flex flex-col gap-5">
+        <header className="flex flex-col gap-1">
+          <h1 className="text-[22px] font-bold tracking-[-0.3px]">Momentos</h1>
+          <p className="text-[13px] text-ink-muted">Fotos de tus voluntariados. Podés borrar cualquier publicación de tus proyectos.</p>
+        </header>
 
-      <div className="max-w-xl mx-auto px-4 sm:px-6 py-6">
         {ngoId ? (
           <MomentsFeed filters={{ ngo_id: ngoId }} />
         ) : error ? (
           <InlineError message={error} onRetry={loadNgo} />
         ) : (
-          <div role="status" aria-label="Cargando momentos" className="flex justify-center py-12">
-            <div aria-hidden="true" className="w-8 h-8 border-4 border-ink-muted border-t-transparent rounded-full animate-spin" />
+          <div role="status" aria-label="Cargando momentos" className="flex flex-col gap-4">
+            <div aria-hidden="true" className="h-72 rounded-xl skeleton" />
+            <div aria-hidden="true" className="h-72 rounded-xl skeleton" />
           </div>
         )}
       </div>

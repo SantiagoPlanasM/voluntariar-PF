@@ -1207,3 +1207,54 @@ Tanda T10 de la revisión contra `DESIGN.md`, elegida por el usuario el 14/11. `
 - **No se hizo**, y el diseño lo pide: los marcadores "con su foto" (siguen siendo pines de tinta).
 - **Sin tocar:** las categorías de los filtros (7, con "Construcción") no son las del formulario de alta (8, con "Arte y Cultura" y "Deportes"). Ya era así; quedó anotado en `filterCategories.ts`.
 - `frontend/src/app/components/FeedPostCard.test.tsx` tiene los saltos de línea mezclados desde antes de esta sesión; no se tocó.
+
+
+## 344. Pantallas sueltas con los tokens (T11)
+
+Tanda T11 de la revisión contra `DESIGN.md` (inventario I1), elegida por el usuario el 14/11. Solo frontend; la lógica de las pantallas no cambió.
+
+### Qué se hizo
+- Antes de empezar se subieron §342 y §343 (`af01d44` y `6831532`): CI #100 y Deploy #96 (smoke y E2E) en verde, SonarCloud en OK con 0 issues abiertas sobre `6831532`.
+- **Once archivos sin la paleta vieja** (`gray-`, `red-`, `sky-`, `violet-`, `amber-`, `bg-white`, `bg-black`), sin sombras con nombre, sin `rounded-3xl` y sin la rueda de carga: `DonationReturn`, `MercadoPagoReturn`, `MercadoPagoAccount`, `DeleteAccountPage`, `PrivacyPage`, `FollowListModal`, `NGOMoments`, `MomentsGrid`, `LocationPicker`, `CompanyOwnProfile` y `CompanyDashboard`. Bloques `surface` con borde `hairline`, fondo `canvas-soft`, y los botones con `ui/Button` y `ButtonLink` en vez de clases propias.
+- **Vueltas de pago y borrar cuenta** (`DonationReturn`, `MercadoPagoReturn`, `DeleteAccountPage`): el fondo estaba puesto en la columna del medio (`max-w-md`), no en la pantalla; ahora la raíz lleva el fondo y la columna va adentro. Las esperas son un esqueleto o un texto con `role="status"`. "Sí, borrar mi cuenta" usa `Button` con "Borrando…".
+- **Sección de Mercado Pago del perfil de la ONG:** "Vincular" pasó de celeste a negro y el ícono ya no es celeste; el aviso de cuenta caída dejó el ámbar y es un `role="alert"` con el ícono en `critical`; la confirmación de desvincular, sobre `surface-soft` en vez de rojo claro; carga con esqueleto.
+- **Lista de seguidores y seguidos** (`FollowListModal`): es una hoja (`Sheet`), con un solo "Cerrar", `Avatar` por persona (dos iniciales; la foto sin texto alternativo porque el nombre está al lado), esqueleto mientras carga y "1 seguidor" en singular.
+- **Momentos:** `NGOMoments` con título de 22 px y sin la cabecera pegada arriba; `MomentsGrid` con esqueletos, "Ver más" y "Reintentar" como botones, y el contador de fotos y el "Cerrar" sobre la foto con `--photo-chip-dark`, como `PhotoCarousel`.
+- **Selector de lugar** (`LocationPicker`): "Buscar en el mapa" dice "Buscando…" mientras busca; los resultados miden 44 px de alto.
+- **Privacidad:** título de 22 px y "Volver al inicio" de 44 px de alto.
+- **Perfil de la empresa** (`CompanyOwnProfile`), lo visto en §341:
+  - En cada patrocinio el título usa hasta dos renglones y el estado va debajo, en la columna del texto (a 375 px quedaba en "Reforestaci…").
+  - El tacho es un `IconButton` con nombre "Retirar la propuesta para <proyecto>" y `type="button"` (tenía solo `title`).
+  - "Proponer" lleva `aria-expanded`; el formulario de edición y el de proponer usan `PROFILE_FIELD`; "Guardar cambios" y "Enviar propuesta" dicen "Guardando…" y "Enviando…". Los errores de guardar y de proponer son `role="alert"`.
+- **Panel de la empresa** (`CompanyDashboard`): visto en Chrome en esta misma tanda, el título de cada proyecto también se cortaba a 375 px ("Reforestación Ur…"); ahora usa hasta dos renglones.
+- **`FeedPostCard`:** el puntaje dice "1 reseña" (decía "1 reseñas").
+- `pageWidth.test.ts`: la guarda "encontró más de 10 raíces con `mx-auto`" pasó a "más de 8", porque tres pantallas llevaron el `mx-auto` a la columna de adentro.
+- Docs: `FRONTEND_CONTEXT.md`, `PLAN_FEBRERO.md` y `CLAUDE.md` (conteos).
+
+### Verificación
+- Rojo → verde: los 38 tests de `LooseScreensT11.test.tsx` fallaron contra el código viejo; también el de "1 reseña" y el del título del panel de la empresa. Cuatro tests viejos miraban la forma anterior y se cambiaron: dos de `FollowLists` (la foto ya no tiene nombre accesible y las iniciales son dos), uno de `LocationPicker` (el botón dice "Buscando…") y la guarda de `pageWidth`.
+- Frontend: **1685**/1685 (antes 1642; +43), `typecheck` sin errores. Cobertura: sentencias 92,91 %, ramas 89,58 %, funciones 90,59 %, líneas 95,22 %.
+- `npm audit`: 0 en los dos paquetes.
+- Mutación (36 mutantes sobre los doce archivos tocados, con corrida de control en verde, 204 de 204): 33 muertos en la primera pasada. Los 3 vivos se cubrieron con un test cada uno y murieron en la segunda: "Vincular" sin deshabilitarse mientras pide la URL, "Vinculando tu cuenta…" sin `role="status"` y la espera de la donación sin nombre.
+- **En Chrome local** (API y Vite locales, base SQLite aparte con el seed y tres propuestas de patrocinio, una aceptada), con dos marcos lado a lado, uno por tema, y la medición del scroll horizontal en cada pantalla:
+  - A 375 px, claro y oscuro: perfil de la empresa (lista, "Proponer" abierto y edición), panel de la empresa, privacidad, borrar cuenta, vuelta de la donación (no encontrada), Momentos de la ONG (vacío), la sección de Mercado Pago del perfil de la ONG (sin vinculación disponible), vuelta de Mercado Pago (no autorizó), la hoja de seguidores en el perfil de la voluntaria y el selector de lugar al editar un voluntariado. Sin scroll horizontal en ninguna.
+  - A 1440 px, claro y oscuro: perfil y panel de la empresa, borrar cuenta, la sección de Mercado Pago y Momentos de la ONG. Sin scroll horizontal.
+- Saltos de línea sin cambios en ningún archivo (`git ls-files --eol`, sin `w/mixed`).
+- Backend: no se tocó y no se corrió.
+
+### Errores propios
+- El tacho de retirar salió negro en la primera versión: `text-critical` chocaba con el `text-ink` de `IconButton`. Lo vi en la primera captura y quedó con `!text-critical`.
+- El título cortado del panel de la empresa no estaba en mi lista: lo encontré recién en Chrome. Su test se escribió antes del arreglo, pero después del resto de la tanda.
+- Los tres tests de los mutantes vivos se escribieron después del código.
+- Un primer script de edición armado con un heredoc de Git Bash falló sin tocar nada (trampa conocida); lo pasé a un archivo. Dos ediciones de tests y de `PLAN_FEBRERO.md` las hice con `node -e`, que la nota de trabajo dice evitar: anduvieron, pero no era la forma.
+- En una captura a 375 px los títulos del panel se vieron casi blancos en el marco claro. Era el arnés (el tema se fuerza después de cargar): medido de nuevo, el color era `ink` en los dos temas.
+
+### ⚠️ NO verificado
+- **Producción:** todo se miró en local. Sin push al escribir esto.
+- **Estados que no se vieron en Chrome** (los cubren los tests, no una captura): la donación confirmada, pendiente y rechazada; la cuenta de Mercado Pago vinculada, caída y la confirmación de desvincular (en local no hay credenciales de OAuth); la vinculación exitosa; "Tu cuenta se borró"; la grilla de Momentos con fotos y su publicación abierta (el seed no trae fotos y no se sube nada); los resultados de "Buscar en el mapa" (no se llamó a Nominatim); los esqueletos de carga.
+- 768 y 1024 px no se miraron. Lo táctil (arrastrar la hoja, el pin del mapa), tampoco: no hay dispositivo.
+- El contraste no se midió con el script de 2c: los tokens usados están entre los que mide `paletteContrast.test.ts`.
+- **Cambios de color que el usuario no eligió uno por uno:** "Vincular Mercado Pago" de celeste a negro y el aviso de cuenta caída de ámbar a texto normal con ícono rojo. Siguen la regla "azul solo dinero y marca" y la de no usar ámbar.
+- "Proyectos patrocinados" con "Proponer" al lado ocupa dos renglones en el marco de 358 px útiles; a 375 px reales debería entrar en uno, no se midió.
+- **Sin tocar:** `FollowListModal` sigue escribiendo "Argentina" cuando la persona no cargó su ubicación (un dato de relleno, como los que T10 sacó del mapa).
+- `DeleteAccountSection` y `CvSection` (dentro de los perfiles) siguen con su botón propio: no estaban en la lista de T11.

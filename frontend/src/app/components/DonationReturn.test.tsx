@@ -146,5 +146,7 @@ describe('<DonationReturn />', () => {
     mount();
     expect(get).not.toHaveBeenCalled();
     expect(screen.queryByRole('heading', { name: /Gracias|no se completó|Iniciá sesión/ })).toBeNull();
+    // T11 (§344): la espera es un esqueleto con nombre, no una rueda.
+    expect(screen.getByRole('status', { name: 'Cargando' })).toHaveClass('skeleton');
   });
 });

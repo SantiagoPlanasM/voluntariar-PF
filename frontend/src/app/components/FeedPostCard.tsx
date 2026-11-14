@@ -200,7 +200,7 @@ export function FeedPostCard({ project, onRefresh }: FeedPostCardProps) {
           </h2>
           {ratingValue ? (
             <button type="button" onClick={() => setShowReviewsModal(true)}
-              aria-label={`Puntaje ${ratingValue}, ${currentRatingsCount} reseñas. Ver reseñas`}
+              aria-label={`Puntaje ${ratingValue}, ${currentRatingsCount} ${currentRatingsCount === 1 ? 'reseña' : 'reseñas'}. Ver reseñas`}
               className="flex-shrink-0 inline-flex items-center gap-1 text-[13px] font-semibold">
               <Star size={14} className="fill-star text-star" aria-hidden="true" />
               {ratingValue}<span className="text-ink-muted font-normal">({currentRatingsCount})</span>

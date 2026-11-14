@@ -4,11 +4,12 @@
 // inventado. Acá se busca la dirección (Nominatim, vía `geocodeAddress`) o se toca el mapa, y el pin se arrastra para
 // ajustar. Es opcional: sin punto marcado el voluntariado se publica igual (sin coordenadas).
 import { useEffect, useRef, useState } from 'react';
-import { Search, Loader2, X } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { geocodeAddress, type GeocodeResult } from '../../lib/api';
 import { addBaseTiles, createPinIcon, DEFAULT_CENTER } from '../../lib/mapTiles';
+import { Button } from '../ui/Button';
 
 type LatLng = { lat: number; lng: number };
 
@@ -106,40 +107,37 @@ export function LocationPicker({ query, value, onChange }: LocationPickerProps) 
   };
 
   return (
-    <div className="mt-2 space-y-2">
-      <button type="button" onClick={search} disabled={!canSearch}
-        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-gray-200 bg-white text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50 transition-colors">
-        {searching ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Search className="w-4 h-4" aria-hidden="true" />}
-        Buscar en el mapa
-      </button>
+    <div className="mt-2 flex flex-col items-start gap-2">
+      <Button variant="secondary" onClick={search} disabled={!canSearch} busy={searching} busyLabel="Buscando…">
+        <Search size={16} strokeWidth={1.75} aria-hidden="true" />Buscar en el mapa
+      </Button>
 
       {results.length > 0 && (
-        <ul aria-label="Direcciones encontradas" className="rounded-xl border border-gray-200 bg-white divide-y divide-gray-100 overflow-hidden">
+        <ul aria-label="Direcciones encontradas" className="w-full rounded-xl border border-hairline bg-surface divide-y divide-hairline overflow-hidden">
           {results.map(r => (
             <li key={`${r.lat},${r.lng},${r.label}`}>
-              <button type="button" onClick={() => pick(r)} className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50">
+              <button type="button" onClick={() => pick(r)} className="w-full min-h-11 text-left px-3 py-2 text-[15px] text-ink hover:bg-surface-soft">
                 {r.label}
               </button>
             </li>
           ))}
         </ul>
       )}
-      {message && <p role="status" className="text-xs text-gray-600">{message}</p>}
+      {message && <p role="status" className="text-[13px] text-ink-soft">{message}</p>}
 
       <div ref={containerRef} aria-label="Mapa para marcar el lugar del voluntariado"
-        className="h-56 w-full rounded-xl overflow-hidden border border-gray-200 z-0" />
+        className="h-56 w-full rounded-xl overflow-hidden border border-hairline z-0" />
 
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-xs text-gray-500">
+      <div className="w-full flex items-center justify-between gap-2">
+        <p className="text-[13px] text-ink-muted">
           {value
             ? 'Lugar marcado. Arrastrá el pin para ajustarlo.'
             : 'Tocá el mapa para marcar el lugar exacto (opcional: sin esto, en el mapa de Explorar aparece en un punto aproximado).'}
         </p>
         {value && (
-          <button type="button" onClick={() => onChange(null)}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-gray-700 shrink-0">
-            <X className="w-3.5 h-3.5" aria-hidden="true" /> Quitar del mapa
-          </button>
+          <Button variant="text" className="shrink-0 !text-[13px]" onClick={() => onChange(null)}>
+            <X size={16} strokeWidth={1.75} aria-hidden="true" />Quitar del mapa
+          </Button>
         )}
       </div>
     </div>

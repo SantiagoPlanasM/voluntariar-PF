@@ -10,6 +10,7 @@ import { api, type Post } from '../../lib/api';
 import { useAuth } from '../../lib/AuthContext';
 import { PostCard } from './PostCard';
 import { Modal } from './Modal';
+import { Button } from '../ui/Button';
 
 interface Props {
   filters: { project_id?: string; user_id?: string };
@@ -92,19 +93,19 @@ export function MomentsGrid({ filters, pageSize = 9 }: Props) {
   if (status === 'loading') {
     return (
       <div role="status" aria-label="Cargando momentos" className="grid grid-cols-3 gap-1.5">
-        {[1, 2, 3].map((i) => <div key={i} aria-hidden="true" className="aspect-square bg-gray-200 rounded-lg animate-pulse" />)}
+        {[1, 2, 3].map((i) => <div key={i} aria-hidden="true" className="aspect-square rounded-lg skeleton" />)}
       </div>
     );
   }
   if (status === 'error') {
     return (
-      <div className="text-sm space-y-1">
-        <p role="alert" className="text-red-600">No pudimos cargar los momentos.</p>
-        <button type="button" onClick={loadFirst} className="font-semibold text-ink underline">Reintentar</button>
+      <div className="text-[15px] flex flex-col items-start gap-1">
+        <p role="alert" className="text-critical">No pudimos cargar los momentos.</p>
+        <Button variant="secondary" onClick={loadFirst}>Reintentar</Button>
       </div>
     );
   }
-  if (posts.length === 0) return <p className="text-sm text-gray-400">Todavía no hay momentos.</p>;
+  if (posts.length === 0) return <p className="text-[15px] text-ink-muted">Todavía no hay momentos.</p>;
 
   return (
     <div className="space-y-3">
@@ -115,11 +116,11 @@ export function MomentsGrid({ filters, pageSize = 9 }: Props) {
             type="button"
             onClick={() => setOpen(p)}
             aria-label={`Ver momento de ${p.author.name}`}
-            className="relative aspect-square rounded-lg overflow-hidden bg-gray-100 hover:opacity-90 transition-opacity"
+            className="relative aspect-square rounded-lg overflow-hidden bg-surface-soft hover:opacity-90 transition-opacity"
           >
             {p.photos[0] && <img src={p.photos[0].thumb_url} alt="" loading="lazy" className="w-full h-full object-cover" />}
             {p.photos.length > 1 && (
-              <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-black/60 text-white text-xs font-semibold">
+              <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-full bg-[var(--photo-chip-dark)] text-white text-xs font-semibold">
                 {`${p.photos.length} fotos`}
               </span>
             )}
@@ -127,25 +128,23 @@ export function MomentsGrid({ filters, pageSize = 9 }: Props) {
         ))}
       </div>
 
-      {moreFailed && <p role="alert" className="text-sm text-red-600">No pudimos cargar más momentos.</p>}
+      {moreFailed && <p role="alert" className="text-[15px] text-critical">No pudimos cargar más momentos.</p>}
       {hasMore && (
-        <button type="button" onClick={loadMore} className="w-full py-2 rounded-xl border border-gray-200 text-sm font-semibold text-gray-700 hover:bg-gray-50">
-          Ver más
-        </button>
+        <Button variant="secondary" block onClick={loadMore}>Ver más</Button>
       )}
 
       {open && (
         <Modal onClose={() => setOpen(null)} label="Momento" closeOnOverlay={false}
-          overlayClassName="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4"
-          className="relative w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-3xl"
+          overlayClassName="fixed inset-0 z-[60] flex items-center justify-center bg-[var(--scrim)] p-4"
+          className="relative w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-2xl"
         >
             <button
               type="button"
               onClick={() => setOpen(null)}
               aria-label="Cerrar"
-              className="absolute top-2 right-2 z-10 w-11 h-11 flex-shrink-0 rounded-full bg-black/60 text-white flex items-center justify-center hover:bg-black/80"
+              className="absolute top-2 right-2 z-10 w-11 h-11 flex-shrink-0 rounded-full bg-[var(--photo-chip-dark)] text-white flex items-center justify-center"
             >
-              <X className="w-4 h-4" />
+              <X size={20} strokeWidth={1.75} aria-hidden="true" />
             </button>
             <PostCard post={open} onDeleted={handleDeleted} />
         </Modal>

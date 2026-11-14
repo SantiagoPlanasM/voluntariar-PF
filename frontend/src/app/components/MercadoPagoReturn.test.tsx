@@ -22,6 +22,13 @@ const account = { mp_user_id: '3772556008', status: 'active' as const, origin: '
 beforeEach(() => { vi.restoreAllMocks(); });
 
 describe('<MercadoPagoReturn />', () => {
+  // T11 (§344): mientras el backend cambia el code por los tokens, el texto es un `status`.
+  test('mientras vincula, lo dice en un `status`', () => {
+    vi.spyOn(api.ngos.mercadopago, 'callback').mockReturnValue(new Promise(() => {}));
+    mount('?code=TG-abc&state=st-1');
+    expect(screen.getByRole('status')).toHaveTextContent('Vinculando tu cuenta…');
+  });
+
   test('con code y state: los manda UNA vez (aun en StrictMode) y confirma la vinculación', async () => {
     const cb = vi.spyOn(api.ngos.mercadopago, 'callback').mockResolvedValue({ account });
     mount('?code=TG-abc-3772556008&state=st-1');

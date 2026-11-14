@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { AlertCircle, RefreshCw } from 'lucide-react';
 import { api, CompanyDashboard as CompanyDashboardData } from '../../lib/api';
 import { SPONSORSHIP_BADGE, SPONSORSHIP_LABEL } from '../../lib/sponsorship';
+import { Button, ButtonLink } from '../ui/Button';
 // Estados de proyecto (projects.status). 'active' no se rotula: es el caso normal.
 import { PROJECT_STATUS_LABEL } from '../volunteering/status';
 
@@ -35,10 +36,7 @@ export function CompanyDashboard() {
       <div role="alert" className="bg-surface rounded-xl border border-hairline text-center py-12 px-4">
         <AlertCircle className="w-8 h-8 text-ink-muted mx-auto mb-3" strokeWidth={1.75} />
         <p className="text-[15px] text-ink-soft mb-4">{error || 'No pudimos cargar el panel'}</p>
-        <button onClick={load}
-          className="inline-flex items-center gap-1.5 h-10 px-4 bg-ink text-on-ink rounded-[10px] text-[15px] font-bold">
-          <RefreshCw className="w-4 h-4" strokeWidth={1.75} /> Reintentar
-        </button>
+        <Button onClick={load}><RefreshCw className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />Reintentar</Button>
       </div>
     </div>
   );
@@ -81,12 +79,8 @@ export function CompanyDashboard() {
           <p className="text-[15px] font-semibold mb-1">Todavía no tenés patrocinios.</p>
           <p className="text-[13px] text-ink-muted mb-4">Explorá proyectos y proponé tu primer patrocinio desde el perfil de tu empresa.</p>
           <div className="flex items-center justify-center gap-2">
-            <Link to="/explore" className="h-10 px-4 inline-flex items-center bg-ink text-on-ink rounded-[10px] text-[15px] font-bold">
-              Explorar proyectos
-            </Link>
-            <Link to="/company/profile" className="h-10 px-4 inline-flex items-center bg-surface-soft hover:bg-surface-pressed rounded-[10px] text-[15px] font-bold transition-colors">
-              Ir a mi empresa
-            </Link>
+            <ButtonLink variant="primary" to="/explore">Explorar proyectos</ButtonLink>
+            <ButtonLink to="/company/profile">Ir a mi empresa</ButtonLink>
           </div>
         </div>
       ) : (
@@ -99,20 +93,20 @@ export function CompanyDashboard() {
                 : <div className="w-12 h-12 rounded-xl bg-surface-soft flex items-center justify-center text-sm font-extrabold flex-shrink-0">{p.title[0]}</div>}
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <p className="text-sm font-semibold text-gray-900 truncate">{p.title}</p>
+                  <p className="text-[15px] font-semibold line-clamp-2 break-words">{p.title}</p>
                   {PROJECT_STATUS_LABEL[p.project_status] && (
-                    <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-gray-100 text-gray-500">
+                    <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-surface-soft text-ink-soft">
                       {PROJECT_STATUS_LABEL[p.project_status]}
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-gray-400 truncate">{p.ngo_name}</p>
+                <p className="text-[13px] text-ink-muted truncate">{p.ngo_name}</p>
                 {p.sponsorship_status === 'aceptado' ? (
-                  <p className="text-xs text-gray-500 mt-1">
+                  <p className="text-[13px] text-ink-muted mt-1">
                     {formatHours(p.hours_logged)} h verificadas · {p.volunteers_count} {p.volunteers_count === 1 ? 'voluntario' : 'voluntarios'} · {p.current_volunteers}/{p.volunteers_needed} cupos
                   </p>
                 ) : p.sponsorship_status === 'propuesto' ? (
-                  <p className="text-xs text-gray-400 mt-1">Esperando respuesta de la ONG</p>
+                  <p className="text-[13px] text-ink-muted mt-1">Esperando respuesta de la ONG</p>
                 ) : null}
               </div>
               <span className={`text-xs font-bold px-2.5 py-1 rounded-full flex-shrink-0 ${SPONSORSHIP_BADGE[p.sponsorship_status]}`}>

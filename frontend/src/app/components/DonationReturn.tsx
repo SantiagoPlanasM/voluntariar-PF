@@ -7,13 +7,14 @@
 // Mientras está pendiente, vuelve a preguntar hasta 5 veces cada 3 segundos (el aviso puede tardar) y después ofrece
 // "Actualizar".
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router';
-import { CheckCircle, Clock, XCircle, Loader2 } from 'lucide-react';
+import { useLocation } from 'react-router';
+import { CheckCircle, Clock, XCircle } from 'lucide-react';
 import { api, ApiError, Donation } from '../../lib/api';
 import { useAuth } from '../../lib/AuthContext';
 import { readReturnParams } from '../../lib/donations';
 import { formatMoney } from '../../lib/format';
 import { InlineError } from './LoadError';
+import { Button, ButtonLink } from '../ui/Button';
 
 const POLL_MS = 3000;
 const MAX_TRIES = 5;
@@ -55,49 +56,49 @@ export function DonationReturn() {
   const refresh = () => { tries.current = MAX_TRIES - 1; load(); };   // un pedido más, sin volver a encadenar
 
   const box = (icon: React.ReactNode, title: string, body: React.ReactNode, actions?: React.ReactNode) => (
-    <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 text-center space-y-3">
-      <div className="flex justify-center">{icon}</div>
-      <h1 className="text-lg font-bold text-gray-900">{title}</h1>
-      <div className="text-sm text-gray-600">{body}</div>
+    <div className="bg-surface rounded-xl border border-hairline p-6 text-center flex flex-col gap-3">
+      <div className="flex justify-center" aria-hidden="true">{icon}</div>
+      <h1 className="text-lg font-bold tracking-[-0.2px]">{title}</h1>
+      <div className="text-[15px] text-ink-soft">{body}</div>
       {actions && <div className="flex flex-wrap justify-center gap-2 pt-1">{actions}</div>}
     </div>
   );
   const toProject = donation?.project_id && (
-    <Link to={`/project/${donation.project_id}`}
-      className="px-4 py-2 rounded-xl text-sm font-semibold bg-ink text-on-ink hover:opacity-90 transition-colors">
-      Volver al proyecto
-    </Link>
+    <ButtonLink variant="primary" to={`/project/${donation.project_id}`}>Volver al proyecto</ButtonLink>
   );
 
-  let content: React.ReactNode = <Loader2 className="w-6 h-6 animate-spin text-gray-300 mx-auto" aria-label="Cargando" />;
+  let content: React.ReactNode = <div role="status" aria-label="Cargando" className="h-48 rounded-xl skeleton" />;
   if (initializing) {
     // se espera a saber si hay sesión
   } else if (!user) {
-    content = box(<Clock className="w-10 h-10 text-gray-300" />, 'Iniciá sesión para ver tu donación',
+    content = box(<Clock className="w-10 h-10 text-ink-muted" strokeWidth={1.75} />, 'Iniciá sesión para ver tu donación',
       'Tu pago quedó registrado en Mercado Pago. Iniciá sesión con la misma cuenta para ver si se confirmó.',
-      <button onClick={() => openAuthModal('Iniciá sesión para ver tu donación')}
-        className="px-4 py-2 rounded-xl text-sm font-semibold bg-ink text-on-ink hover:opacity-90">Iniciar sesión</button>);
+      <Button onClick={() => openAuthModal('Iniciá sesión para ver tu donación')}>Iniciar sesión</Button>);
   } else if (notFound) {
-    content = box(<XCircle className="w-10 h-10 text-gray-300" />, 'No encontramos esta donación',
+    content = box(<XCircle className="w-10 h-10 text-ink-muted" strokeWidth={1.75} />, 'No encontramos esta donación',
       'Revisá que hayas iniciado sesión con la cuenta con la que donaste.',
-      <Link to="/" className="px-4 py-2 rounded-xl text-sm font-semibold bg-gray-100 text-gray-700">Ir al inicio</Link>);
+      <ButtonLink to="/">Ir al inicio</ButtonLink>);
   } else if (error) {
     content = <InlineError message={error} onRetry={refresh} />;
   } else if (donation?.status === 'completed') {
-    content = box(<CheckCircle className="w-10 h-10 text-brand-text" />, '¡Gracias por tu donación!',
+    content = box(<CheckCircle className="w-10 h-10 text-brand-text" strokeWidth={1.75} />, '¡Gracias por tu donación!',
       <>Donaste <strong>{formatMoney(donation.amount)}</strong>{donation.project_title ? <> a <strong>{donation.project_title}</strong></> : null}. Gracias por apoyar este proyecto.</>,
       toProject);
   } else if (donation && (donation.status === 'failed' || donation.status === 'refunded' || NOT_PAID.has(mpStatus ?? 'null'))) {
-    content = box(<XCircle className="w-10 h-10 text-red-400" />, 'El pago no se completó',
+    content = box(<XCircle className="w-10 h-10 text-critical" strokeWidth={1.75} />, 'El pago no se completó',
       'No se cobró nada. Podés intentarlo de nuevo desde el proyecto.', toProject);
   } else if (donation) {
-    content = box(<Clock className="w-10 h-10 text-amber-400" />, 'Estamos confirmando tu pago',
+    content = box(<Clock className="w-10 h-10 text-ink-muted" strokeWidth={1.75} />, 'Estamos confirmando tu pago',
       'Mercado Pago todavía no nos avisó. Suele tardar unos segundos.',
       <>
-        <button onClick={refresh} className="px-4 py-2 rounded-xl text-sm font-semibold bg-gray-100 text-gray-700 hover:bg-gray-200">Actualizar</button>
+        <Button variant="secondary" onClick={refresh}>Actualizar</Button>
         {toProject}
       </>);
   }
 
-  return <div className="w-full min-h-screen bg-gray-50 px-4 py-16 max-w-md mx-auto">{content}</div>;
+  return (
+    <div className="min-h-screen bg-canvas-soft">
+      <div className="w-full max-w-md mx-auto px-4 py-16">{content}</div>
+    </div>
+  );
 }

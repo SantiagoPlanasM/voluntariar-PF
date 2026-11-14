@@ -33,7 +33,7 @@ function rootsWithoutWidth(): { found: string[]; seen: number } {
 describe('ancho de las pantallas dentro de AppShell', () => {
   test('toda raíz con mx-auto lleva w-full', () => {
     const { found, seen } = rootsWithoutWidth();
-    expect(seen).toBeGreaterThan(10); // si no encuentra raíces, el test no probaría nada
+    expect(seen).toBeGreaterThan(8); // si no encuentra raíces, el test no probaría nada (T11: tres pasaron el mx-auto a la columna de adentro)
     expect(found).toEqual([]);
   });
 });

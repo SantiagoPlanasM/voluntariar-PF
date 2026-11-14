@@ -109,7 +109,7 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
 - **`CertificatePage`:** "Imprimir o guardar como PDF" con `window.print()`. Muestra las horas verificadas por la ONG.
 - **Perfiles públicos:**
   - `VolunteerPublicProfile` y `NGOPublicProfile` tienen Seguir/Siguiendo. Si falla el "¿ya lo sigo?", muestran un aviso con "Reintentar", no un "Seguir" falso.
-  - `FollowListModal` muestra las listas de seguidores y seguidos, también para el perfil propio.
+  - `FollowListModal` muestra las listas de seguidores y seguidos, también para el perfil propio. Es una hoja (`Sheet`) con `Avatar` por persona y esqueleto mientras carga.
   - `VolunteerPublicProfile` muestra las horas verificadas y `MomentsGrid` (por id de usuario).
 - **`VolunteerProfile`:** habilidades con nivel. Si falla una carga, muestra "—" y no pisa las habilidades al guardar. La foto de una persona es siempre `avatar`, nunca `foto_perfil`.
 - **`ProfilePhotoPicker`:** comprime (`compressImage`), sube con `api.auth.uploadPhoto` y actualiza la sesión (`updateUser`).
@@ -184,7 +184,8 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
 
 ### Empresa
 - **`CompanyDashboard`:** 4 KPIs y los proyectos. Las horas y los voluntarios se muestran solo en patrocinios aceptados.
-- **`CompanyOwnProfile`:** perfil y patrocinios (proponer, retirar con `useConfirm`, "Ver acuerdo"). Con `?proponer=<projectId>`, abre "Proponer" con ese proyecto elegido. El listado pide `limit: 500`.
+- **`CompanyOwnProfile`:** perfil y patrocinios (proponer, retirar con `useConfirm`, "Ver acuerdo"). Con `?proponer=<projectId>`, abre "Proponer" con ese proyecto elegido. El listado pide `limit: 500`. En cada patrocinio el título usa hasta dos renglones y el estado va debajo (a 375 px se cortaba); el tacho se llama "Retirar la propuesta para <proyecto>".
+- **Pantallas sueltas (T11):** las vueltas de pago, borrar cuenta, privacidad, Momentos, el selector de lugar, la sección de Mercado Pago y las dos pantallas de la empresa usan los tokens, `ui/Button` (con "Guardando…", "Enviando…", "Buscando…", "Borrando…") y esqueletos. `LooseScreensT11.test.tsx` no deja volver la paleta vieja, las sombras con nombre ni la rueda de carga a esos once archivos.
   - **Proponer con puntos (§329):** "Qué proponés aportar (opcional)": los puntos se arman antes de mandar, con `SponsorshipPointForm` y un borrador de `lib/sponsorshipDraft.ts` (solo agregados; cada uno con editar y borrar), y viajan con la propuesta (`toPoints`). Sin puntos, el pedido de siempre. Hasta 20 (después no ofrece "Agregar punto"). Con un punto a medio escribir no manda. Un error del backend se muestra y los puntos quedan.
   - Si el proyecto elegido tiene una propuesta rechazada, avisa que los puntos de ese acuerdo se mantienen y lleva al acuerdo.
 - **`SponsorshipPointForm`:** el formulario de un punto (tipo, detalle y monto solo en dinero; "Listo" y "Cancelar"). Controlado: lo usan el acuerdo y "Proponer".

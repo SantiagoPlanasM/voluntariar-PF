@@ -8,23 +8,23 @@ import { ArrowLeft } from 'lucide-react';
 
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
-    <section aria-labelledby={id} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 space-y-2">
-      <h2 id={id} className="font-bold text-gray-900">{title}</h2>
-      <div className="text-sm text-gray-600 space-y-2 leading-relaxed">{children}</div>
+    <section aria-labelledby={id} className="bg-surface rounded-xl border border-hairline p-5 flex flex-col gap-2">
+      <h2 id={id} className="text-lg font-bold tracking-[-0.2px]">{title}</h2>
+      <div className="text-[15px] text-ink-soft space-y-2 leading-relaxed">{children}</div>
     </section>
   );
 }
 
 export function PrivacyPage() {
   return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="max-w-2xl mx-auto px-4 py-8 space-y-4">
-        <Link to="/" className="inline-flex items-center gap-1 text-sm text-ink font-semibold">
+    <div className="min-h-screen bg-canvas-soft">
+      <div className="w-full max-w-2xl mx-auto px-4 py-8 flex flex-col gap-4">
+        <Link to="/" className="self-start h-11 inline-flex items-center gap-1 text-[15px] text-ink font-semibold">
           <ArrowLeft className="w-4 h-4" aria-hidden="true" />Volver al inicio
         </Link>
-        <header className="space-y-1">
-          <h1 className="text-2xl font-black text-gray-900">Privacidad y términos de uso</h1>
-          <p className="text-xs text-gray-400">Última actualización: 16 de octubre de 2026</p>
+        <header className="flex flex-col gap-1">
+          <h1 className="text-[22px] font-bold tracking-[-0.3px]">Privacidad y términos de uso</h1>
+          <p className="text-[13px] text-ink-muted">Última actualización: 16 de octubre de 2026</p>
         </header>
 
         <Section id="priv-responsable" title="Quién es responsable">

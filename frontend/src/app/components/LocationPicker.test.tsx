@@ -77,7 +77,7 @@ describe('LocationPicker: búsqueda de dirección', () => {
     geocode.mockResolvedValue([]);
     mount();
     buscar();
-    expect(screen.getByRole('button', { name: 'Buscar en el mapa' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Buscando…' })).toBeDisabled();
     await act(async () => { await Promise.resolve(); });
     await waitFor(() => expect(screen.getByRole('button', { name: 'Buscar en el mapa' })).not.toBeDisabled());
     const t0 = Date.now();

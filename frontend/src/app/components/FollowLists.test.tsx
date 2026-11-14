@@ -82,7 +82,7 @@ describe('listas de seguidores/seguidos', () => {
     const d = await open('Seguidores');
     const juan = await within(d).findByRole('link', { name: /Juan/ });
     expect(juan).toHaveAttribute('href', '/volunteer/u-2');
-    expect(within(juan).getByRole('img', { name: 'Juan' })).toHaveAttribute('src', 'https://img/juan.jpg');
+    expect(juan.querySelector('img')).toHaveAttribute('src', 'https://img/juan.jpg');
     expect(juan).toHaveTextContent('Córdoba · 3 seguidores');
     expect(juan).not.toHaveTextContent('Vos');
 
@@ -90,11 +90,11 @@ describe('listas de seguidores/seguidos', () => {
     expect(me).toHaveAttribute('href', '/profile');
     expect(me).toHaveTextContent('Vos');
     expect(me).toHaveTextContent('Argentina · 2 seguidores');
-    expect(within(me).getByRole('img', { name: 'María' })).toHaveAttribute('src', 'https://img/maria.jpg');
+    expect(me.querySelector('img')).toHaveAttribute('src', 'https://img/maria.jpg');
 
     const lucia = within(d).getByRole('link', { name: /Lucía/ });
     expect(within(lucia).queryByRole('img')).toBeNull();
-    expect(lucia).toHaveTextContent(/^LLucía/);
+    expect(lucia).toHaveTextContent(/^LULucía/);
     expect(lucia).toHaveTextContent('Rosario · 0 seguidores');
   });
 
@@ -241,7 +241,7 @@ describe('foto del voluntario: users.avatar, nunca la copia vieja de voluntarios
     own();
     const d = await open('Siguiendo');
     const juan = await within(d).findByRole('link', { name: /Juan/ });
-    expect(within(juan).getByRole('img', { name: 'Juan' })).toHaveAttribute('src', 'https://img/juan.jpg');
+    expect(juan.querySelector('img')).toHaveAttribute('src', 'https://img/juan.jpg');
     const lucia = within(d).getByRole('link', { name: /Lucía/ });
     expect(lucia.querySelector('img')).toBeNull();
   });

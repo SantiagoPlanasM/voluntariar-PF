@@ -95,6 +95,12 @@ describe('FeedPostCard: cerrada', () => {
     expect(screen.getByRole('button', { name: 'Puntaje 4,3, 2 reseñas. Ver reseñas' })).toHaveTextContent('4,3(2)');
   });
 
+  // Visto en §341: con una sola reseña decía "1 reseñas".
+  test('con una sola reseña, el puntaje dice "1 reseña"', () => {
+    montar({ avg_rating: 5, ratings_count: 1 });
+    expect(screen.getByRole('button', { name: 'Puntaje 5,0, 1 reseña. Ver reseñas' })).toHaveTextContent('5,0(1)');
+  });
+
   test('sostenido sin horas pero con duración: muestra la duración', () => {
     montar({ type: 'sostenido', hours_per_week: null, duration: '3 meses' });
     expect(screen.getByText('3 meses')).toBeInTheDocument();

@@ -2,7 +2,7 @@
 
 > Estado al 14/11/2026. El 5/11 fue la presentación de avances; la final es **después de febrero** (falta la fecha exacta).
 > El proyecto es académico y no se lanza al mercado, pero se sigue mejorando. Las reglas de trabajo no cambian (`CLAUDE.md`).
-> Producción está en `3cdfeaa` o posterior (CI, Deploy y SonarCloud en verde el 14/11, 0 issues abiertas). Investigación de pagos:
+> Producción está en `6831532` (CI #100, Deploy #96 y SonarCloud en verde el 14/11, 0 issues abiertas). Investigación de pagos:
 > [informe de Mercado Pago](https://claude.ai/artifact/WF4evt666tG7cXNkGWJGc2).
 
 ## Para retomar (próxima sesión)
@@ -244,7 +244,7 @@ En este orden:
      "10 proyectos" y los filtros "12 voluntariados". **Corregido en §343.**
    - T8 (crear): "Continuar" sigue con la paleta vieja y en oscuro queda gris, distinto de "Publicar".
    - T11 (sueltas): en el perfil de la empresa a 375 px el título de cada proyecto patrocinado se corta mucho y el
-     tacho de "retirar" no tiene `aria-label`; en el inicio, la etiqueta del puntaje dice "1 reseñas".
+     tacho de "retirar" no tiene `aria-label`; en el inicio, la etiqueta del puntaje dice "1 reseñas". **Corregido en §344.**
 9. **Decisiones del 14/11:**
    - [x] "Indicador", no "KPI", en los controles de "Impacto" (§342).
    - [x] Un monto con centavos va con dos decimales: `$ 99,50` (§342).
@@ -255,9 +255,15 @@ En este orden:
     botones de ícono con nombre accesible; un solo "Cerrar"; filtros con `aria-pressed`; los pines tienen nombre.
     Lo visto en §341, corregido: en la vista de mapa la pantalla mide lo que se ve y el mapa llena lo que deja la
     cabecera, así "Lista" no tapa la tarjeta del elegido; y el mapa dice "10 en el mapa · 2 remotos". Visto en
-    Chrome local a 375 y 1440 px, claro y oscuro. **Sin push.** No se hizo: marcadores con la foto (lo pide el
+    Chrome local a 375 y 1440 px, claro y oscuro. Subido el 14/11 (`6831532`, con §342). No se hizo: marcadores con la foto (lo pide el
     diseño) ni unificar las categorías de los filtros con las del alta.
-11. **Después** (elige el usuario): T8 (crear en 5 pasos), T11 (pantallas sueltas), T12 (insignia de verificada,
+11. [x] **T11: pantallas sueltas** (§344, 14/11; elegido por el usuario): las vueltas de la donación y de Mercado Pago, la
+    sección de Mercado Pago del perfil, borrar cuenta, privacidad, la lista de seguidos (ahora una hoja), Momentos, el
+    selector de lugar y las dos pantallas de la empresa, con los tokens, `ui/Button` y esqueletos. Lo visto en §341,
+    corregido: el título del proyecto patrocinado usa dos renglones y el estado va debajo, el tacho tiene nombre, y el
+    puntaje dice "1 reseña". De paso, el título del panel de la empresa también usa dos renglones. Visto en Chrome
+    local a 375 y 1440 px, claro y oscuro. **Sin push.**
+12. **Después** (elige el usuario): T8 (crear en 5 pasos), T12 (insignia de verificada,
     con backend), T13 (sumar pantallas a `DESIGN.md`), o la Etapa 3: reputación (antes, que el usuario defina qué
     se mide) o empleados de empresa con cupos reservados.
 

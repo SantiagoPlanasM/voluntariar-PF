@@ -8,9 +8,10 @@
 // La confirmación de "Desvincular" es en la página: nada de window.confirm.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
-import { AlertTriangle, CheckCircle, Loader2, Wallet } from 'lucide-react';
+import { AlertTriangle, CheckCircle, Wallet } from 'lucide-react';
 import { api, ApiError, MpAccountState } from '../../lib/api';
 import { InlineError } from './LoadError';
+import { Button } from '../ui/Button';
 
 const errorText = (err: unknown) =>
   err instanceof ApiError ? err.message : 'No pudimos conectarnos con el servidor. Revisá tu conexión.';
@@ -52,24 +53,25 @@ export function MercadoPagoAccountSection({ go = (url: string) => window.locatio
     finally { setBusy(false); }
   };
 
-  const btn = 'px-4 py-2 rounded-xl text-xs font-bold transition-colors disabled:opacity-50';
-  const connectButton = (label: string) => (
-    <button type="button" onClick={connect} disabled={busy} className={`${btn} bg-sky-600 text-white hover:bg-sky-700`}>{label}</button>
-  );
+  const connectButton = (label: string) => <Button onClick={connect} disabled={busy}>{label}</Button>;
 
-  let body: React.ReactNode = <Loader2 className="w-5 h-5 animate-spin text-gray-300" aria-label="Cargando" />;
+  let body: React.ReactNode = (
+    <div role="status" aria-label="Cargando la cuenta de Mercado Pago" className="flex flex-col gap-2">
+      <div aria-hidden="true" className="h-4 rounded skeleton" /><div aria-hidden="true" className="h-10 w-40 rounded-[10px] skeleton" />
+    </div>
+  );
   if (loadError) {
     body = <InlineError message={loadError} onRetry={() => { void load(); }} />;
   } else if (data && !data.account) {
     body = (
       <>
-        <p className="text-sm text-gray-600">
+        <p className="text-[15px] text-ink-soft">
           Vinculá la cuenta de Mercado Pago de tu ONG para que las donaciones te lleguen directamente. Mientras no la
           vincules, tus proyectos no reciben donaciones.
         </p>
         {data.oauth_available
           ? connectButton('Vincular Mercado Pago')
-          : <p className="text-xs text-gray-400">La vinculación con Mercado Pago todavía no está disponible.</p>}
+          : <p className="text-[13px] text-ink-muted">La vinculación con Mercado Pago todavía no está disponible.</p>}
       </>
     );
   } else if (data?.account) {
@@ -78,27 +80,27 @@ export function MercadoPagoAccountSection({ go = (url: string) => window.locatio
     body = (
       <>
         {needsReconnect ? (
-          <p className="text-sm text-amber-700 flex gap-2"><AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" aria-hidden="true" />
+          <p role="alert" className="text-[15px] font-semibold flex gap-2"><AlertTriangle className="w-5 h-5 text-critical flex-shrink-0 mt-0.5" strokeWidth={1.75} aria-hidden="true" />
             Tu cuenta de Mercado Pago dejó de funcionar y no estás recibiendo donaciones. Volvé a vincularla.</p>
         ) : (
-          <p className="text-sm text-gray-600 flex gap-2"><CheckCircle className="w-4 h-4 text-ink flex-shrink-0 mt-0.5" aria-hidden="true" />
+          <p className="text-[15px] text-ink-soft flex gap-2"><CheckCircle className="w-5 h-5 text-ink flex-shrink-0 mt-0.5" strokeWidth={1.75} aria-hidden="true" />
             Cuenta vinculada: recibís las donaciones de tus proyectos en tu cuenta de Mercado Pago.</p>
         )}
-        <p className="text-xs text-gray-400">
+        <p className="text-[13px] text-ink-muted">
           Cuenta de Mercado Pago n.º {a.mp_user_id}{a.origin === 'manual' ? ' (cargada a mano por el equipo de VoluntariAR)' : ''}
         </p>
         {confirming ? (
-          <div className="bg-red-50 rounded-xl p-3 space-y-2">
-            <p className="text-xs text-red-700">Si la desvinculás, dejás de recibir donaciones hasta que vincules una cuenta otra vez.</p>
-            <div className="flex gap-2">
-              <button type="button" onClick={disconnect} disabled={busy} className={`${btn} bg-critical text-on-ink hover:opacity-90`}>Sí, desvincular</button>
-              <button type="button" onClick={() => setConfirming(false)} disabled={busy} className={`${btn} bg-white text-gray-600 border border-gray-200`}>Cancelar</button>
+          <div className="bg-surface-soft rounded-xl p-3 flex flex-col gap-2">
+            <p className="text-[13px] text-ink-soft">Si la desvinculás, dejás de recibir donaciones hasta que vincules una cuenta otra vez.</p>
+            <div className="flex flex-wrap gap-2">
+              <Button onClick={disconnect} disabled={busy} className="!bg-critical">Sí, desvincular</Button>
+              <Button variant="secondary" onClick={() => setConfirming(false)} disabled={busy} className="!bg-surface border border-hairline">Cancelar</Button>
             </div>
           </div>
         ) : (
           <div className="flex flex-wrap gap-2">
             {needsReconnect && data.oauth_available && connectButton('Volver a vincular')}
-            <button type="button" onClick={() => setConfirming(true)} className={`${btn} bg-gray-100 text-gray-600 hover:bg-gray-200`}>Desvincular</button>
+            <Button variant="secondary" onClick={() => setConfirming(true)}>Desvincular</Button>
           </div>
         )}
       </>
@@ -106,12 +108,12 @@ export function MercadoPagoAccountSection({ go = (url: string) => window.locatio
   }
 
   return (
-    <section id="mercadopago" ref={section} className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 space-y-3">
-      <h2 className="font-bold text-sm text-gray-900 flex items-center gap-2">
-        <Wallet className="w-4 h-4 text-sky-600" aria-hidden="true" />Donaciones con Mercado Pago
+    <section id="mercadopago" ref={section} className="bg-surface rounded-xl border border-hairline p-4 flex flex-col items-start gap-3">
+      <h2 className="text-lg font-bold tracking-[-0.2px] flex items-center gap-2">
+        <Wallet className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />Donaciones con Mercado Pago
       </h2>
       {body}
-      {actionError && <p role="alert" className="text-xs text-red-600">{actionError}</p>}
+      {actionError && <p role="alert" className="text-[13px] text-critical">{actionError}</p>}
     </section>
   );
 }
