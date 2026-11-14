@@ -54,6 +54,17 @@ describe('Detalle del voluntariado de la ONG: la forma del panel', () => {
     expect(screen.getByRole('progressbar', { name: 'Voluntarios' })).toHaveAttribute('aria-valuenow', '20');
   });
 
+  // Visto en Chrome a 375 px (§341): con `flex-1` solo (base 0) el título se achicaba hasta 68 px y se partía a mitad
+  // de palabra, porque los dos botones nunca bajaban de renglón. Con una base, el `flex-wrap` de la cabecera los baja.
+  // jsdom no calcula el layout: acá se cuida la clase; el resultado se miró en el navegador.
+  test('el título reserva un ancho mínimo, así en celular los botones bajan de renglón en vez de aplastarlo', async () => {
+    mount();
+    const title = await screen.findByRole('heading', { level: 1, name: 'Reforestación' });
+    const block = title.parentElement as HTMLElement;
+    expect(block.className.split(/\s+/)).toEqual(expect.arrayContaining(['flex-1', 'basis-[200px]', 'min-w-0']));
+    expect((block.parentElement as HTMLElement).className.split(/\s+/)).toContain('flex-wrap');
+  });
+
   test('"Impacto" (antes "KPIs") lleva a los indicadores del voluntariado', async () => {
     mount();
     fireEvent.click(await screen.findByRole('button', { name: 'Impacto' }));

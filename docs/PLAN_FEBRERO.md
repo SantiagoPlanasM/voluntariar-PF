@@ -233,11 +233,17 @@ En este orden:
    bueno" ni colores fijos. Filtros con `aria-pressed`, sin colores en `style` y "Mostrar 1 voluntariado".
    En producción (`37f104f`, CI #98, Deploy #94, SonarCloud en OK con 0 issues). **Nada se vio en el
    navegador**: lo que más importa mirar es que la hoja de filtros quede por encima del mapa de Explorar.
-8. **Lo próximo: mirar en Chrome lo del 14/11** (§337–§340, todo en producción y nada visto): a 375 y 1440 px,
-   en claro y oscuro. En orden: la hoja de filtros sobre el mapa de Explorar; la hoja de reseñas; el detalle
-   del voluntariado de la ONG (cabecera con título largo y dos botones a 375 px, renglón de las horas);
-   "Impacto"; propuestas de patrocinio; el diálogo de retirar una propuesta; y los botones que pasaron de verde
-   a negro (T5).
+8. [x] **Lo del 14/11, visto en Chrome** (§341, 14/11; en local, no en producción): a 375 y 1440 px, en claro y
+   oscuro. Bien: la hoja de filtros queda por encima del mapa, la hoja de reseñas, "Impacto", las propuestas de
+   patrocinio, el diálogo de retirar una propuesta y los botones que pasaron de verde a negro. **Un defecto,
+   corregido:** en el detalle del voluntariado de la ONG a 375 px el título quedaba en una columna de 68 px y se
+   partía a mitad de palabra (era de T7 y estuvo en producción); ahora los dos botones bajan de renglón.
+   **El arreglo está sin push.** Vistos y sin tocar, para sumar a sus tandas:
+   - T10 (mapa): a 375 px el botón flotante "Lista" tapa la tarjeta del voluntariado elegido; el mapa dice
+     "10 proyectos" y los filtros "12 voluntariados".
+   - T8 (crear): "Continuar" sigue con la paleta vieja y en oscuro queda gris, distinto de "Publicar".
+   - T11 (sueltas): en el perfil de la empresa a 375 px el título de cada proyecto patrocinado se corta mucho y el
+     tacho de "retirar" no tiene `aria-label`; en el inicio, la etiqueta del puntaje dice "1 reseñas".
 9. **Para decidir con el usuario** (quedó sin respuesta el 14/11):
    - "KPI" o "indicador" en los controles de "Impacto".
    - Los globitos verdes de "acuerdo cerrado", "te sumaste al equipo" y "ONG validada" en Notificaciones.

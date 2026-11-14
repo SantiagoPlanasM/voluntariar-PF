@@ -161,7 +161,8 @@ export function NGOProjectDetail({ team = false }: { team?: boolean } = {}) {
           <button type="button" onClick={() => navigate(-1)} aria-label="Volver" className={ICON_BUTTON}>
             <ArrowLeft size={22} strokeWidth={1.75} aria-hidden="true" />
           </button>
-          <div className="min-w-0 flex-1">
+          {/* La base de 200 px hace que, en celular, los botones bajen de renglón en vez de aplastar el título. */}
+          <div className="min-w-0 flex-1 basis-[200px]">
             <h1 className="text-[22px] font-bold tracking-[-0.3px] leading-tight break-words">{project.title}</h1>
             <p className="text-[13px] text-ink-muted truncate">{project.category} · {typeLabel}</p>
           </div>

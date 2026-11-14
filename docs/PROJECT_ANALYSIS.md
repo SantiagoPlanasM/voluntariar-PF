@@ -1081,3 +1081,44 @@ Con una base temporal (`SQLITE_PATH`) y, desde la entrevista en adelante, sin cl
 - Las opciones de costo siguen siendo dos ("Cualquiera" y "Sin costo"): el filtro `pago` existe en `filterProjects` y no tiene botón (ya era así).
 - `CATEGORY_COLORS` de `ProjectMap` se sigue usando solo por sus nombres (los colores sobran; es de T10).
 - Producción: sin desplegar al escribir esto.
+
+## 341. Lo del 14/11 visto en Chrome, y la cabecera del detalle del voluntariado a 375 px
+
+Punto 8 de "Para retomar" (`PLAN_FEBRERO.md`): mirar en un navegador lo de §337–§340, que estaba en producción sin haberse visto.
+
+### Qué se hizo
+- **Recorrido en Chrome local** (API y Vite locales, base SQLite aparte con el seed, un patrocinio con puntos, tres KPIs y una entrevista), a **375 y 1440 px, en claro y en oscuro**, con dos marcos lado a lado (uno por tema) y, en cada pantalla, la medición del scroll horizontal:
+  - **Hoja de filtros sobre el mapa de Explorar** (§340): queda por encima en las cuatro combinaciones. Medido además: el punto del medio y los dos bordes de la hoja pertenecen a la hoja (`elementFromPoint`); la hoja está en `z-50` y el mapa en su contexto `z-0`, con los `z-index: 1000` de Leaflet adentro.
+  - **Hoja de reseñas** (§340): promedio "5,0", el formulario para editar la propia, "Reseñas de personas que participaron" y "Participó en Reforestación Urbana · noviembre 2026". Bien en las cuatro.
+  - **Detalle del voluntariado de la ONG** (§339): **defecto** en la cabecera a 375 px (abajo, corregido). El resto bien: doble meta, estado, filtros, renglón de las horas (entra; "horas cumplidas" va en dos renglones), entrevista y Momentos. Los botones de ícono miden 44 px.
+  - **"Impacto"** (§339): resumen, lista, formulario "Nuevo KPI" y el diálogo de borrar. Bien en las cuatro.
+  - **Propuestas de patrocinio** de la ONG (§339): sin scroll horizontal a 375 px (358 de 358), "Aceptar" en negro. Bien en las cuatro.
+  - **Diálogo de retirar una propuesta** (§337), en el perfil de la empresa: bien en las cuatro.
+  - **Botones que pasaron de verde a negro** (§338): "Ir al inicio" (vuelta de la donación), "Volver a intentar" (vuelta de Mercado Pago), "Volver al inicio" (Privacidad), "Aceptar" (patrocinios), "Actualizar reseña", "Ver" de la tarjeta del mapa y "Agregar KPI". Ninguno quedó verde y todos se leen en oscuro.
+- **Defecto corregido: la cabecera de `NGOProjectDetail` a 375 px.** El bloque del título tenía `flex-1` solo (base 0): los botones "Editar" e "Impacto" nunca bajaban de renglón y el título quedaba en una columna de 68 px, partido a mitad de palabra ("Refore / stació / n / Urbana") aun con un título corto, y la categoría cortada ("Medio Am…"). Ahora el bloque lleva `basis-[200px]`: en celular el `flex-wrap` de la cabecera baja los botones y el título usa 291 px; a 1440 px todo sigue en un renglón. Es un defecto de §339 (T7), que llegó a producción.
+
+### Verificación
+- Rojo → verde: un test nuevo en `NGOProjectDetailPanel.test.tsx` (falló antes del cambio: `[ 'min-w-0', 'flex-1' ]`). Como jsdom no calcula el layout, el test cuida las clases; el resultado se miró en Chrome.
+- En Chrome, después del cambio: a 375 px, título real y un título de 97 caracteres, en claro y en oscuro (título de 291 px de ancho, botones abajo, sin scroll horizontal); a 1440 px, título y botones en el mismo renglón.
+- Frontend: **1595**/1595 (antes 1594; +1), `typecheck` sin errores.
+- Mutación (4 mutantes sobre la cabecera, con corrida de control en verde): sin la base, sin `flex-1`, sin `min-w-0` y sin `flex-wrap`. Los 4 muertos.
+- Saltos de línea sin cambios (`NGOProjectDetail.tsx` sigue CRLF; el test y los docs, LF).
+- Backend: no se tocó y no se corrió.
+
+### Errores propios
+- El defecto de la cabecera es mío (§339): se desplegó sin haberlo visto en un navegador. Estuvo en producción desde `dbd1e59`.
+- El primer intento de entrar a Chrome falló porque Chrome estaba cerrado; lo abrí yo.
+
+### ⚠️ NO verificado
+- **Producción:** todo se miró en local, no en el sitio desplegado. El arreglo de la cabecera está sin push.
+- **Sin tocar, para decidir** (no son de §337–§340 o son de otra tanda):
+  - En el mapa de Explorar a 375 px, el botón flotante "Lista" **tapa la tarjeta del voluntariado elegido** (el nombre de la ONG y parte del título). Es de T10.
+  - El pin del mapa dice "10 proyectos" y la hoja de filtros "Mostrar 12 voluntariados" (10 tienen coordenadas; además "proyectos" no es la palabra de la app). T10.
+  - `CreateVoluntariado`: "Continuar" usa la paleta vieja (`bg-blue-600`), que en oscuro queda gris con texto blanco, distinto del resto de los botones principales (blancos en oscuro) y del propio "Publicar". Se lee bien (texto blanco sobre `#3a414a`). T8.
+  - `CompanyOwnProfile` a 375 px: el título de cada proyecto patrocinado se corta mucho ("Reforestaci…", "Huerta Co…") y el tacho de "retirar" tiene `title` pero no `aria-label` ni `type="button"`. T11.
+  - `FeedPostCard`: la etiqueta del puntaje dice "1 reseñas".
+  - En "Impacto", los botones dicen "KPI" y el diálogo de borrar dice "indicador" (es una de las cuatro decisiones pendientes).
+- No se midió el contraste con el script de 2c: se miró a ojo en las capturas.
+- 768 y 1024 px no se miraron. El arrastre de las hojas y todo lo táctil, tampoco (no hay dispositivo).
+- La cobertura no se volvió a medir (el cambio es una clase).
+- En la base de prueba, María pasó a seguir a tres ONG (hizo falta para que su inicio tuviera publicaciones con reseñas). Es una base aparte, no la del repositorio.

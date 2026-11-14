@@ -139,7 +139,7 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
   - **Lugar:** en un presencial, el pin es **obligatorio** (solo lo exige el formulario).
   - **Topes:** iguales a los del backend (80, 1000 y 5000).
   - **Foto (`ProjectPhotoField`):** vista previa en 4:5 y "Encuadre en las tarjetas" (Arriba, Centro, Abajo → `image_position`, que aplica `imagePositionClass`). Se sube **después** de guardar. Si falla, el voluntariado ya quedó guardado y aparece un aviso.
-- **`NGOProjectDetail`:** lista de postulantes, con la forma de los paneles (`canvas-soft`, bloques `surface` con borde `hairline`).
+- **`NGOProjectDetail`:** lista de postulantes, con la forma de los paneles (`canvas-soft`, bloques `surface` con borde `hairline`). En la cabecera, el bloque del título lleva `flex-1 basis-[200px]`: en celular, "Editar" e "Impacto" bajan de renglón.
   - Arriba, la doble meta (`DualGoal`); el tipo va con mayúscula (`TYPE_STYLE`).
   - Acciones: aprobar o rechazar, cargar horas, "Ver CV" (solo con `has_cv`) e `InterviewPanel`. Los errores de aprobar, rechazar y guardar horas salen como aviso (`useToast`).
   - Filtros por estado con `aria-pressed`; cada inscripto con `Avatar`.
