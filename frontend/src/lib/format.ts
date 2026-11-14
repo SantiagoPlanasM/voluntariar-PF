@@ -105,12 +105,17 @@ export function compactNumber(n: number): string {
   return String(Math.round(n / 100) / 10).replace('.', ',') + 'k';
 }
 
-const moneyFormat = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
+const wholeMoney = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 });
+const centsMoney = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 /** Plata, de una sola forma en toda la app (DESIGN.md → "Formato argentino"): "$ 32.000", con espacio duro para
- *  que el signo no quede solo al final de un renglón. Los centavos se muestran solo si los hay (los montos de las
- *  donaciones son enteros; un punto de dinero de un acuerdo puede traerlos). Lo que no es un número finito es 0. */
+ *  que el signo no quede solo al final de un renglón. Los centavos se muestran solo si los hay, y entonces siempre
+ *  con dos decimales: "$ 99,50" (los montos de las donaciones son enteros; un punto de dinero de un acuerdo puede
+ *  traerlos). Se redondea a centavos antes de decidir: 99,999 es "$ 100", no "$ 100,00". Lo que no es un número
+ *  finito es 0. */
 export function formatMoney(n: number): string {
-  return `$\u00a0${moneyFormat.format(Number.isFinite(n) ? n : 0)}`;
+  const cents = Number.isFinite(n) ? Math.round(n * 100) : 0;
+  const amount = cents / 100 || 0; // `|| 0`: -0,004 redondea a -0, que se escribiría "-0"
+  return `$\u00a0${(cents % 100 === 0 ? wholeMoney : centsMoney).format(amount)}`;
 }
 
 /** Mensaje de error para mostrarle al usuario. Los errores del servidor ya vienen en español y dicen algo

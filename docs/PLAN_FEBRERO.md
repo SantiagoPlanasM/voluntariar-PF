@@ -1,8 +1,8 @@
 # PLAN_FEBRERO.md — Lo que sigue hasta la presentación final
 
-> Estado al 13/11/2026. El 5/11 fue la presentación de avances; la final es **después de febrero** (falta la fecha exacta).
+> Estado al 14/11/2026. El 5/11 fue la presentación de avances; la final es **después de febrero** (falta la fecha exacta).
 > El proyecto es académico y no se lanza al mercado, pero se sigue mejorando. Las reglas de trabajo no cambian (`CLAUDE.md`).
-> Producción está en `f1ebd2e` o posterior (CI, Deploy y SonarCloud en verde el 13/11, 0 issues abiertas). Investigación de pagos:
+> Producción está en `3cdfeaa` o posterior (CI, Deploy y SonarCloud en verde el 14/11, 0 issues abiertas). Investigación de pagos:
 > [informe de Mercado Pago](https://claude.ai/artifact/WF4evt666tG7cXNkGWJGc2).
 
 ## Para retomar (próxima sesión)
@@ -238,20 +238,24 @@ En este orden:
    patrocinio, el diálogo de retirar una propuesta y los botones que pasaron de verde a negro. **Un defecto,
    corregido:** en el detalle del voluntariado de la ONG a 375 px el título quedaba en una columna de 68 px y se
    partía a mitad de palabra (era de T7 y estuvo en producción); ahora los dos botones bajan de renglón.
-   **El arreglo está sin push.** Vistos y sin tocar, para sumar a sus tandas:
+   En producción (`3cdfeaa`, CI #99, Deploy #95, SonarCloud en OK con 0 issues). Vistos y sin tocar, para sumar
+   a sus tandas:
    - T10 (mapa): a 375 px el botón flotante "Lista" tapa la tarjeta del voluntariado elegido; el mapa dice
      "10 proyectos" y los filtros "12 voluntariados".
    - T8 (crear): "Continuar" sigue con la paleta vieja y en oscuro queda gris, distinto de "Publicar".
    - T11 (sueltas): en el perfil de la empresa a 375 px el título de cada proyecto patrocinado se corta mucho y el
      tacho de "retirar" no tiene `aria-label`; en el inicio, la etiqueta del puntaje dice "1 reseñas".
-9. **Para decidir con el usuario** (quedó sin respuesta el 14/11):
-   - "KPI" o "indicador" en los controles de "Impacto".
-   - Los globitos verdes de "acuerdo cerrado", "te sumaste al equipo" y "ONG validada" en Notificaciones.
-   - Un monto con centavos: `$ 99,5` (como quedó) o `$ 99,50`.
-   - Los mensajes "$100" y "$500.000" del monto mínimo y máximo (texto del backend, toca los dos lados).
-10. **Después:** otra tanda de diseño (T8 crear en 5 pasos, T10 mapa, T11 pantallas sueltas, T12 insignia de
-    verificada con backend, T13 sumar pantallas a `DESIGN.md`), o lo que siga de la Etapa 3: reputación (antes,
-    que el usuario defina qué se mide) o empleados de empresa con cupos reservados. Elige el usuario.
+9. **Decisiones del 14/11:**
+   - [x] "Indicador", no "KPI", en los controles de "Impacto" (§342).
+   - [x] Un monto con centavos va con dos decimales: `$ 99,50` (§342).
+   - [ ] Los globitos verdes de "acuerdo cerrado", "te sumaste al equipo" y "ONG validada" en Notificaciones.
+   - [ ] Los mensajes "$100" y "$500.000" del monto mínimo y máximo (texto del backend, toca los dos lados).
+10. **Lo próximo: T10, el mapa** (elegido por el usuario el 14/11). `ProjectMap` es la pantalla con más deuda (95
+    clases de la paleta vieja, botones de 28 a 36 px, `rounded-3xl`, "Ver Proyecto", `CATEGORY_COLORS` que sobra).
+    Sumar lo visto en §341: a 375 px "Lista" tapa la tarjeta del voluntariado elegido, y "10 proyectos" contra
+    "12 voluntariados". **Después:** T8 (crear en 5 pasos), T11 (pantallas sueltas), T12 (insignia de verificada,
+    con backend), T13 (sumar pantallas a `DESIGN.md`), o la Etapa 3: reputación (antes, que el usuario defina qué
+    se mide) o empleados de empresa con cupos reservados.
 
 ## Devolución de los directores (5/11)
 

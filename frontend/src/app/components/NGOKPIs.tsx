@@ -66,7 +66,7 @@ export function NGOKPIs() {
     try {
       const { kpis } = await api.projects.kpis.list(projectId!);
       if (latest.isLatest(req)) setKpis(kpis || []);
-    } catch (e) { if (latest.isLatest(req)) { setKpis([]); setLoadError(userMessage(e, 'No pudimos cargar los KPIs. Revisá tu conexión.')); } } // antes: "Sin KPIs todavía" (F9)
+    } catch (e) { if (latest.isLatest(req)) { setKpis([]); setLoadError(userMessage(e, 'No pudimos cargar los indicadores. Revisá tu conexión.')); } } // antes: "Sin indicadores todavía" (F9)
     finally { if (latest.isLatest(req)) setLoading(false); }
   };
 
@@ -128,7 +128,7 @@ export function NGOKPIs() {
             {projectTitle && <p className="text-[13px] text-ink-muted truncate">{projectTitle}</p>}
           </div>
           <Button variant="primary" className="flex-shrink-0" onClick={() => { cancelForm(); setShowForm(true); }}>
-            <Plus size={18} strokeWidth={2} aria-hidden="true" />Agregar KPI
+            <Plus size={18} strokeWidth={2} aria-hidden="true" />Agregar indicador
           </Button>
         </header>
 
@@ -146,7 +146,7 @@ export function NGOKPIs() {
         {showForm && (
           <form onSubmit={handleSubmit} className={`${BLOCK} p-4 flex flex-col gap-3`}>
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold tracking-[-0.2px]">{editing ? 'Editar KPI' : 'Nuevo KPI'}</h2>
+              <h2 className="text-lg font-bold tracking-[-0.2px]">{editing ? 'Editar indicador' : 'Nuevo indicador'}</h2>
               <button type="button" onClick={cancelForm} aria-label="Cerrar formulario" className={`${ICON_BUTTON} -mr-2`}>
                 <X size={20} strokeWidth={1.75} aria-hidden="true" />
               </button>
@@ -197,14 +197,14 @@ export function NGOKPIs() {
             {err && <p role="alert" className="text-[13px] bg-surface-soft text-critical px-3 py-2 rounded-xl">{err}</p>}
 
             <Button type="submit" variant="primary" block busy={saving} busyLabel="Guardando…">
-              {editing ? 'Guardar cambios' : 'Agregar KPI'}
+              {editing ? 'Guardar cambios' : 'Agregar indicador'}
             </Button>
           </form>
         )}
 
         {loading ? (
           // Esqueleto con la forma de la lista: nombre, valor y los dos botones de cada indicador.
-          <div role="status" aria-label="Cargando KPIs" className={`${BLOCK} divide-y divide-hairline`}>
+          <div role="status" aria-label="Cargando indicadores" className={`${BLOCK} divide-y divide-hairline`}>
             {[0, 1, 2].map(i => (
               <div key={i} aria-hidden="true" className="p-4 flex items-center gap-3">
                 <div className="flex-1 flex flex-col gap-2"><div className="h-4 w-1/2 rounded skeleton" /><div className="h-6 w-1/4 rounded skeleton" /></div>
@@ -216,7 +216,7 @@ export function NGOKPIs() {
           <InlineError message={loadError} onRetry={load} />
         ) : kpis.length === 0 ? (
           <div className={`${BLOCK} text-center py-12 px-4`}>
-            <p className="text-[15px] font-semibold">Sin KPIs todavía</p>
+            <p className="text-[15px] font-semibold">Sin indicadores todavía</p>
             <p className="text-[15px] text-ink-soft mt-1">Agregá indicadores para medir el impacto del voluntariado.</p>
           </div>
         ) : (
@@ -233,10 +233,10 @@ export function NGOKPIs() {
                   </p>
                 </div>
                 <div className="flex items-center flex-shrink-0 -mr-2">
-                  <button type="button" onClick={() => handleEdit(kpi)} aria-label={`Editar KPI ${kpi.nombre}`} className={ICON_BUTTON}>
+                  <button type="button" onClick={() => handleEdit(kpi)} aria-label={`Editar indicador ${kpi.nombre}`} className={ICON_BUTTON}>
                     <Pencil size={18} strokeWidth={1.75} aria-hidden="true" />
                   </button>
-                  <button type="button" onClick={() => handleDelete(kpi)} aria-label={`Borrar KPI ${kpi.nombre}`} className={`${ICON_BUTTON} text-critical`}>
+                  <button type="button" onClick={() => handleDelete(kpi)} aria-label={`Borrar indicador ${kpi.nombre}`} className={`${ICON_BUTTON} text-critical`}>
                     <Trash2 size={18} strokeWidth={1.75} aria-hidden="true" />
                   </button>
                 </div>

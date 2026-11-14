@@ -67,7 +67,7 @@ describe('<NGOKPIs />: sin tipo "texto"', () => {
 
   test('el selector de tipo no ofrece "Texto" y el valor es numérico', async () => {
     render(<NGOKPIs />);
-    fireEvent.click(await screen.findByRole('button', { name: /Agregar KPI/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Agregar indicador/ }));
     const tipo = screen.getByRole('combobox', { name: 'Tipo' });
     const opciones = within(tipo).getAllByRole('option').map((o) => o.getAttribute('value'));
     expect(opciones).toEqual(['numero', 'porcentaje', 'booleano']);
@@ -83,7 +83,7 @@ describe('<NGOKPIs />: sin tipo "texto"', () => {
   test('al editarlo, el formulario arranca en "Número" (no manda un tipo que el servidor rechaza)', async () => {
     render(<NGOKPIs />);
     vi.mocked(api.projects.kpis.update).mockResolvedValue({ kpi: textoKpi } as never);
-    fireEvent.click(await screen.findByRole('button', { name: 'Editar KPI Nivel de compromiso' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar indicador Nivel de compromiso' }));
     // Lo que importa es lo que se MANDA: si el estado quedara en 'texto', el <select> igual mostraría la primera
     // opción (no hay <option> 'texto') y se enviaría un tipo que el servidor rechaza.
     fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
@@ -103,7 +103,7 @@ describe('<NGOKPIs />: alta, borrado y navegación', () => {
   const abrirFormulario = async () => {
     render(<NGOKPIs />);
     await screen.findAllByText('Árboles plantados');
-    fireEvent.click(screen.getByRole('button', { name: /Agregar KPI/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Agregar indicador/ }));
     return screen.getByLabelText('Nombre').closest('form') as HTMLFormElement;
   };
   let confirmSpy: ReturnType<typeof vi.spyOn>;
@@ -176,7 +176,7 @@ describe('<NGOKPIs />: alta, borrado y navegación', () => {
     fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'A medias' } });
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar formulario' }));
     expect(screen.queryByLabelText('Nombre')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Agregar KPI/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Agregar indicador/ }));
     expect(screen.getByLabelText('Nombre')).toHaveValue('');
   });
 
@@ -184,7 +184,7 @@ describe('<NGOKPIs />: alta, borrado y navegación', () => {
   // `confirm()` y `alert()` del navegador.
   const pedirBorrado = async () => {
     render(<UiProvider><NGOKPIs /></UiProvider>);
-    fireEvent.click(await screen.findByRole('button', { name: 'Borrar KPI Árboles plantados' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Borrar indicador Árboles plantados' }));
     return screen.findByRole('dialog', { name: '¿Borrar el indicador Árboles plantados?' });
   };
 
@@ -195,14 +195,14 @@ describe('<NGOKPIs />: alta, borrado y navegación', () => {
     fireEvent.click(within(d).getByRole('button', { name: 'Volver' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(api.projects.kpis.delete).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Borrar KPI Árboles plantados' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Borrar indicador Árboles plantados' })).toBeInTheDocument();
   });
 
   test('borrar: confirmado, se borra y desaparece de la lista', async () => {
     const d = await pedirBorrado();
     fireEvent.click(within(d).getByRole('button', { name: 'Borrar' }));
     await waitFor(() => expect(api.projects.kpis.delete).toHaveBeenCalledWith('proj-1', 'k1'));
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Borrar KPI Árboles plantados' })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Borrar indicador Árboles plantados' })).not.toBeInTheDocument());
   });
 
   test('borrar: si falla, avisa en la pantalla con el mensaje y el KPI sigue', async () => {
@@ -211,7 +211,7 @@ describe('<NGOKPIs />: alta, borrado y navegación', () => {
     fireEvent.click(within(d).getByRole('button', { name: 'Borrar' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('No autorizado');
     expect(alertSpy).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Borrar KPI Árboles plantados' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Borrar indicador Árboles plantados' })).toBeInTheDocument();
   });
 
   test('borrar sin conexión: el aviso no muestra el error en inglés del navegador', async () => {
@@ -227,10 +227,35 @@ describe('<NGOKPIs />: alta, borrado y navegación', () => {
     expect(await screen.findByText('Reforestación Urbana')).toBeInTheDocument();
   });
 
+  // Decisión del 14/11 (§342): la pantalla dice "indicador", no "KPI" (el diálogo de borrar ya lo decía).
+  test('en ningún texto ni nombre accesible dice "KPI": con la lista, con el formulario abierto y vacía', async () => {
+    const sinKpi = (c: HTMLElement) => {
+      expect(c.textContent).not.toMatch(/KPI/);
+      for (const el of c.querySelectorAll('[aria-label], [placeholder], [title]')) {
+        for (const a of ['aria-label', 'placeholder', 'title']) expect(el.getAttribute(a) ?? '').not.toMatch(/KPI/);
+      }
+    };
+    const { container, unmount } = render(<NGOKPIs />);
+    await screen.findByRole('button', { name: 'Borrar indicador Árboles plantados' });
+    sinKpi(container);
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar indicador' }));
+    expect(screen.getByRole('heading', { level: 2, name: 'Nuevo indicador' })).toBeInTheDocument();
+    sinKpi(container);
+    fireEvent.click(screen.getByRole('button', { name: 'Editar indicador Árboles plantados' }));
+    expect(screen.getByRole('heading', { level: 2, name: 'Editar indicador' })).toBeInTheDocument();
+    sinKpi(container);
+    unmount();
+
+    vi.mocked(api.projects.kpis.list).mockResolvedValue({ kpis: [] });
+    const vacia = render(<NGOKPIs />);
+    expect(await screen.findByText('Sin indicadores todavía')).toBeInTheDocument();
+    sinKpi(vacia.container);
+  });
+
   test('mientras carga muestra un esqueleto, no un spinner', async () => {
     vi.mocked(api.projects.kpis.list).mockReturnValue(new Promise(() => {}));
     const { container } = render(<NGOKPIs />);
-    const cargando = screen.getByRole('status', { name: 'Cargando KPIs' });
+    const cargando = screen.getByRole('status', { name: 'Cargando indicadores' });
     expect(cargando.querySelector('.skeleton')).not.toBeNull();
     expect(container.querySelector('.animate-spin')).toBeNull();
   });

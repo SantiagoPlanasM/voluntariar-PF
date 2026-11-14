@@ -191,7 +191,7 @@ const CASES: Case[] = [
     a: () => ({ enrollments: [{ id: 'e-a', user_id: 'u-a', project_id: 'x', status: 'pending', volunteer_name: 'Voluntaria Alfa', volunteer_email: 'a@x.com', created_at: '' }] }),
     b: () => ({ enrollments: [{ id: 'e-b', user_id: 'u-b', project_id: 'x', status: 'pending', volunteer_name: 'Voluntaria Bravo', volunteer_email: 'b@x.com', created_at: '' }] }) },
   { name: 'KPIs (ONG)', from: '/ngo/kpis/p-a', to: '/ngo/kpis/p-b', route: '/ngo/kpis/:projectId', el: () => <NGOKPIs />,
-    loading: 'Cargando KPIs', bText: 'KPI Bravo',
+    loading: 'Cargando indicadores', bText: 'KPI Bravo',
     setup: (a, b) => {
       vi.mocked(api.projects.get).mockResolvedValue({ project: project('p', 'Proyecto') } as never);
       vi.mocked(api.projects.kpis.list).mockImplementation(byId({ 'p-a': a, 'p-b': b }));

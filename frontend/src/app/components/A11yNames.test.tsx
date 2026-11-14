@@ -179,9 +179,9 @@ describe('todo botón y campo tiene nombre accesible', () => {
   test('NGOKPIs: volver, editar/borrar con el nombre del KPI y el formulario completo', async () => {
     as('ngo');
     at('/ngo/kpis/proj-1', '/ngo/kpis/:projectId', <NGOKPIs />);
-    expect(await screen.findByRole('button', { name: 'Editar KPI Árboles' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Borrar KPI Árboles' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Editar KPI Árboles' }));
+    expect(await screen.findByRole('button', { name: 'Editar indicador Árboles' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Borrar indicador Árboles' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Editar indicador Árboles' }));
     expect(screen.getByRole('textbox', { name: 'Nombre' })).toBeInTheDocument();
     expect(unnamed()).toEqual([]);
   });

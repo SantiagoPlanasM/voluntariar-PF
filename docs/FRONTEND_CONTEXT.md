@@ -175,7 +175,7 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
   - **Aceptación:** quién aceptó la vigente (y cuándo) y qué versión había aceptado quien no; "Estoy de acuerdo" manda `version`, y "Rechazar acuerdo".
   - **Charla:** el mensaje de la propuesta y los mensajes.
   - Un 409 recarga el acuerdo.
-- **`NGOKPIs`** (título "Impacto"): el CRUD de indicadores. Arriba, hasta cuatro indicadores numéricos en grande; sin color por tipo. Borrar pregunta con `useConfirm` y avisa el error con `useToast`. No tiene el gráfico por mes ni "Publicar como dato de impacto" del diseño. **`NGOMoments`:** `MomentsFeed` con `ngo_id`; hasta tener el id no muestra nada.
+- **`NGOKPIs`** (título "Impacto"): el CRUD de indicadores (en pantalla dice "indicador", nunca "KPI"). Arriba, hasta cuatro indicadores numéricos en grande; sin color por tipo. Borrar pregunta con `useConfirm` y avisa el error con `useToast`. No tiene el gráfico por mes ni "Publicar como dato de impacto" del diseño. **`NGOMoments`:** `MomentsFeed` con `ngo_id`; hasta tener el id no muestra nada.
 
 ### Empresa
 - **`CompanyDashboard`:** 4 KPIs y los proyectos. Las horas y los voluntarios se muestran solo en patrocinios aceptados.
@@ -226,7 +226,7 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
   - `parseBackendDate`: toda fecha del backend pasa por acá; la usan `timeAgo` y `formatTime`.
   - `formatDateOnly`: fechas sin hora, nunca `new Date("YYYY-MM-DD")`.
   - `formatMonthYear`: "abril 2026" (sin "de"); "" si no es una fecha.
-  - `formatMoney`: la única forma de escribir plata (`$ 32.000`, espacio duro, `es-AR`, centavos solo si los hay).
+  - `formatMoney`: la única forma de escribir plata (`$ 32.000`, espacio duro, `es-AR`, centavos solo si los hay, y entonces con dos decimales: `$ 99,50`).
   - `normalizeText`, `compactNumber`, `truncateText`, `userMessage(err, respaldo)` y `FOLLOW_ERROR`.
 - **Otros de `lib/`:**
   - `imageCompress.ts`: 1600 px, JPEG 0,82; `MAX_UPLOAD_BYTES` = 8.000.000, igual que el backend.

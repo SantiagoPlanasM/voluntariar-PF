@@ -1122,3 +1122,36 @@ Punto 8 de "Para retomar" (`PLAN_FEBRERO.md`): mirar en un navegador lo de §337
 - 768 y 1024 px no se miraron. El arrastre de las hojas y todo lo táctil, tampoco (no hay dispositivo).
 - La cobertura no se volvió a medir (el cambio es una clase).
 - En la base de prueba, María pasó a seguir a tres ONG (hizo falta para que su inicio tuviera publicaciones con reseñas). Es una base aparte, no la del repositorio.
+
+
+## 342. "Indicador" en vez de "KPI" y los centavos con dos decimales
+
+Dos de las cuatro decisiones pendientes del punto 9 de "Para retomar", tomadas por el usuario el 14/11.
+
+### Qué se hizo
+- **"Impacto" dice "indicador"** (`NGOKPIs.tsx`). Los botones decían "KPI" y el diálogo de borrar ya decía "indicador". Cambiaron: "Agregar indicador" (cabecera y formulario), "Nuevo indicador" / "Editar indicador", los nombres accesibles "Editar indicador <nombre>" y "Borrar indicador <nombre>", "Cargando indicadores", "Sin indicadores todavía" y "No pudimos cargar los indicadores. Revisá tu conexión.". No cambian la ruta (`/ngo/kpis/:projectId`), el nombre del componente, el tipo `KPI` ni la API.
+- **`formatMoney` con centavos escribe siempre dos decimales**: `$ 99,50` (antes `$ 99,5`). Un monto entero sigue sin decimales (`$ 100`). Redondea a centavos antes de decidir, así 99,999 es `$ 100` y no `$ 100,00`; y -0,004 es `$ 0`, no `$ -0`.
+- Docs: `FRONTEND_CONTEXT.md`, `PLAN_FEBRERO.md` y `CLAUDE.md` (conteo).
+
+### Verificación
+- Rojo → verde: con los tests cambiados y antes del código fallaban 19 (3 de `formatMoney`, 14 de `NGOKPIs.test.tsx`, 1 de `A11yNames` y 1 de `StaleResponsesById`).
+- Frontend: **1599**/1599 (antes 1595; +4: tres de `formatMoney` menos uno reescrito, uno de "en ningún lado dice KPI" y uno del mensaje sin conexión), `typecheck` sin errores.
+- Mutación (26 mutantes, con corrida de control en verde):
+  - `formatMoney`, 15: 14 muertos. El vivo es **equivalente**: el formateador de enteros con hasta 2 decimales en vez de 0 (solo recibe enteros).
+  - Textos de `NGOKPIs`, 9 en la primera pasada: 7 muertos, 1 que el script no aplicó (el texto aparecía dos veces) y **1 vivo**: nadie probaba "No pudimos cargar los indicadores". Se agregó el test del mensaje sin conexión y se repitieron los dos: muertos.
+- Saltos de línea sin cambios en ningún archivo.
+- Backend: no se tocó y no se corrió.
+- Del push anterior (`3cdfeaa`, §341): CI #99 y Deploy #95 (smoke y E2E) en verde; SonarCloud en OK con 0 issues abiertas.
+
+### Errores propios
+- Un test de montos negativos salió mal escrito en el primer intento (una condición que se comparaba con su propio resultado); lo reescribí antes de correrlo.
+- La edición de `formatMoney` falló la primera vez por el escape ` ` del archivo (trampa ya conocida): la hice en tres partes que no tocan esa línea.
+- Consulté `/health` en una dirección de producción que supuse y que no existe: el pedido quedó colgado y lo corté. La producción la confirman el smoke y el E2E del Deploy.
+
+### ⚠️ NO verificado
+- **Nada de esto se vio en un navegador.** En particular: "Agregar indicador" es más largo que "Agregar KPI" y va en la cabecera de "Impacto" al lado del título; a 375 px debería entrar (por cuenta: unos 325 de 343 px), pero no se miró.
+- `DESIGN.md` sigue diciendo "KPI" en varios lugares (describe el diseño, no los textos): no se tocó.
+- El panel de la empresa sigue llamando "KPIs" a sus cuatro cifras en el código y en los docs; en la pantalla no aparece la palabra.
+- Los montos negativos se escriben `$ -99,50` (signo después del `$`). Ya era así; hoy ninguna pantalla muestra montos negativos.
+- Sin push al escribir esto.
+- **Siguen sin decidir** (punto 9): los globitos verdes de Notificaciones y los mensajes "$100" / "$500.000" del monto mínimo y máximo (texto del backend).

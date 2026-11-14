@@ -31,10 +31,25 @@ describe('formatMoney', () => {
     expect(formatMoney(0)).toBe(`$${NBSP}0`);
   });
 
-  test('los centavos se muestran con coma y hasta dos decimales (un punto de dinero del acuerdo puede traerlos)', () => {
-    expect(formatMoney(1500.5)).toBe(`$${NBSP}1.500,5`);
-    expect(formatMoney(99.999)).toBe(`$${NBSP}100`);
+  // Decisión del 14/11 (§342): con centavos van siempre dos decimales ("$ 99,50", no "$ 99,5").
+  test('los centavos se muestran con coma y siempre con dos decimales (un punto de dinero del acuerdo puede traerlos)', () => {
+    expect(formatMoney(99.5)).toBe(`$${NBSP}99,50`);
+    expect(formatMoney(1500.5)).toBe(`$${NBSP}1.500,50`);
     expect(formatMoney(1234.567)).toBe(`$${NBSP}1.234,57`);
+    expect(formatMoney(0.05)).toBe(`$${NBSP}0,05`);
+    expect(formatMoney(0.1 + 0.2)).toBe(`$${NBSP}0,30`);
+  });
+
+  test('un monto que redondea a entero va sin decimales: "$ 100", no "$ 100,00"', () => {
+    expect(formatMoney(99.999)).toBe(`$${NBSP}100`);
+    expect(formatMoney(1500.001)).toBe(`$${NBSP}1.500`);
+    expect(formatMoney(0.004)).toBe(`$${NBSP}0`);
+    expect(formatMoney(-0.004)).toBe(`$${NBSP}0`);
+  });
+
+  test('un monto negativo con centavos también lleva dos decimales', () => {
+    expect(formatMoney(-99.5)).toBe(`$${NBSP}-99,50`);
+    expect(formatMoney(-1500)).toBe(`$${NBSP}-1.500`);
   });
 
   test('lo que no es un número finito se escribe como 0, nunca "NaN"', () => {

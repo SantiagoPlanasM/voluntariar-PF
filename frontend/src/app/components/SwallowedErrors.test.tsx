@@ -1,7 +1,7 @@
 // src/app/components/SwallowedErrors.test.tsx
 //
 // REVISION.md F9: errores tragados en silencio. Si la carga fallaba se mostraba el estado VACÍO ("Todavía
-// no recibiste propuestas", "Sin KPIs todavía", "Sin notificaciones", un panel de ONG sin proyectos), y si
+// no recibiste propuestas", "Sin indicadores todavía", "Sin notificaciones", un panel de ONG sin proyectos), y si
 // una acción fallaba (aceptar un patrocinio, retirar una propuesta, marcar como leídas) no pasaba nada.
 // Ahora: el error se ve, con "Reintentar" en las cargas.
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -96,14 +96,22 @@ describe('NGODashboard', () => {
 });
 
 describe('NGOKPIs', () => {
-  test('si los KPIs no cargan: error con "Reintentar", no "Sin KPIs todavía"', async () => {
+  test('si los KPIs no cargan: error con "Reintentar", no "Sin indicadores todavía"', async () => {
     vi.mocked(api.projects.kpis.list).mockReset().mockImplementation(fail500 as never);
     mount(<NGOKPIs />);
     await waitFor(() => expect(screen.getByText('Error al obtener los datos')).toBeInTheDocument());
-    expect(screen.queryByText('Sin KPIs todavía')).not.toBeInTheDocument();
+    expect(screen.queryByText('Sin indicadores todavía')).not.toBeInTheDocument();
     const calls = vi.mocked(api.projects.kpis.list).mock.calls.length;
     fireEvent.click(screen.getByRole('button', { name: /Reintentar/ }));
     await waitFor(() => expect(vi.mocked(api.projects.kpis.list).mock.calls.length).toBeGreaterThan(calls));
+  });
+
+  // Sin conexión, `fetch` tira un TypeError en inglés: va el texto propio, que dice "indicadores" (§342).
+  test('sin conexión: "No pudimos cargar los indicadores", no el error en inglés del navegador', async () => {
+    vi.mocked(api.projects.kpis.list).mockReset().mockRejectedValue(new TypeError('Failed to fetch'));
+    mount(<NGOKPIs />);
+    expect(await screen.findByText('No pudimos cargar los indicadores. Revisá tu conexión.')).toBeInTheDocument();
+    expect(screen.queryByText(/Failed to fetch/)).not.toBeInTheDocument();
   });
 });
 
