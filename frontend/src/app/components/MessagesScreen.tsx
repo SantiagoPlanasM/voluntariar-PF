@@ -5,6 +5,7 @@ import { useAuth } from '../../lib/AuthContext';
 import { useChat } from '../../lib/ChatContext';
 import { timeAgo, normalizeText } from '../../lib/format';
 import { Avatar } from '../ui/Avatar';
+import { VerifiedBadge } from '../ui/VerifiedBadge';
 import { LogoMark } from '../ui/Logo';
 import { messagesBase } from './AssistantScreen';
 
@@ -69,7 +70,10 @@ export function MessagesScreen() {
                   <Avatar src={c.user.avatar} name={c.user.name} kind={kind} size={56} />
                   <span className="flex-1 min-w-0">
                     <span className="flex items-baseline justify-between gap-2">
-                      <span className={`text-[15px] truncate ${unread ? 'font-bold' : 'font-semibold'}`}>{c.user.name}</span>
+                      <span className="min-w-0 flex items-center gap-1">
+                        <span className={`text-[15px] truncate ${unread ? 'font-bold' : 'font-semibold'}`}>{c.user.name}</span>
+                        {c.user.verified && <VerifiedBadge />}
+                      </span>
                       <span className="text-[13px] text-ink-muted flex-shrink-0">{timeAgo(c.last_at)}</span>
                     </span>
                     <span className={`block text-[13px] truncate ${unread ? 'text-ink font-semibold' : 'text-ink-muted'}`}>

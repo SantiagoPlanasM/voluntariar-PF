@@ -11,6 +11,7 @@ const { notify } = require('../lib/notify');
 const { checkText, firstError, parsePhone } = require('../lib/inputs');
 const { ngoAccess, projectAccess, canManageEnrollments, managedNgoOfEnrollment } = require('../lib/ngoAccess');
 const crypto = require('node:crypto');
+const { verifiedSql } = require('../lib/ngoValidation');   // T12 (§347): la insignia de la ONG
 
 const APP_URL = process.env.APP_URL || 'http://localhost:5173';
 
@@ -127,7 +128,7 @@ router.get('/my', requireAuth, async (req, res) => {
               p.titulo AS title, p.foto_perfil AS image, p.tipo AS type,
               p.ubicacion AS location, p.status AS project_status,
               p.fecha_inicio AS start_date, p.fecha_fin AS end_date, p.hora_inicio AS start_time, p.hora_fin AS end_time,
-              n.nombre AS ngo_name, n.foto_perfil AS ngo_logo,
+              n.nombre AS ngo_name, n.foto_perfil AS ngo_logo, ${verifiedSql('n.id')} AS ngo_verified,
               COALESCE(c.nombre, '') AS category,
               ${INTERVIEW_COLS}
        FROM enrollments e
@@ -140,7 +141,8 @@ router.get('/my', requireAuth, async (req, res) => {
        ORDER BY e.created_at DESC`,
       [req.user.id]
     );
-    res.json({ enrollments: enrollments.map(withInterview) });
+    // El EXISTS llega 0/1 en SQLite y boolean en Postgres: siempre boolean para el frontend.
+    res.json({ enrollments: enrollments.map((e) => ({ ...withInterview(e), ngo_verified: Boolean(e.ngo_verified) })) });
   } catch (err) {
     console.error('GET /enrollments/my error:', err);
     res.status(500).json({ error: 'Error al obtener inscripciones' });

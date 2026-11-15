@@ -8,6 +8,7 @@ const { requireAuth, optionalAuth, requireRole } = require('../middleware/auth')
 const { fmt: fmtProject, RATINGS_SELECT } = require('./projects');
 const { fmtNgo } = require('./ngos');
 const { notify } = require('../lib/notify');
+const { verifiedSql } = require('../lib/ngoValidation');   // T12 (§347): la insignia de la ONG
 
 const router = express.Router();
 
@@ -79,7 +80,7 @@ router.delete('/ngo/:ngoId', requireAuth, requireRole('volunteer'), async (req, 
 router.get('/ngo', requireAuth, requireRole('volunteer'), async (req, res) => {
   try {
     const ngos = await db.all(
-      `SELECT n.*, COALESCE(c.nombre, '') AS categoria_nombre
+      `SELECT n.*, COALESCE(c.nombre, '') AS categoria_nombre, ${verifiedSql('n.id')} AS verified
        FROM ngos n
        JOIN ngo_follows nf ON nf.ngo_id = n.id
        LEFT JOIN ngo_categorias nc ON nc.ngo_id = n.id
@@ -165,7 +166,7 @@ router.delete('/project/:projectId', requireAuth, requireRole('volunteer'), asyn
 router.get('/project', requireAuth, requireRole('volunteer'), async (req, res) => {
   try {
     const rows = await db.all(
-      `SELECT p.*, n.nombre AS ngo_name, n.foto_perfil AS ngo_logo,
+      `SELECT p.*, n.nombre AS ngo_name, n.foto_perfil AS ngo_logo, ${verifiedSql('p.ngo_id')} AS ngo_verified,
               '[]' AS roles_json, '[]' AS requisitos_json, NULL AS category_name
        FROM projects p
        JOIN ngos n ON n.id = p.ngo_id
@@ -263,7 +264,7 @@ router.get('/feed', requireAuth, requireRole('volunteer'), async (req, res) => {
     );
 
     const rows = await db.all(
-      `SELECT DISTINCT p.*, n.nombre AS ngo_name, n.foto_perfil AS ngo_logo,
+      `SELECT DISTINCT p.*, n.nombre AS ngo_name, n.foto_perfil AS ngo_logo, ${verifiedSql('p.ngo_id')} AS ngo_verified,
               '[]' AS roles_json, '[]' AS requisitos_json, NULL AS category_name
        FROM projects p
        JOIN ngos n ON n.id = p.ngo_id

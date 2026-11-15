@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { Check, RefreshCw } from 'lucide-react';
 import { User, NGO, Project } from '../../lib/api';
 import { Avatar } from '../ui/Avatar';
+import { VerifiedBadge } from '../ui/VerifiedBadge';
 import { Button } from '../ui/Button';
 
 interface FeedSidebarProps {
@@ -94,7 +95,7 @@ export function FeedSidebar({
                   <Link to={`/ngo/${ngo.id}`} className="flex items-center gap-3 min-w-0 flex-1">
                     <Avatar src={ngo.logo} name={ngo.name} kind="org" size={44} />
                     <span className="min-w-0 flex flex-col">
-                      <span className="text-[15px] font-semibold truncate">{ngo.name}</span>
+                      <span className="min-w-0 flex items-center gap-1"><span className="text-[15px] font-semibold truncate">{ngo.name}</span>{ngo.verified && <VerifiedBadge />}</span>
                       <span className="text-[13px] text-ink-muted truncate">{ngo.followers || 0} seguidores</span>
                     </span>
                   </Link>

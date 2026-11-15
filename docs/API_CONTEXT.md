@@ -263,7 +263,7 @@
 - **Errores:** 400 sin `project_id` · 404 "Proyecto no encontrado o inactivo" · 409 "El proyecto no tiene cupos disponibles" / "Ya estás inscripto en este proyecto" (también si llegan dos a la vez).
 
 ### `GET /api/enrollments/my`
-- **200:** `{ enrollments }` con el proyecto, el `phone` propio y `interview`.
+- **200:** `{ enrollments }` con el proyecto, el `phone` propio, `interview` y `ngo_verified` (la insignia de la ONG).
 
 ### `GET /api/enrollments/project/:projectId` — ngo dueña o coordinación
 - **Query:** `status` opcional.
@@ -343,9 +343,9 @@
 
 ## NGOs (`routes/ngos.js`)
 
-**`fmtNgo`** devuelve `id, user_id, followers, founded, name, logo, cover_image, description, mission, location, category, cuit, transparency_url`, y `verified` (boolean) solo en `GET /:id`. No devuelve `alias`.
+**`fmtNgo`** devuelve `id, user_id, followers, founded, name, logo, cover_image, description, mission, location, category, cuit, transparency_url`, y `verified` (boolean) cuando la consulta lo pide: `GET /api/ngos`, `GET /api/ngos/:id` y `GET /api/follows/ngo` (no `/me`). No devuelve `alias`.
 
-**Insignia (`verified` / `ngo_verified`):** validación aprobada, calculada con `verifiedSql` (`lib/ngoValidation.js`). `ngo_verified` viene en los proyectos de `GET /api/projects`, `/api/projects/:id` y los de `ngoProjects`; no en `/recommended` ni en el feed de seguidos.
+**Insignia (`verified` / `ngo_verified`):** validación aprobada, calculada con `verifiedSql` (`lib/ngoValidation.js`). Siempre boolean. `verified` va cuando el objeto es la ONG o su usuario: `fmtNgo` y la contraparte de un chat (`GET /api/messages/conversations` y `/thread/:userId`, solo si es una ONG). `ngo_verified` va cuando la ONG es de otro recurso: los proyectos de `GET /api/projects`, `/api/projects/:id`, `ngoProjects`, `GET /api/follows/project` y `/api/follows/feed`; las postulaciones de `GET /api/enrollments/my`; y las notificaciones. No lo mandan `/api/projects/recommended`, el autor de `GET /api/posts` ni las participaciones de `GET /api/voluntarios/:userId`.
 
 **`ngoProjects`** da forma a los proyectos de `/me`, `/:id`, `/:id/projects` y `/:id/dashboard`, igual que `GET /api/projects`: del más nuevo al más viejo, cada uno una vez.
 
@@ -550,7 +550,7 @@ Solo cuentan los activos. Editar voluntariados, KPIs, Mercado Pago, patrocinios 
 
 ## Mensajes y WebSocket
 
-- **`GET /conversations`** → `{ conversations: [{ user: { id, name, avatar, role }, last_message, last_at, last_from_me, unread }] }`.
+- **`GET /conversations`** → `{ conversations: [{ user: { id, name, avatar, role }, last_message, last_at, last_from_me, unread }] }`. `user` (y `other` del hilo) sale de `fmtChatUser`, una lista blanca; si es una ONG suma `verified`.
 - **`GET /thread/:userId`** → `{ messages: [{ id, sender_id, receiver_id, body, read, created_at }], other }`. Trae los **últimos 300** en orden cronológico, sin paginar · 404.
 - **`POST /`** `{ to, body }`:
   - `body` no vacío, ≤ 2000. No se puede uno mandar a sí mismo y el destinatario tiene que existir.
@@ -568,6 +568,7 @@ Solo cuentan los activos. Editar voluntariados, KPIs, Mercado Pago, patrocinios 
 
 - **`GET /api/notifications`** → `{ notifications, unread }`:
   - `notifications`: a lo sumo 50, con `id, user_id, type, title, body, read, data, created_at`.
+  - Si `data` trae `ngo_id` o `project_id` (gana `ngo_id`) y esa ONG existe, suma `ngo_name` y `ngo_verified`: la ONG de la que habla y su insignia. Se resuelve al leer, con dos consultas fijas, así que vale para las notificaciones viejas y refleja la validación de hoy. Sin ONG, las dos claves no van.
   - `unread`: el total sin leer, contado en SQL.
 - **`PATCH /:id/read`** → `{ message: 'Marcada como leída' }`. Una notificación ajena o inexistente da 200 sin tocar nada.
 - **`PATCH /read-all`** → `{ message: 'Todas marcadas como leídas' }`.

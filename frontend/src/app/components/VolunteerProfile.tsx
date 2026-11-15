@@ -14,6 +14,7 @@ import { TeamSection } from './TeamSection';
 import { userMessage } from '../../lib/format';
 import { useLatestRequest } from '../../lib/useLatestRequest';
 import { Avatar } from '../ui/Avatar';
+import { VerifiedBadge } from '../ui/VerifiedBadge';
 import { Button } from '../ui/Button';
 import { useToast } from '../ui/UiProvider';
 import { PROFILE_FIELD } from '../ui/fieldStyles';
@@ -335,7 +336,7 @@ export function VolunteerProfile() {
                       <Link to={`/ngo/${ngo.id}`} className="flex items-center gap-3 min-h-[64px]">
                         <Avatar src={ngo.logo} name={ngo.name} kind="org" size={44} />
                         <span className="min-w-0 flex flex-col">
-                          <span className="text-[15px] font-semibold truncate">{ngo.name}</span>
+                          <span className="min-w-0 flex items-center gap-1"><span className="text-[15px] font-semibold truncate">{ngo.name}</span>{ngo.verified && <VerifiedBadge />}</span>
                           <span className="text-[13px] text-ink-muted truncate">{ngo.location || 'Argentina'} · {ngo.followers || 0} seguidores</span>
                         </span>
                       </Link>

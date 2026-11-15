@@ -1325,3 +1325,46 @@ Tanda T8 de la revisión contra `DESIGN.md` (→ Crear un voluntariado), elegida
 - El borrador en dos pestañas abiertas a la vez: la última que escribe gana.
 - **Sin hacer, necesitan backend:** cupos por rol y "a qué se destina" el dinero (`DESIGN.md` los pide).
 - Cambios que el usuario no eligió uno por uno: "Guardar cambios" en todos los pasos al editar, y sacar los "*".
+
+
+## 347. La insignia de ONG validada donde faltaba (T12)
+
+Tanda T12 de la revisión contra `DESIGN.md` (hallazgo I3 de `PLAN_FEBRERO.md`, cierra B11): "Mostrar la insignia de verificada en todos los lugares donde aparece una ONG validada". Toca los dos lados.
+
+### Qué se hizo
+- **Inventario antes de tocar** y preguntas con opciones. Respuestas del usuario (15/11): mensajes en la bandeja y en la conversación; notificaciones adentro de esta tarea; el mosaico, "capaz que aparezca es mejor"; sobre los extras no eligió (preguntó por el consumo de la sesión). Interpretación mía de las dos últimas: el mosaico la muestra junto al nombre de la ONG cuando la nombra (sin cambiar el diseño del mosaico), y de los extras entró solo el feed de seguidos.
+- **I3 tenía dos datos mal:** `FollowListModal` lista solo voluntarios (no nombra ONG: no se tocó) y el vínculo de `PostCard` ya recibía el dato (el índice de `GET /api/projects` de `MainFeed`): era solo frontend.
+- **Backend, la misma forma de §317** (`verified` si el objeto es la ONG o su usuario; `ngo_verified` si la ONG es de otro recurso; siempre boolean, calculado con `verifiedSql`):
+  - `GET /api/ngos` y `GET /api/follows/ngo`: `verified` en la consulta (`fmtNgo` ya lo dejaba pasar).
+  - `GET /api/follows/project` y `GET /api/follows/feed`: `ngo_verified` en la consulta (`fmt` ya lo dejaba pasar). El feed de seguidos era un hueco que I3 no listaba: `FeedPostCard` dibuja la insignia desde §317 y ahí nunca le llegaba el dato.
+  - `GET /api/enrollments/my`: `ngo_verified`, pasado por `Boolean()`.
+  - `GET /api/messages/conversations` y `/thread/:userId`: la contraparte sale de `fmtChatUser` (lista blanca nueva: `id, name, avatar, role`) y suma `verified` solo si es una ONG. Antes el hilo devolvía la fila de `users` tal cual (ya con columnas nombradas).
+  - `GET /api/notifications`: `ngo_name` y `ngo_verified` cuando `data` trae `ngo_id` o `project_id` (gana `ngo_id`) y la ONG existe. Se resuelve al leer, con dos consultas fijas: no hubo que tocar ningún `notify()`, vale para las notificaciones viejas y refleja la validación de hoy. Sin ONG, las claves no van (el test de columnas de §159 sigue igual).
+- **Frontend:** `VerifiedBadge` junto al nombre en "ONGs para seguir" (`FeedSidebar`), el feed vacío (`MainFeed`), las ONG seguidas de `VolunteerProfile`, la bandeja (`MessagesScreen`), el encabezado de `ChatThread`, las postulaciones de `MyParticipation`, el vínculo de `PostCard` y `VolunteeringTile` (solo cuando nombra a la ONG: sin nota ni ubicación).
+  - **Notificaciones:** el nombre de la ONG va dentro de la frase, así que `ngoMention(texto, ngo_name)` busca dónde la nombra y la insignia va pegada ahí: primero en el título, si no en el cuerpo, una sola vez. Lo que está entre comillas es el título del voluntariado y no cuenta. Si el texto no nombra a la ONG (p. ej. "¡Inscripción aprobada en …!"), no hay insignia.
+  - `ChatThread` usaba `(other as any).role`: ahora `other` tiene el tipo `Conversation['user']`.
+- `api.ts`: `verified` en `Conversation['user']`, `ngo_verified` en `EnrollmentWithProject`, `ngo_name` y `ngo_verified` en `AppNotification`.
+- Docs: `API_CONTEXT.md`, `FRONTEND_CONTEXT.md`, `PLAN_FEBRERO.md`, `CLAUDE.md` (conteos).
+
+### Verificación
+- Rojo → verde. Backend: `verified-badge.test.js` (9 tests, los 9 fallaron por aserción antes del cambio). Frontend: `VerifiedBadgePlaces.test.tsx` (17) y un caso en `FollowErrors.test.tsx` y en `VolunteerProfileErrors.test.tsx`; antes del cambio fallaron 13 (los que piden insignia) y pasaban los de "sin insignia", que quedan como guarda. Tres de los 13 fallaban porque `ngoMention` no existía (rojo débil).
+- Backend: SQLite **1302**/1302 (antes 1293; +9), Postgres 18 **1304**/1304, y con `TZ=America/Argentina/Cordoba` 1302 y 1304. 0 cancelados en las cuatro. `public-columns.test.js` y `notifications-columns.test.js` en verde, sin tocarlos.
+- Frontend: **1727**/1727 (antes 1708; +19), `typecheck` sin errores. `npm audit` en 0 en los dos paquetes. La cobertura no se volvió a medir.
+- **Mutación, solo sobre lo nuevo, con control en verde.**
+  - Backend, 26 mutantes: 24 muertos en SQLite. Los 2 vivos: la rama de `dataOf` para `data` como objeto solo se usa en Postgres (JSONB) y **muere en Postgres** (corrido aparte); y buscar también los `project_id` de las notificaciones que ya traen `ngo_id` es **equivalente** (el filtro solo ahorra ids en la consulta; el resultado es el mismo).
+  - Frontend, 29 mutantes: 28 muertos en la primera pasada. El vivo (la insignia en el cuerpo sin mirar `ngo_verified`) se cubrió con un caso nuevo y en la segunda pasada murieron los **29**.
+- Los `.github/scripts` no se tocaron ni se corrieron.
+
+### Errores propios
+- En la pregunta al usuario dije que la insignia en notificaciones "solo sirve para notificaciones nuevas". Estaba pensando en guardar el id en cada `notify()`; resolviéndolo al leer vale para todas. La opción estaba mal descripta (para peor de lo que era).
+- La primera edición de `VolunteeringTile`, hecha por script, dejó una variable usada antes de definirla; la vi al releer, antes de correr nada.
+- El caso nuevo de `FollowErrors.test.tsx` falló primero por un `await` que le faltaba al test, no por la insignia: lo corregí antes de implementar para que el rojo fuera el correcto.
+- Un script de edición con comillas invertidas en un heredoc fue rechazado por el shell; lo rehice con `Edit`.
+- Corrí la mutación del frontend mientras terminaban las suites del backend en Postgres (CLAUDE.md pide el frontend solo). No falló nada, y la suite completa del frontend sí se corrió sola.
+
+### ⚠️ NO verificado
+- **Nada se miró en el navegador.** En particular: la insignia de 14 px en medio de un renglón gris (`MyParticipation`, `PostCard`, mosaico, notificaciones: alineación y separación), el nombre que se corta con la insignia al lado (bandeja, barra lateral, encabezado del chat), y el modo oscuro.
+- Notificaciones: si la ONG cambió de nombre después del aviso, el texto viejo no la nombra y no hay insignia. Si otro texto entre comillas simples o sin comillas contiene el nombre de la ONG antes de la mención real, la insignia iría ahí (los títulos de hoy van todos entre comillas dobles).
+- Un coordinador del equipo que escribe por la ONG chatea con su usuario de voluntario: no lleva insignia.
+- **Sin hacer** (el backend no manda el dato): el autor de una publicación cuando es una ONG (`GET /api/posts`), las participaciones del perfil público del voluntario (`GET /api/voluntarios/:userId`) y `GET /api/projects/recommended`. Tampoco se revisaron los nombres de ONG en las pantallas de empresa, patrocinio, equipo, mapa y certificado.
+- SonarCloud y el CI: no hay push.

@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router';
 import { ArrowLeft, Send, Loader2 } from 'lucide-react';
 import { Avatar } from '../ui/Avatar';
+import { VerifiedBadge } from '../ui/VerifiedBadge';
 import { useAuth } from '../../lib/AuthContext';
 import { useChat } from '../../lib/ChatContext';
-import { api, ChatMessage } from '../../lib/api';
+import { api, ChatMessage, Conversation } from '../../lib/api';
 import { formatTime } from '../../lib/format';
 
 export function ChatThread() {
@@ -13,7 +14,7 @@ export function ChatThread() {
   const { user }    = useAuth();
   const { onMessage, refreshConversations } = useChat();
 
-  const [other, setOther]       = useState<{ id: string; name: string; avatar?: string } | null>(null);
+  const [other, setOther]       = useState<Conversation['user'] | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loading, setLoading]   = useState(true);
   const [draft, setDraft]       = useState('');
@@ -74,8 +75,8 @@ export function ChatThread() {
         <button type="button" onClick={() => navigate(backTo)} aria-label="Volver" className="w-11 h-11 flex-shrink-0 flex items-center justify-center rounded-full hover:bg-surface-soft">
           <ArrowLeft size={22} strokeWidth={1.75} />
         </button>
-        <Avatar src={other?.avatar} name={other?.name || '?'} kind={other && 'role' in other && (other as any).role !== 'volunteer' ? 'org' : 'person'} size={32} />
-        <h1 className="text-[15px] font-semibold">{other?.name || 'Cargando…'}</h1>
+        <Avatar src={other?.avatar} name={other?.name || '?'} kind={other && other.role !== 'volunteer' ? 'org' : 'person'} size={32} />
+        <h1 className="text-[15px] font-semibold min-w-0 flex items-center gap-1"><span className="truncate">{other?.name || 'Cargando…'}</span>{other?.verified && <VerifiedBadge />}</h1>
       </header>
 
       <div className="flex-1 overflow-y-auto px-4 py-4 flex flex-col gap-0.5">

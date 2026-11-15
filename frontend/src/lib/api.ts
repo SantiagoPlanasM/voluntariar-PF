@@ -404,7 +404,8 @@ export interface ChatMessage {
   sender_name?: string; sender_avatar?: string;
 }
 export interface Conversation {
-  user: { id: string; name: string; avatar?: string; role: string };
+  /** `verified` (la insignia, T12) solo llega cuando el usuario es una ONG. */
+  user: { id: string; name: string; avatar?: string; role: string; verified?: boolean };
   last_message: string; last_at: string | null; last_from_me: boolean; unread: number;
 }
 
@@ -444,6 +445,8 @@ export interface InterviewInput { date: string; time: string; link?: string; pla
 export interface EnrollmentWithProject extends Enrollment, ProjectSchedule {
   title: string; image?: string; category: string; type: string;
   location: string; project_status: string; ngo_name: string; ngo_logo?: string;
+  /** La ONG tiene la validación aprobada (T12). */
+  ngo_verified?: boolean;
 }
 /** GET /donaciones/:id (§171). `status` lo decide el backend tras consultar a Mercado Pago. */
 export interface Donation {
@@ -645,6 +648,9 @@ export interface AppNotification {
   body?: string; read: boolean | number; created_at: string;
   /** JSON con los ids de lo que la originó (`project_id`, `follower_id`…). Llega como texto en SQLite y Postgres. */
   data?: string | Record<string, unknown> | null;
+  /** La ONG de la que habla (por `data.ngo_id` o la de `data.project_id`) y su insignia (T12); sin ONG, no llegan. */
+  ngo_name?: string;
+  ngo_verified?: boolean;
 }
 
 export interface VolunteerPublic {

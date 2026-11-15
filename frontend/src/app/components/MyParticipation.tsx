@@ -15,6 +15,7 @@ import { LogoMark } from '../ui/Logo';
 import { Button } from '../ui/Button';
 import { useConfirm, useToast } from '../ui/UiProvider';
 import { VolunteeringTile } from '../volunteering/VolunteeringTile';
+import { VerifiedBadge } from '../ui/VerifiedBadge';
 import { userMessage } from '../../lib/format';
 import { interviewWhen } from './InterviewPanel';
 import { googleCalendarUrl, icsHref, interviewEvent, projectEvent, toIcs } from '../../lib/calendar';
@@ -135,7 +136,7 @@ export function MyParticipation() {
           : <span className="w-14 h-14 rounded-xl bg-surface-soft flex items-center justify-center flex-shrink-0 opacity-70" aria-hidden="true"><LogoMark size={28} /></span>}
         <span className="min-w-0 flex flex-col gap-0.5">
           <span className="text-[15px] font-semibold leading-snug line-clamp-2">{item.title}</span>
-          <span className="text-[13px] text-ink-muted truncate">{item.ngo_name}{item.location ? ` · ${item.location.split(',')[0]}` : ''}</span>
+          <span className="text-[13px] text-ink-muted truncate">{item.ngo_name}{item.ngo_verified && <VerifiedBadge size={14} className="ml-1 align-text-bottom" />}{item.location ? ` · ${item.location.split(',')[0]}` : ''}</span>
           {opts.hours && !!item.hours_logged && (
             <span className="text-[13px] font-semibold text-people-text">{item.hours_logged} {item.hours_logged === 1 ? 'hora verificada' : 'horas verificadas'} por la ONG</span>
           )}

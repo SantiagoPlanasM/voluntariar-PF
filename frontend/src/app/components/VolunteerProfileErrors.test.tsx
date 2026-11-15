@@ -67,6 +67,19 @@ beforeEach(() => {
   vi.mocked(api.voluntarios.habilidades.update).mockReset().mockResolvedValue({ habilidades: [] } as never);
 });
 
+// T12 (§347): la insignia de ONG validada en la pestaña ONGs (GET /follows/ngo).
+describe('perfil propio: ONGs que sigo', () => {
+  test('la validada lleva la insignia junto al nombre; la otra, no', async () => {
+    m.ngos.mockReset().mockResolvedValue({ ngos: [{ ...ngo, verified: true }, { id: 'n2', name: 'Red Azul', followers: 1, verified: false } as NGO] });
+    mount();
+    await screen.findByRole('group', { name: 'Estadísticas' });
+    tab('ONGs');
+    const verde = await within(panel()).findByRole('link', { name: /Fundación Verde/ });
+    expect(within(verde).getByRole('img', { name: 'ONG validada' })).toBeInTheDocument();
+    expect(within(within(panel()).getByRole('link', { name: /Red Azul/ })).queryByRole('img', { name: 'ONG validada' })).toBeNull();
+  });
+});
+
 describe('perfil propio: errores de carga (REVISION S1)', () => {
   test('si todo falla: un aviso con "Reintentar", sin textos de vacío ni contadores en 0; reintentar carga todo', async () => {
     for (const fn of Object.values(m)) fn.mockReset().mockRejectedValueOnce(boom());

@@ -170,6 +170,20 @@ describe('Inicio: seguir una ONG sugerida', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  // T12 (§347): la insignia de ONG validada, en la barra lateral y en el feed vacío (los dos salen de GET /ngos).
+  test('la ONG validada lleva la insignia en las dos listas; la otra, no', async () => {
+    const azul = { id: 'n2', name: 'Red Azul', followers: 1, verified: false } as NGO;
+    vi.mocked(api.ngos.list).mockResolvedValue({ ngos: [{ ...verde, verified: true }, azul] } as never);
+    f.feed.mockResolvedValue({ projects: [] } as never);
+    mount();
+    await screen.findByRole('region', { name: /Empezá por una causa/ });
+    await within(empty()).findByText('Fundación Verde');
+    for (const region of [sidebar(), empty()]) {
+      expect(within(within(region).getByRole('link', { name: /Fundación Verde/ })).getByRole('img', { name: 'ONG validada' })).toBeInTheDocument();
+      expect(within(within(region).getByRole('link', { name: /Red Azul/ })).queryByRole('img', { name: 'ONG validada' })).toBeNull();
+    }
+  });
+
   test('con dos ONGs: el mensaje va debajo de la que falló y se va al seguir otra', async () => {
     const azul = { id: 'n2', name: 'Red Azul', followers: 1 } as NGO;
     vi.mocked(api.ngos.list).mockResolvedValue({ ngos: [verde, azul] } as never);

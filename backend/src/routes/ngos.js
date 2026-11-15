@@ -108,7 +108,7 @@ async function ngoProjects(ngoId, status) {
 router.get('/', async (req, res) => {
   try {
     const ngos = await db.all(
-      `SELECT n.*, COALESCE(c.nombre, '') AS categoria_nombre
+      `SELECT n.*, COALESCE(c.nombre, '') AS categoria_nombre, ${verifiedSql('n.id')} AS verified
        FROM ngos n
        LEFT JOIN ngo_categorias nc ON nc.ngo_id = n.id
        LEFT JOIN categorias c ON c.id = nc.categoria_id

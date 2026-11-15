@@ -4,6 +4,18 @@ const db = require('../db');
 const { requireAuth } = require('../middleware/auth');
 const { randomUUID } = require('node:crypto');
 const { toMillis } = require('../lib/time');
+const { verifiedSql } = require('../lib/ngoValidation');   // T12 (§347): la insignia de la ONG
+
+// La otra persona de un chat (bandeja y conversación). `verified` es la insignia de la ONG de ese usuario
+// (ngos.user_id es UNIQUE): se calcula para todos y fmtChatUser lo deja salir solo cuando el usuario es una ONG.
+const CHAT_USER_SELECT = `SELECT u.id, u.name, u.avatar, u.role,
+  ${verifiedSql('(SELECT n.id FROM ngos n WHERE n.user_id = u.id)')} AS verified
+  FROM users u`;
+/** Lista blanca (regla 8). */
+const fmtChatUser = (u) => ({
+  id: u.id, name: u.name, avatar: u.avatar, role: u.role,
+  ...(u.role === 'ngo' ? { verified: Boolean(u.verified) } : {}),
+});
 
 const router = express.Router();
 
@@ -77,10 +89,10 @@ router.get('/conversations', requireAuth, async (req, res) => {
     const params = [req.user.id, ...otherIds];
 
     const userRows = await db.all(
-      `SELECT id, name, avatar, role FROM users WHERE id IN (${otherIds.map((_, i) => `$${i + 1}`).join(',')})`,
+      `${CHAT_USER_SELECT} WHERE u.id IN (${otherIds.map((_, i) => `$${i + 1}`).join(',')})`,
       otherIds
     );
-    const userById = Object.fromEntries(userRows.map(u => [u.id, u]));
+    const userById = Object.fromEntries(userRows.map(u => [u.id, fmtChatUser(u)]));
 
     const allMsgs = await db.all(
       `SELECT sender_id, receiver_id, body, read, created_at
@@ -130,7 +142,7 @@ router.get('/conversations', requireAuth, async (req, res) => {
 router.get('/thread/:userId', requireAuth, async (req, res) => {
   try {
     const otherId = req.params.userId;
-    const other = await db.get('SELECT id, name, avatar, role FROM users WHERE id=$1', [otherId]);
+    const other = await db.get(`${CHAT_USER_SELECT} WHERE u.id=$1`, [otherId]);
     if (!other) return res.status(404).json({ error: 'Usuario no encontrado' });
 
     // Los 300 MÁS NUEVOS (subconsulta DESC + LIMIT) y después en orden cronológico. Antes era
@@ -148,7 +160,7 @@ router.get('/thread/:userId', requireAuth, async (req, res) => {
        ORDER BY created_at ASC, id ASC`,
       [req.user.id, otherId]
     );
-    res.json({ messages, other });
+    res.json({ messages, other: fmtChatUser(other) });
   } catch (err) {
     console.error('GET /messages/thread/:userId error:', err);
     res.status(500).json({ error: 'Error al obtener la conversación' });

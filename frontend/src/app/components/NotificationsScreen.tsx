@@ -11,6 +11,7 @@ import { InlineError } from './LoadError';
 import { useAuth } from '../../lib/AuthContext';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '../ui/Button';
+import { VerifiedBadge } from '../ui/VerifiedBadge';
 
 // Tipo → círculo de 20 px sobre el ícono: verde = te aceptaron, el resto, neutro. Sin colores nuevos.
 export const KIND: Record<string, { icon: typeof Bell; badge: string }> = {
@@ -110,6 +111,22 @@ const EMPTY_TEXT: Record<string, string> = {
   ngo: 'Cuando alguien se postule, done o una empresa te proponga un patrocinio, aparece acá.',
   company: 'Cuando una ONG responda a tus propuestas de patrocinio, aparece acá.',
 };
+
+/**
+ * T12 (§347): dónde nombra a la ONG un texto de notificación, para pegarle la insignia. Devuelve
+ * [hasta el nombre inclusive, el resto], o null si no la nombra. Lo que va entre comillas es el título del
+ * voluntariado (`Entrevista para "…"`): ahí el nombre no cuenta.
+ */
+export function ngoMention(text: string | undefined, name: string | undefined): [string, string] | null {
+  if (!text || !name) return null;
+  for (let i = text.indexOf(name); i !== -1; i = text.indexOf(name, i + 1)) {
+    const quotesBefore = text.slice(0, i).split('"').length - 1;
+    if (quotesBefore % 2 === 0) return [text.slice(0, i + name.length), text.slice(i + name.length)];
+  }
+  return null;
+}
+const withBadge = (text: string, mention: [string, string] | null) =>
+  mention ? <>{mention[0]}<VerifiedBadge size={14} className="mx-0.5 align-text-bottom" />{mention[1]}</> : text;
 
 // `inPanel`: dentro del panel de la ONG la pantalla es la misma; se conserva el parámetro por compatibilidad con la ruta.
 export function NotificationsScreen(_props: { inPanel?: boolean } = {}) {
@@ -214,7 +231,10 @@ export function NotificationsScreen(_props: { inPanel?: boolean } = {}) {
                     const kind = KIND[n.type];
                     const Icon = kind?.icon ?? Bell;
                     const href = notificationHref(n, user?.role);
-                    const rowClass = `px-4 py-2.5 flex gap-3 items-start ${isUnread ? 'bg-canvas-soft' : ''}`;
+                    // La insignia va una sola vez: en el título si nombra a la ONG; si no, en el cuerpo.
+                    const inTitle = n.ngo_verified ? ngoMention(n.title, n.ngo_name) : null;
+                    const inBody = n.ngo_verified && !inTitle ? ngoMention(n.body, n.ngo_name) : null;
+                    const rowClass =`px-4 py-2.5 flex gap-3 items-start ${isUnread ? 'bg-canvas-soft' : ''}`;
                     const content = (
                       <>
                         <span className="relative flex-shrink-0 w-11 h-11 rounded-full bg-surface-soft flex items-center justify-center" aria-hidden="true">
@@ -222,8 +242,8 @@ export function NotificationsScreen(_props: { inPanel?: boolean } = {}) {
                           {kind && <span className={`absolute -right-0.5 -bottom-0.5 w-5 h-5 rounded-full border-2 border-canvas flex items-center justify-center ${kind.badge}`}><Icon size={11} strokeWidth={3} /></span>}
                         </span>
                         <div className="flex-1 min-w-0 pt-0.5 text-[15px] leading-snug">
-                          <p className={isUnread ? 'font-semibold' : ''}>{n.title}</p>
-                          {n.body && <p className="text-ink-soft">{n.body}</p>}
+                          <p className={isUnread ? 'font-semibold' : ''}>{withBadge(n.title, inTitle)}</p>
+                          {n.body && <p className="text-ink-soft">{withBadge(n.body, inBody)}</p>}
                           <p className="text-[13px] text-ink-muted mt-0.5">{timeAgo(n.created_at)}</p>
                         </div>
                         {isUnread && <span role="img" aria-label="Sin leer" className="w-2 h-2 rounded-full bg-ink mt-3 flex-shrink-0" />}

@@ -19,6 +19,7 @@ import { useAuth } from '../../lib/AuthContext';
 import { timeAgo, truncateText, userMessage } from '../../lib/format';
 import { PhotoCarousel } from './PhotoCarousel';
 import { Avatar } from '../ui/Avatar';
+import { VerifiedBadge } from '../ui/VerifiedBadge';
 import { Meter, pct } from '../ui/Meter';
 import { useConfirm } from '../ui/UiProvider';
 
@@ -169,7 +170,7 @@ export function PostCard({ post, project, onDeleted }: Props) {
           {project ? (
             <>
               <span className="text-[13px] text-ink-muted truncate leading-tight">
-                {project.ngo_name} · {project.current_volunteers} de {project.volunteers_needed} voluntarios
+                {project.ngo_name}{project.ngo_verified && <VerifiedBadge size={14} className="ml-1 align-text-bottom" />} · {project.current_volunteers} de {project.volunteers_needed} voluntarios
               </span>
               <Meter value={pct(project.current_volunteers, project.volunteers_needed)} tone="people" thin label="Voluntarios" />
             </>

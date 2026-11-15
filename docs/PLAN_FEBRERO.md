@@ -115,7 +115,7 @@ En este orden:
          - `AdminValidations`: tarjetas en vez de la tabla que dice el diseño (en celular se lee mejor así).
          - `CertificatePage`: papel blanco fijo en los dos temas y un rótulo en mayúsculas; es para imprimir.
          - **Falta agregar a `DESIGN.md`** una sección para cada una (paso e).
-       - **I3. Insignia de verificada (cierra B11).** El dato llega solo en las listas y el detalle de voluntariados
+       - **I3. Insignia de verificada (cierra B11). Hecho en §347 (T12), salvo lo que dice el punto 13.** El dato llega solo en las listas y el detalle de voluntariados
          (`ngo_verified`) y en el perfil de la ONG (`verified`). **Falta, y necesita backend**: "ONGs para seguir"
          (`FeedSidebar`), bandeja y conversación de mensajes, notificaciones, listas de seguidos
          (`FollowListModal`, perfiles), `MyParticipation` y el vínculo de `PostCard`. `VolunteeringTile` recibe el
@@ -270,23 +270,13 @@ En este orden:
     en todos los pasos. Visto en Chrome local a 390 px (claro y oscuro) y 1366 px. **Commit local, sin push** (junto
     con §345 y `b3460fb`): cada push necesita el OK del usuario. Falta (necesita backend): cupos por rol y "a qué se
     destina" el dinero. Para que el usuario decida: "Guardar cambios" en todos los pasos y sacar los "*".
-13. **Lo próximo, preparado para una sesión con Fable (claude-fable-5-2):** T12, la insignia de verificada donde
-    falta (hallazgo I3). Es chica, toca los dos lados y pide cuidado con la regla 8 (listas blancas) y los tests de
-    columnas públicas: buena para hacerla bien de una. Si el usuario prefiere otra, sirve igual el formato.
-    Para pegar al empezar:
-    > Leé `CLAUDE.md`, `docs/AI_RULES.md` y en `docs/PLAN_FEBRERO.md` el hallazgo **I3** (punto 2b) y este punto.
-    > Tarea: T12, la insignia de ONG verificada (`ui/VerifiedBadge`) donde hoy se nombra una ONG sin ella.
-    > 1. Inventario primero, sin tocar nada: para cada lugar de I3 ("ONGs para seguir" de `FeedSidebar`, bandeja y
-    >    conversación de mensajes, notificaciones, listas de seguidos de `FollowListModal` y perfiles,
-    >    `MyParticipation`, el vínculo de `PostCard`, y `VolunteeringTile`, que recibe `ngo_verified` y no lo muestra),
-    >    qué endpoint lo alimenta (`docs/API_CONTEXT.md`), si ya manda el dato y qué haría falta. Hoy lo mandan
-    >    `routes/projects.js` (`ngo_verified`) y `routes/ngos.js` (`verified`): reusá esa forma, no inventes otra.
-    > 2. Mostrame la tabla y preguntame con opciones antes de seguir (`VolunteeringTile`: ¿lleva insignia o no?).
-    > 3. Backend: el campo en cada endpoint elegido, en su `fmt` como lista blanca (regla 8), sumado a `api.ts`
-    >    (reglas 2 y 6); tests en SQLite, `npm run test:pg` y `TZ=America/Argentina/Cordoba`; que
-    >    `public-columns.test.js` siga verde. Frontend: la insignia con su nombre accesible, tests rojo → verde.
-    > 4. Mutación solo sobre lo nuevo, `PROJECT_ANALYSIS.md` (§347) con errores propios y NO verificado,
-    >    `FRONTEND_CONTEXT.md`/`API_CONTEXT.md`, un commit sin `Co-Authored-By`, y **sin push** hasta que te diga.
+13. [x] **T12: la insignia de ONG validada donde faltaba** (§347, 15/11; hallazgo I3, cierra B11). Backend: `verified`
+    en `GET /ngos`, `/follows/ngo` y la contraparte de los mensajes; `ngo_verified` en `/follows/project`,
+    `/follows/feed`, `/enrollments/my` y las notificaciones (con `ngo_name`). Frontend: barra lateral y feed vacío,
+    ONG seguidas del perfil, bandeja y chat, notificaciones (pegada al nombre dentro del texto), postulaciones,
+    vínculo de `PostCard` y mosaico (solo cuando nombra a la ONG). **Commit local, sin push.** Nada visto en el
+    navegador. Falta (necesita backend): el autor de una publicación cuando es ONG, las participaciones del perfil
+    público del voluntario y `/projects/recommended`. Sin revisar: empresa, patrocinio, equipo, mapa y certificado.
 14. **Después** (elige el usuario): T13 (sumar pantallas a `DESIGN.md`), o la Etapa 3: reputación (antes, que el
     usuario defina qué se mide) o empleados de empresa con cupos reservados.
 
