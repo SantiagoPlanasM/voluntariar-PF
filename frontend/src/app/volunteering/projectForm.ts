@@ -101,9 +101,12 @@ function validateDetails(form: Form, coords: Coords, e: Record<string, string>) 
     e.duration = 'Indicá la duración del evento';
   if (form.type === 'sostenido' && !isPositiveInt(form.hours_per_week))
     e.hours_per_week = 'Ingresá horas por semana (mín. 1)';
+  validateSchedule(form, e);
+}
+
+function validatePeople(form: Form, e: Record<string, string>) {
   if (!isPositiveInt(form.volunteers_needed))
     e.volunteers_needed = '¿Cuántos voluntarios necesitás?';
-  validateSchedule(form, e);
 }
 
 // §315: las mismas reglas que el backend (routes/projects.js, scheduleError). Las fechas "AAAA-MM-DD" y las horas
@@ -116,11 +119,15 @@ function validateSchedule({ start_date: sd, end_date: ed, start_time: st, end_ti
   else if (et && (!ed || ed === sd) && et <= st) e.end_time = 'Tiene que ser después de la hora de inicio';
 }
 
-/** Los errores del paso (1: lo básico; 2: lugar, tiempo y cupos; 3: nada), por campo. */
+/** Los pasos del alta (DESIGN.md → Crear un voluntariado, T8). */
+export const STEP_TITLES = ['Lo básico', 'Cuándo y dónde', 'Personas', 'Dinero', 'Revisar'] as const;
+
+/** Los errores del paso (1: lo básico; 2: cuándo y dónde; 3: personas; 4 y 5: nada), por campo. */
 export function validateStep(step: number, form: Form, coords: Coords): Record<string, string> {
   const e: Record<string, string> = {};
   if (step === 1) validateBasics(form, e);
   if (step === 2) validateDetails(form, coords, e);
+  if (step === 3) validatePeople(form, e);
   return e;
 }
 

@@ -233,26 +233,32 @@ describe('todo botón y campo tiene nombre accesible', () => {
     as('ngo');
     render(<MemoryRouter><CreateVoluntariado /></MemoryRouter>);
     const fill = (name: string, value: string) => fireEvent.change(screen.getByLabelText(name), { target: { value } });
-    // es un formulario en 3 pasos: se revisa cada uno
+    // es un formulario en 5 pasos (T8): se revisa cada uno
     expect(unnamed()).toEqual([]);
     // sostenido: el paso 2 pide horas por semana en vez de duración
     fireEvent.click(screen.getByRole('button', { name: /Sostenido/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Híbrido/ })); // un presencial pide el pin en el mapa (§260)
     fill('Título del voluntariado', 'Limpieza del río');
     fill('Descripción corta', 'Juntamos residuos en la costanera');
-    fireEvent.click(screen.getByRole('button', { name: /Continuar/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Continuar/ }));
     expect(unnamed()).toEqual([]);
     expect(screen.getByRole('spinbutton', { name: 'Horas por semana' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Híbrido/ })); // un presencial pide el pin en el mapa (§260)
     fill('Ubicación', 'Córdoba');
     fill('Horas por semana', '4');
+    fireEvent.click(screen.getByRole('button', { name: /^Continuar/ }));
+    expect(unnamed()).toEqual([]);
     fill('Voluntarios necesarios', '10');
-    fireEvent.click(screen.getByRole('button', { name: /Continuar/ }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Rol personalizado' }), { target: { value: 'Cocinero' } });
     fireEvent.click(screen.getByRole('button', { name: 'Agregar rol' }));
     expect(screen.getByRole('button', { name: 'Quitar rol Cocinero' })).toBeInTheDocument();
     fireEvent.change(screen.getByRole('textbox', { name: 'Requisito personalizado' }), { target: { value: 'Gorra' } });
     fireEvent.click(screen.getByRole('button', { name: 'Agregar requisito' }));
     expect(screen.getByRole('button', { name: 'Quitar requisito Gorra' })).toBeInTheDocument();
+    expect(unnamed()).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: /^Continuar/ }));   // Dinero
+    expect(unnamed()).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: /^Continuar/ }));   // Revisar (la tarjeta va con `inert`)
+    expect(screen.getByRole('button', { name: 'Publicar voluntariado' })).toBeInTheDocument();
     expect(unnamed()).toEqual([]);
   });
 

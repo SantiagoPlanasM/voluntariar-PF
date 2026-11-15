@@ -1183,6 +1183,11 @@ Al construir una pantalla con este archivo:
   4. Dinero: meta de financiamiento y a qué se destina (opcional).
   5. Revisar: la tarjeta tal como se va a ver en el feed, y "Publicar".
 - Botón primario "Continuar" fijo abajo y "Atrás" como texto. Se guarda como borrador al salir.
+- **Hecho (T8):** los cinco pasos, la barra y "Atrás" como texto. El borrador queda en el navegador
+  (sin la foto) y al volver lo avisa con "Empezar de nuevo". En "Revisar", debajo de la tarjeta, un
+  resumen de lo que la tarjeta no muestra (lugar marcado, fecha, roles, costo, meta). Al editar,
+  "Guardar cambios" está en todos los pasos. **Falta, porque necesita backend:** cupos por rol y "a
+  qué se destina" el dinero.
 
 ### Pendientes que quedan
 

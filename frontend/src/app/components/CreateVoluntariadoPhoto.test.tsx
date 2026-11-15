@@ -1,7 +1,7 @@
 // src/app/components/CreateVoluntariadoPhoto.test.tsx — la foto del voluntariado al crearlo y al editarlo (§282).
 //
-// Pedido del usuario: "no sé dónde se le pondría foto al voluntariado". Criterio: en el paso 3 hay "Foto del
-// voluntariado (opcional)". Al editar se ve la actual. Al elegir una, se ve la vista previa y se puede quitar. Al
+// Pedido del usuario: "no sé dónde se le pondría foto al voluntariado". Criterio: en el paso 1 (Lo básico, desde T8) hay
+// "Foto del voluntariado (opcional)". Al editar se ve la actual. Al elegir una, se ve la vista previa y se puede quitar. Al
 // guardar, primero se crea o edita el voluntariado y DESPUÉS se sube la foto (comprimida, campo `photo`) a
 // PUT /projects/:id/photo; sin foto elegida no se sube nada. Si la foto falla, el voluntariado ya quedó guardado: se
 // sigue igual y un aviso lo dice. Un archivo que no es JPEG, PNG o WebP se rechaza al elegirlo.
@@ -54,25 +54,31 @@ const routes = (entry: string) => render(
     <Route path="/ngo/dashboard/project/:projectId" element={<p>Detalle del voluntariado</p>} />
     <Route path="/ngo/dashboard" element={<p>Panel de la ONG</p>} />
   </Routes></MemoryRouter></UiProvider>);
-const altaHastaExtras = () => {
+// T8: la foto está en el paso 1. El alta la elige ahí y publica desde Revisar (paso 5); la edición guarda desde
+// cualquier paso.
+const alta = () => {
   routes('/ngo/create');
   fill('Título del voluntariado', 'Limpieza del río');
   fill('Descripción corta', 'Juntamos residuos en la costanera');
-  click(/Continuar/);
   click(/Remoto/);
-  fill('Duración del evento', '1 jornada');
-  fill('Voluntarios necesarios', '10');
-  click(/Continuar/);
 };
-const edicionHastaExtras = async () => {
+const publicar = () => {
+  click(/^Continuar/);
+  fill('Duración del evento', '1 jornada');
+  click(/^Continuar/);
+  fill('Voluntarios necesarios', '10');
+  click(/^Continuar/);
+  click(/^Continuar/);
+  click('Publicar voluntariado');
+};
+const edicion = async () => {
   get.mockResolvedValue({ project: PROJECT as never });
   routes('/ngo/dashboard/project/p1/editar');
   await screen.findByRole('heading', { name: 'Editar voluntariado' });
-  click(/Continuar/);
-  click(/Continuar/);
 };
 
 beforeEach(() => {
+  localStorage.clear();   // el borrador del alta (T8)
   get.mockReset();
   update.mockReset().mockResolvedValue({ project: {} as never });
   create.mockReset().mockResolvedValue({ project: { id: 'nuevo' } as never });
@@ -82,10 +88,10 @@ beforeEach(() => {
 
 describe('Foto del voluntariado', () => {
   test('alta: primero crea el voluntariado y después sube la foto comprimida a su id', async () => {
-    altaHastaExtras();
+    alta();
     elegir(foto());
     expect(screen.getByRole('img', { name: 'Vista previa de la foto del voluntariado' })).toHaveAttribute('src', 'blob:vista-previa');
-    click(/Publicar Voluntariado/);
+    publicar();
     await waitFor(() => expect(uploadPhoto).toHaveBeenCalledTimes(1));
     expect(create.mock.invocationCallOrder[0]).toBeLessThan(uploadPhoto.mock.invocationCallOrder[0]);
     const [id, form] = uploadPhoto.mock.calls[0];
@@ -97,14 +103,14 @@ describe('Foto del voluntariado', () => {
   });
 
   test('alta sin foto: no sube nada', async () => {
-    altaHastaExtras();
-    click(/Publicar Voluntariado/);
+    alta();
+    publicar();
     expect(await screen.findByText('Panel de la ONG')).toBeInTheDocument();
     expect(uploadPhoto).not.toHaveBeenCalled();
   });
 
   test('edición: se ve la foto actual; cambiarla sube solo la foto (sin otros cambios no hay PUT)', async () => {
-    await edicionHastaExtras();
+    await edicion();
     expect(screen.getByRole('img', { name: 'Foto actual del voluntariado' })).toHaveAttribute('src', PROJECT.image);
     elegir(foto());
     click(/Guardar cambios/);
@@ -115,7 +121,7 @@ describe('Foto del voluntariado', () => {
 
   // §297: la tarjeta de Explorar recorta la foto; la ONG elige qué parte se ve.
   test('encuadre al crear: aparece con una foto elegida, se ve en la vista previa y va en el alta', async () => {
-    altaHastaExtras();
+    alta();
     expect(screen.queryByRole('radiogroup', { name: 'Encuadre en las tarjetas' })).toBeNull();
     elegir(foto());
     const grupo = await screen.findByRole('radiogroup', { name: 'Encuadre en las tarjetas' });
@@ -123,7 +129,7 @@ describe('Foto del voluntariado', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Arriba' }));
     expect(grupo).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Vista previa de la foto del voluntariado' })).toHaveClass('object-top');
-    click(/Publicar/);
+    publicar();
     await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ image_position: 'top' })));
   });
 
@@ -131,8 +137,6 @@ describe('Foto del voluntariado', () => {
     get.mockResolvedValue({ project: { ...PROJECT, image_position: 'bottom' } as never });
     routes('/ngo/dashboard/project/p1/editar');
     await screen.findByRole('heading', { name: 'Editar voluntariado' });
-    click(/Continuar/);
-    click(/Continuar/);
     expect(screen.getByRole('radio', { name: 'Abajo' })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('img', { name: 'Foto actual del voluntariado' })).toHaveClass('object-bottom');
     fireEvent.click(screen.getByRole('radio', { name: 'Centro' }));
@@ -141,7 +145,7 @@ describe('Foto del voluntariado', () => {
   });
 
   test('"Quitar" descarta la foto elegida antes de guardar', async () => {
-    await edicionHastaExtras();
+    await edicion();
     elegir(foto());
     click('Quitar la foto elegida');
     expect(screen.queryByRole('img', { name: 'Vista previa de la foto del voluntariado' })).toBeNull();
@@ -153,19 +157,19 @@ describe('Foto del voluntariado', () => {
 
   test('si la foto falla, el voluntariado ya se guardó: sigue y avisa', async () => {
     uploadPhoto.mockRejectedValue(new ApiError('La subida de fotos no está disponible por el momento', 503));
-    altaHastaExtras();
+    alta();
     elegir(foto());
-    click(/Publicar Voluntariado/);
+    publicar();
     expect(await screen.findByText('Panel de la ONG')).toBeInTheDocument();
     expect(await screen.findByText(/se publicó, pero la foto no se pudo subir.*no está disponible/)).toBeInTheDocument();
   });
 
   test('un archivo que no es JPEG, PNG o WebP se rechaza al elegirlo', async () => {
-    altaHastaExtras();
+    alta();
     elegir(new File(['%PDF'], 'cv.pdf', { type: 'application/pdf' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Elegí una foto JPEG, PNG o WebP');
     expect(screen.queryByRole('img', { name: 'Vista previa de la foto del voluntariado' })).toBeNull();
-    click(/Publicar Voluntariado/);
+    publicar();
     expect(await screen.findByText('Panel de la ONG')).toBeInTheDocument();
     expect(uploadPhoto).not.toHaveBeenCalled();
   });

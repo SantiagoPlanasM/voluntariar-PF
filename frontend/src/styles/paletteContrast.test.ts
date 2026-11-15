@@ -153,9 +153,10 @@ describe('contraste de text-white sobre los fondos de la paleta (claro y oscuro)
 
   test('ningún componente pone text-white sobre un fondo que no llega a 4,5:1', () => {
     const found = offenders();
-    // Si no encuentra combinaciones, el test no probaría nada. Hoy son 20 (eran más: T5, §338, pasó a `bg-ink
-    // text-on-ink` los botones verdes que no eran "Inscribirme", y esos los mira el test de los tokens).
-    expect(checked).toBeGreaterThan(10);
+    // Si no encuentra combinaciones, el test no probaría nada. Bajan a medida que se va la paleta vieja: T5 (§338)
+    // pasó a `bg-ink text-on-ink` los botones verdes que no eran "Inscribirme", y T8 sacó los de CreateVoluntariado
+    // (`bg-blue-600 text-white`). Hoy son 4; los tokens los mira el test de abajo.
+    expect(checked).toBeGreaterThan(2);
     expect(found).toEqual([]);
   });
 });

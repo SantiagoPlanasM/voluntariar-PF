@@ -39,8 +39,8 @@ export function ProjectPhotoField({ currentUrl, file, onChange, position = 'cent
   const hasPhoto = Boolean(preview || currentUrl);
   return (
     <div>
-      <p className="block text-sm font-semibold text-gray-700 mb-1.5">
-        Foto del voluntariado <span className="text-gray-400 font-normal ml-1">(opcional)</span>
+      <p className="block text-[15px] font-semibold text-ink mb-1.5">
+        Foto del voluntariado <span className="text-ink-muted font-normal ml-1">(opcional)</span>
       </p>
       <div className="flex items-center gap-3">
         <div className="w-20 aspect-[4/5] rounded-xl overflow-hidden bg-surface-soft flex items-center justify-center flex-shrink-0">
@@ -65,7 +65,7 @@ export function ProjectPhotoField({ currentUrl, file, onChange, position = 'cent
       </div>
       {hasPhoto && onPositionChange && (
         <div className="mt-2">
-          <p id="encuadre-label" className="text-xs font-semibold text-gray-700 mb-1">Encuadre en las tarjetas</p>
+          <p id="encuadre-label" className="text-[13px] font-semibold text-ink-soft mb-1">Encuadre en las tarjetas</p>
           <div role="radiogroup" aria-labelledby="encuadre-label" className="h-9 p-1 rounded-[10px] bg-surface-soft inline-flex">
             {IMAGE_POSITIONS.map((p) => (
               <button key={p.key} type="button" role="radio" aria-checked={position === p.key} onClick={() => onPositionChange(p.key)}
@@ -76,8 +76,8 @@ export function ProjectPhotoField({ currentUrl, file, onChange, position = 'cent
           </div>
         </div>
       )}
-      <p className="text-xs text-gray-400 mt-1">Se muestra en la tarjeta y en el detalle. Se sube al guardar.</p>
-      {error && <p role="alert" className="text-xs text-red-600 font-medium mt-1.5">{error}</p>}
+      <p className="text-[13px] text-ink-muted mt-1">Se muestra en la tarjeta y en el detalle. Se sube al guardar.</p>
+      {error && <p role="alert" className="text-[13px] text-critical font-semibold mt-1.5">{error}</p>}
     </div>
   );
 }

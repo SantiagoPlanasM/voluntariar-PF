@@ -137,7 +137,11 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
   responder y `NGOShortcuts stacked`. Más angosto o sin `matchMedia`, una columna: accesos, embudo, postulaciones y
   voluntariados. Cada pieza se dibuja una sola vez. En las postulaciones, los botones bajan de línea si no entran.
   Con un 401 vuelve al inicio.
-- **`CreateVoluntariado`:** la lógica del formulario está en `volunteering/projectForm.ts`. El paso 2 tiene "¿Cuándo es? (opcional)": fecha y hora de inicio y de fin (§315), con las reglas del backend. En edición:
+- **`CreateVoluntariado`:** la lógica del formulario está en `volunteering/projectForm.ts` (`STEP_TITLES`, `validateStep`). Cinco pasos (T8): 1. Lo básico (tipo, título, descripciones, foto, categoría, modalidad), 2. Cuándo y dónde (lugar o plataforma con el mapa, duración u horas por semana, "Fechas y horario (opcional)" de §315), 3. Personas (cupos, costo por persona, roles, requisitos), 4. Dinero (meta, opcional) y 5. Revisar (la `FeedPostCard` armada con lo cargado, dentro de un `inert`, y un resumen). Barra de progreso `role="progressbar"`; "Atrás" es `Button variant="text"`. Publicar valida los pasos 1 a 3 y vuelve al primero con errores. Lo obligatorio no lleva "*": se marca lo opcional.
+  - **Borrador del alta** (`volunteering/projectDraft.ts`): cada cambio se guarda en `localStorage` (`v_draft_project_<userId>`): formulario, roles, requisitos, lugar, encuadre y paso; la foto no. Al volver, arranca donde quedó con el aviso "Seguís con el borrador…" y "Empezar de nuevo". Se borra al publicar o si el formulario queda vacío. Lo leído se revisa campo por campo; sin `localStorage`, no hay borrador. La edición no usa borrador.
+  - En los tests del alta, `localStorage.clear()` antes de cada uno (si no, el borrador pasa de un test a otro).
+  En edición:
+  - "Guardar cambios" está en todos los pasos (valida igual que publicar);
   - el tipo queda fijo;
   - manda solo lo que cambió (`changedFields`), con `null` para borrar;
   - sin `can_manage`, muestra `LoadError`.

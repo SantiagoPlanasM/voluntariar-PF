@@ -1289,3 +1289,39 @@ Punto 9 de `PLAN_FEBRERO.md`: dos decisiones que el usuario tomó el 14/11 y que
 - Nada se miró en el navegador: el globito en `ink` sobre el avatar, en claro y oscuro.
 - `README.md` sigue diciendo "de $100 a $500.000" en la tabla de reglas, y el informe del TP (`calidad/informe/`, congelado) cita los textos viejos: no se tocaron.
 - `DESIGN.md` dice que los rechazos van "sin círculo" y el código les pone uno en `ink-muted`: ya era así, no se cambió.
+
+
+## 346. Crear un voluntariado en cinco pasos (T8)
+
+Tanda T8 de la revisión contra `DESIGN.md` (→ Crear un voluntariado), elegida por el usuario el 14/11. Solo frontend.
+
+### Qué se hizo
+- **Cinco pasos** en vez de tres: Lo básico (tipo, título, descripciones, foto, categoría, modalidad), Cuándo y dónde (lugar o plataforma con el mapa, duración u horas, fechas), Personas (cupos, costo por persona, roles, requisitos), Dinero (meta, opcional) y Revisar. `STEP_TITLES` y `validateStep` en `projectForm.ts`: los cupos pasaron del paso 2 al 3.
+- **Revisar** muestra la `FeedPostCard` real armada con lo cargado (con la ONG de la cuenta y la foto elegida), dentro de un `inert` para que no se pueda tocar, y abajo un resumen (dónde, si hay lugar marcado, cuándo, personas, costo, meta). Antes era un resumen de texto.
+- **Forma de los paneles:** fondo `canvas-soft`, bloques `surface` con borde `hairline`, título del paso de 22 px, barra de progreso fina en `ink` (`role="progressbar"`) sin las pastillas de pasos, campos con `PROFILE_FIELD`, `ui/Button` e `IconButton`. "Continuar" negro (en oscuro, claro: ya no queda gris, lo visto en §341) y "Atrás" como texto. Sin la paleta vieja, sin sombras. `ProjectPhotoField` también pasó a tokens.
+- **Borrador del alta** (`volunteering/projectDraft.ts`, nuevo): se guarda en `localStorage` en cada cambio, por cuenta, sin la foto. Al volver arranca en el paso donde quedó, con "Seguís con el borrador que dejaste" y "Empezar de nuevo". Se borra al publicar. Lo leído se valida campo por campo.
+- **Publicar** valida los pasos 1 a 3 y, si algo falta (posible con un borrador viejo), vuelve a ese paso con el error.
+- **Al editar,** "Guardar cambios" está en todos los pasos (antes había que llegar al último). Decisión mía: con cinco pasos, cambiar un título pedía cuatro "Continuar".
+- Lo obligatorio dejó de llevar "*": se marca "(opcional)", como el resto de la app. "Ubicación" ahora tiene su `<label htmlFor>` (no lo tenía).
+- Docs: `DESIGN.md` (qué quedó hecho y qué falta), `FRONTEND_CONTEXT.md`, `PLAN_FEBRERO.md`, `CLAUDE.md`.
+
+### Verificación
+- Rojo → verde: `CreateVoluntariadoSteps.test.tsx` (12 tests; 10 fallaron contra la pantalla vieja; el de "editar no usa borrador" ya pasaba y quedó como guarda), `projectDraft.test.ts` (8; contra un esqueleto que no hacía nada fallaron 4, los otros 3 de entonces son de "no hace nada") y los dos de `validateStep` de `projectForm.test.ts`.
+- Tests viejos adaptados a los pasos nuevos: `Edit`, `Location`, `Photo`, `Lists`, `Limits` y `A11yNames` (ahora revisa los cinco pasos). El de asociación de etiquetas mira el `for` de cada `<label>` contra el `id` (el texto visible ya no tiene "*"). La guarda de `paletteContrast.test.ts` ("ve más de 10 combinaciones `text-white` de la paleta vieja") bajó a "más de 2": quedan 4, porque T8 sacó las de esta pantalla.
+- Frontend: **1708**/1708 (antes 1687; +21), `typecheck` sin errores, `npm audit` en 0. La cobertura no se volvió a medir.
+- Mutación (32 mutantes sobre `projectDraft`, `validateStep` y la lógica del componente, control en verde): 25 muertos en la primera pasada. De los 7 vivos, 4 se cubrieron con tests nuevos (la longitud rota, el paso 0, "Guardar cambios" en el alta y la envoltura `inert`) y murieron; quedan **3 equivalentes**: el `continue` de modalidad y tipo en `readForm` (se pisan dos líneas después), un mutante mío del `filter` que no cambiaba nada, y el `Math.min` de "Continuar" (en el último paso no hay "Continuar").
+- **En Chrome local** (base SQLite aparte con el seed, la ONG Sustentando), dos marcos de 390 px, claro y oscuro: los cinco pasos llenados por script, la tarjeta y el resumen de Revisar, el borrador al recargar (vuelve a Revisar con el aviso), sin scroll horizontal (373 px). A 1366 px en oscuro, con la barra lateral: el pie queda alineado con el formulario. No publiqué (el `.env` tiene la clave real de Resend).
+- Backend: no se tocó.
+
+### Errores propios
+- El primer test de `inert` buscaba cualquier `[inert]` dentro de la vista previa, y la propia tarjeta usa `inert` en lo plegado: pasaba sin la envoltura. Lo vio la mutación.
+- Dos scripts de edición armados con heredoc de Git Bash perdieron barras invertidas (trampa conocida); los rehice con `Write` en el scratchpad.
+- `Limits` falló al principio porque el borrador de un test pasaba al siguiente: me olvidé de limpiar `localStorage` en ese archivo.
+- La edición de `DESIGN.md` con `Edit` lo dejó en CRLF; lo volví a LF.
+
+### ⚠️ NO verificado
+- **Publicar de verdad** en el navegador (lo cubren los tests con la API simulada), la foto elegida en la tarjeta de Revisar, el mapa en el paso 2 con un presencial, y la edición en Chrome.
+- 768 y 1024 px; lo táctil; un celular real; lector de pantalla con la vista previa `inert` (se la saltea: por eso está el resumen).
+- El borrador en dos pestañas abiertas a la vez: la última que escribe gana.
+- **Sin hacer, necesitan backend:** cupos por rol y "a qué se destina" el dinero (`DESIGN.md` los pide).
+- Cambios que el usuario no eligió uno por uno: "Guardar cambios" en todos los pasos al editar, y sacar los "*".

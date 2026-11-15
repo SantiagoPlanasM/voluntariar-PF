@@ -1,6 +1,6 @@
 # PLAN_FEBRERO.md — Lo que sigue hasta la presentación final
 
-> Estado al 14/11/2026. El 5/11 fue la presentación de avances; la final es **después de febrero** (falta la fecha exacta).
+> Estado al 15/11/2026. El 5/11 fue la presentación de avances; la final es **después de febrero** (falta la fecha exacta).
 > El proyecto es académico y no se lanza al mercado, pero se sigue mejorando. Las reglas de trabajo no cambian (`CLAUDE.md`).
 > Producción está en `c65c1e3` (CI #101, Deploy #97 y SonarCloud en verde el 14/11, 0 issues abiertas). Investigación de pagos:
 > [informe de Mercado Pago](https://claude.ai/artifact/WF4evt666tG7cXNkGWJGc2).
@@ -265,11 +265,30 @@ En este orden:
     puntaje dice "1 reseña". De paso, el título del panel de la empresa también usa dos renglones. Visto en Chrome
     local a 375 y 1440 px, claro y oscuro. En producción (`c65c1e3`, CI #101, Deploy #97 con smoke y E2E,
     SonarCloud en OK con 0 issues).
-12. **Lo próximo (elegido por el usuario el 14/11): T8, crear un voluntariado en 5 pasos.** Las dos decisiones del
-    punto 9 ya están hechas (§345). De T8 ya se sabe (§341): "Continuar" sigue con la paleta vieja y en oscuro queda
-    gris, distinto de "Publicar".
-13. **Después** (elige el usuario): T12 (insignia de verificada, con backend), T13 (sumar pantallas a `DESIGN.md`),
-    o la Etapa 3: reputación (antes, que el usuario defina qué se mide) o empleados de empresa con cupos reservados.
+12. [x] **T8: crear un voluntariado en 5 pasos** (§346, 15/11; elegido por el usuario): Lo básico, Cuándo y dónde,
+    Personas, Dinero y Revisar con la tarjeta real del feed; borrador en el navegador; al editar, "Guardar cambios"
+    en todos los pasos. Visto en Chrome local a 390 px (claro y oscuro) y 1366 px. **Commit local, sin push** (junto
+    con §345 y `b3460fb`): cada push necesita el OK del usuario. Falta (necesita backend): cupos por rol y "a qué se
+    destina" el dinero. Para que el usuario decida: "Guardar cambios" en todos los pasos y sacar los "*".
+13. **Lo próximo, preparado para una sesión con Fable (claude-fable-5-2):** T12, la insignia de verificada donde
+    falta (hallazgo I3). Es chica, toca los dos lados y pide cuidado con la regla 8 (listas blancas) y los tests de
+    columnas públicas: buena para hacerla bien de una. Si el usuario prefiere otra, sirve igual el formato.
+    Para pegar al empezar:
+    > Leé `CLAUDE.md`, `docs/AI_RULES.md` y en `docs/PLAN_FEBRERO.md` el hallazgo **I3** (punto 2b) y este punto.
+    > Tarea: T12, la insignia de ONG verificada (`ui/VerifiedBadge`) donde hoy se nombra una ONG sin ella.
+    > 1. Inventario primero, sin tocar nada: para cada lugar de I3 ("ONGs para seguir" de `FeedSidebar`, bandeja y
+    >    conversación de mensajes, notificaciones, listas de seguidos de `FollowListModal` y perfiles,
+    >    `MyParticipation`, el vínculo de `PostCard`, y `VolunteeringTile`, que recibe `ngo_verified` y no lo muestra),
+    >    qué endpoint lo alimenta (`docs/API_CONTEXT.md`), si ya manda el dato y qué haría falta. Hoy lo mandan
+    >    `routes/projects.js` (`ngo_verified`) y `routes/ngos.js` (`verified`): reusá esa forma, no inventes otra.
+    > 2. Mostrame la tabla y preguntame con opciones antes de seguir (`VolunteeringTile`: ¿lleva insignia o no?).
+    > 3. Backend: el campo en cada endpoint elegido, en su `fmt` como lista blanca (regla 8), sumado a `api.ts`
+    >    (reglas 2 y 6); tests en SQLite, `npm run test:pg` y `TZ=America/Argentina/Cordoba`; que
+    >    `public-columns.test.js` siga verde. Frontend: la insignia con su nombre accesible, tests rojo → verde.
+    > 4. Mutación solo sobre lo nuevo, `PROJECT_ANALYSIS.md` (§347) con errores propios y NO verificado,
+    >    `FRONTEND_CONTEXT.md`/`API_CONTEXT.md`, un commit sin `Co-Authored-By`, y **sin push** hasta que te diga.
+14. **Después** (elige el usuario): T13 (sumar pantallas a `DESIGN.md`), o la Etapa 3: reputación (antes, que el
+    usuario defina qué se mide) o empleados de empresa con cupos reservados.
 
 ## Devolución de los directores (5/11)
 

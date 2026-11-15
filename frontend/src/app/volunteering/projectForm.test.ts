@@ -21,7 +21,7 @@ describe('validateStep', () => {
     expect(validateStep(1, form({ title: 'ab', description: 'x'.repeat(9) }), null)).toEqual({ title: 'Mínimo 3 caracteres', description: 'Mínimo 10 caracteres' });
   });
 
-  test('paso 2: lugar y pin según la modalidad, duración del fugaz, horas del sostenido y cupos', () => {
+  test('paso 2 (cuándo y dónde): lugar y pin según la modalidad, duración del fugaz y horas del sostenido', () => {
     const pin = { lat: -31.4, lng: -64.2 };
     expect(validateStep(2, form(), pin)).toEqual({});
     expect(validateStep(2, form(), null)).toEqual({ coords: 'Marcá el lugar en el mapa: buscá la dirección o tocá el mapa' });
@@ -31,11 +31,22 @@ describe('validateStep', () => {
     expect(validateStep(2, form({ duration: ' ' }), pin)).toEqual({ duration: 'Indicá la duración del evento' });
     expect(validateStep(2, form({ type: 'sostenido', hours_per_week: '0' }), pin)).toEqual({ hours_per_week: 'Ingresá horas por semana (mín. 1)' });
     expect(validateStep(2, form({ type: 'sostenido', hours_per_week: '4', duration: '' }), pin)).toEqual({});
-    expect(validateStep(2, form({ volunteers_needed: 'x' }), pin)).toEqual({ volunteers_needed: '¿Cuántos voluntarios necesitás?' });
+    // T8: los cupos pasaron al paso 3 (Personas).
+    expect(validateStep(2, form({ volunteers_needed: 'x' }), pin)).toEqual({});
   });
 
-  test('paso 3: no valida nada', () => {
+  test('paso 3 (personas): los voluntarios necesarios, entero desde 1', () => {
+    expect(validateStep(3, form(), null)).toEqual({});
     expect(validateStep(3, form({ title: '' }), null)).toEqual({});
+    for (const v of ['', 'x', '0']) {
+      expect(validateStep(3, form({ volunteers_needed: v }), null)).toEqual({ volunteers_needed: '¿Cuántos voluntarios necesitás?' });
+    }
+    expect(validateStep(3, form({ volunteers_needed: '1' }), null)).toEqual({});
+  });
+
+  test('pasos 4 (dinero) y 5 (revisar): no validan nada', () => {
+    expect(validateStep(4, form({ title: '', volunteers_needed: '' }), null)).toEqual({});
+    expect(validateStep(5, form({ title: '', volunteers_needed: '' }), null)).toEqual({});
   });
 });
 

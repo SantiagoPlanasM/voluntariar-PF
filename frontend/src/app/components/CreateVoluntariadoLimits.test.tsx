@@ -11,7 +11,8 @@ vi.mock('../../lib/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u-ngo',
 
 import { CreateVoluntariado } from './CreateVoluntariado';
 
-const mount = () => render(<MemoryRouter><CreateVoluntariado /></MemoryRouter>);
+// Sin el borrador del test anterior (T8: el alta se guarda en localStorage mientras se escribe).
+const mount = () => { localStorage.clear(); return render(<MemoryRouter><CreateVoluntariado /></MemoryRouter>); };
 window.scrollTo = vi.fn() as never; // jsdom no lo implementa (lo llama "Continuar")
 const fill = (name: string, value: string) => fireEvent.change(screen.getByLabelText(name), { target: { value } });
 
@@ -54,54 +55,50 @@ describe('Crear voluntariado: los topes del backend también en el formulario', 
     expect(screen.getByLabelText('Ubicación')).toBeInTheDocument();
   });
 
-  test('la descripción completa (paso 3) tiene maxLength 5000', () => {
+  test('la descripción completa (paso 1 desde T8) tiene maxLength 5000', () => {
     mount();
-    fireEvent.click(screen.getByRole('button', { name: /Sostenido/ }));
-    fill('Título del voluntariado', 'Limpieza del río');
-    fill('Descripción corta', 'Juntamos residuos en la costanera');
-    fireEvent.click(screen.getByRole('button', { name: /Continuar/ }));
-    fireEvent.click(screen.getByRole('button', { name: /Híbrido/ })); // un presencial pide el pin en el mapa (§260)
-    fill('Ubicación', 'Córdoba');
-    fill('Horas por semana', '4');
-    fill('Voluntarios necesarios', '10');
-    fireEvent.click(screen.getByRole('button', { name: /Continuar/ }));
     expect(screen.getByLabelText('Descripción completa')).toHaveAttribute('maxLength', '5000');
   });
 });
 
 // §203 (SonarCloud S6853): las etiquetas visibles no estaban asociadas a su campo (sin htmlFor/id): el nombre accesible
 // salía solo del aria-label, y tocar el texto de la etiqueta no llevaba al campo. Se busca por el texto VISIBLE de la
-// etiqueta (con el "*" o el "(opcional)", que el aria-label no tiene): solo lo encuentra si está asociada.
+// etiqueta (con el "*" o el "(opcional)", que el aria-label no tiene): solo lo encuentra si está asociada. Desde T8
+// los obligatorios no llevan "*" (se marca lo opcional) y el texto visible puede coincidir con el aria-label: se mira
+// directamente que el `for` de cada etiqueta sea el `id` de un campo.
 describe('Crear voluntariado: cada etiqueta está asociada a su campo', () => {
-  test('pasos 1, 2 y 3: el texto de la etiqueta lleva a su campo', () => {
-    // Arrange / Act: paso 1
+  /** Las etiquetas del paso apuntan justo a estos campos, y cada uno existe. */
+  const labelsPointTo = (expected: string[]) => {
+    const fors = [...document.querySelectorAll('label')].map(l => l.htmlFor).filter(Boolean);
+    expect(fors.sort()).toEqual([...expected].sort());
+    for (const id of expected) expect(document.getElementById(id)?.tagName).toMatch(/^(INPUT|TEXTAREA)$/);
+  };
+
+  test('pasos 1 a 4: cada etiqueta lleva a su campo', () => {
     mount();
     fireEvent.click(screen.getByRole('button', { name: /Sostenido/ }));
-    // Assert
-    expect(screen.getByLabelText('Título del voluntariado *')).toHaveAttribute('id', 'crear-titulo');
-    expect(screen.getByLabelText('Descripción corta *')).toHaveAttribute('id', 'crear-descripcion');
-
+    fireEvent.click(screen.getByRole('button', { name: /Híbrido/ })); // un presencial pide el pin en el mapa (§260)
+    labelsPointTo(['crear-titulo', 'crear-descripcion', 'crear-descripcion-completa']);
     fill('Título del voluntariado', 'Limpieza del río');
     fill('Descripción corta', 'Juntamos residuos en la costanera');
-    fireEvent.click(screen.getByRole('button', { name: /Continuar/ }));
-    expect(screen.getByLabelText('Horas por semana *')).toHaveAttribute('id', 'crear-horas');
-    expect(screen.getByLabelText('Voluntarios necesarios *')).toHaveAttribute('id', 'crear-voluntarios');
-
-    fireEvent.click(screen.getByRole('button', { name: /Híbrido/ })); // un presencial pide el pin en el mapa (§260)
+    fireEvent.click(screen.getByRole('button', { name: /^Continuar/ }));
+    labelsPointTo(['crear-lugar', 'crear-horas', 'crear-start_date', 'crear-end_date', 'crear-start_time', 'crear-end_time']);
     fill('Ubicación', 'Córdoba');
     fill('Horas por semana', '4');
+    fireEvent.click(screen.getByRole('button', { name: /^Continuar/ }));
+    labelsPointTo(['crear-voluntarios', 'crear-costo']);
     fill('Voluntarios necesarios', '10');
-    fireEvent.click(screen.getByRole('button', { name: /Continuar/ }));
-    // el espacio antes de "(opcional)" es un margen (ml-1), no texto: JSX descarta el salto de línea
-    expect(screen.getByLabelText(/^Descripción completa\s*\(opcional\)$/)).toHaveAttribute('id', 'crear-descripcion-completa');
-    expect(screen.getByText('Meta de financiamiento', { selector: 'label' })).toHaveAttribute('for', 'crear-meta');
+    fireEvent.click(screen.getByRole('button', { name: /^Continuar/ }));
+    labelsPointTo(['crear-meta']);
+    // el espacio antes de "(opcional)" es un margen (ml-1), no texto
+    expect(screen.getByText(/^Meta de financiamiento/, { selector: 'label' })).toHaveTextContent(/^Meta de financiamiento\s*\(opcional\)$/);
   });
 
-  test('fugaz: "Duración del evento *" lleva a su campo', () => {
+  test('fugaz: "Duración del evento" lleva a su campo', () => {
     mount();
     fill('Título del voluntariado', 'Limpieza del río');
     fill('Descripción corta', 'Juntamos residuos en la costanera');
-    fireEvent.click(screen.getByRole('button', { name: /Continuar/ }));
-    expect(screen.getByLabelText('Duración del evento *')).toHaveAttribute('id', 'crear-duracion');
+    fireEvent.click(screen.getByRole('button', { name: /^Continuar/ }));
+    expect(screen.getByText('Duración del evento', { selector: 'label' })).toHaveAttribute('for', 'crear-duracion');
   });
 });

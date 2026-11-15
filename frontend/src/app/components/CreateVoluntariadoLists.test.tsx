@@ -1,4 +1,4 @@
-// src/app/components/CreateVoluntariadoLists.test.tsx — los requisitos del paso 3 (§298).
+// src/app/components/CreateVoluntariadoLists.test.tsx — los requisitos del paso 3, Personas (§298, T8).
 // Un requisito repetido no se agrega ni muestra error (projectForm.reqError devuelve 'duplicate', que la pantalla
 // tiene que ignorar: si no, el texto "duplicate" aparecería como error).
 import { describe, test, expect, vi } from 'vitest';
@@ -17,10 +17,9 @@ describe('Crear voluntariado: requisitos', () => {
     render(<MemoryRouter><CreateVoluntariado /></MemoryRouter>);
     fill('Título del voluntariado', 'Limpieza del río');
     fill('Descripción corta', 'Juntamos residuos en la costanera');
-    click(/Continuar/);
     click(/Remoto/);
+    click(/Continuar/);
     fill('Duración del evento', '1 jornada');
-    fill('Voluntarios necesarios', '10');
     click(/Continuar/);
     fill('Requisito personalizado', 'Traer gorra');
     click('Agregar requisito');

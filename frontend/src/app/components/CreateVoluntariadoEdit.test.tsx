@@ -3,7 +3,8 @@
 // El backend tenía `PUT /api/projects/:id` parcial desde §95, pero ninguna pantalla lo usaba: una ONG no podía
 // corregir nada de lo que publicó (ni cargarle el lugar en el mapa a uno viejo). Ahora el mismo formulario del alta
 // abre precargado en /ngo/dashboard/project/:id/editar y manda SOLO lo que cambió. El tipo (fugaz/sostenido) queda
-// fijo: cambiarlo cambia el compromiso que aceptaron los inscriptos (decisión del usuario).
+// fijo: cambiarlo cambia el compromiso que aceptaron los inscriptos (decisión del usuario). Desde T8 son cinco pasos
+// (Lo básico, Cuándo y dónde, Personas, Dinero, Revisar) y al editar "Guardar cambios" está en todos.
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router';
@@ -49,7 +50,7 @@ const mount = (project: Record<string, unknown> = PROJECT) => {
 };
 const fill = (name: string, value: string) => fireEvent.change(screen.getByLabelText(name), { target: { value } });
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
-const continuar = () => click(/Continuar/);
+const continuar = () => click(/^Continuar/);
 const guardar = async () => {
   click(/Guardar cambios/);
   await waitFor(() => expect(screen.getByText('Detalle del voluntariado')).toBeInTheDocument());
@@ -63,7 +64,7 @@ beforeEach(() => {
 });
 
 describe('Editar voluntariado: precarga', () => {
-  test('abre con los datos actuales en los tres pasos y el tipo no se puede cambiar', async () => {
+  test('abre con los datos actuales en los pasos y el tipo no se puede cambiar', async () => {
     mount();
     expect(await screen.findByRole('heading', { name: 'Editar voluntariado' })).toBeInTheDocument();
     expect(get).toHaveBeenCalledWith('p1');
@@ -72,13 +73,14 @@ describe('Editar voluntariado: precarga', () => {
     expect(screen.getByRole('button', { name: /Fugaz/ })).toBeDisabled();
     expect(screen.getByRole('button', { name: /Sostenido/ })).toBeDisabled();
     expect(screen.getByText('El tipo no se puede cambiar después de publicar.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Descripción completa')).toHaveValue('Llevar guantes');
+    expect(screen.getByRole('button', { name: /Guardar cambios/ })).toBeInTheDocument();
     continuar();
     expect(screen.getByLabelText('Ubicación')).toHaveValue('Mar Chiquita');
     expect(screen.getByLabelText('Duración del evento')).toHaveValue('1 jornada');
-    expect(screen.getByLabelText('Voluntarios necesarios')).toHaveValue(10);
     expect(screen.getByText(/Lugar marcado\. Arrastrá el pin/)).toBeInTheDocument();
     continuar();
-    expect(screen.getByLabelText('Descripción completa')).toHaveValue('Llevar guantes');
+    expect(screen.getByLabelText('Voluntarios necesarios')).toHaveValue(10);
     expect(screen.getByRole('button', { name: 'Quitar rol Logística' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Quitar requisito Ropa cómoda' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Guardar cambios/ })).toBeInTheDocument();
@@ -91,7 +93,8 @@ describe('Editar voluntariado: precarga', () => {
     expect(screen.getByText(/Tocá el mapa para marcar el lugar exacto/)).toBeInTheDocument();
     continuar();
     expect(screen.getByText('Marcá el lugar en el mapa: buscá la dirección o tocá el mapa')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Guardar cambios/ })).not.toBeInTheDocument();
+    click(/Guardar cambios/);   // guardar también valida: se queda en el paso con el error
+    expect(screen.getByText('Marcá el lugar en el mapa: buscá la dirección o tocá el mapa')).toBeInTheDocument();
     expect(update).not.toHaveBeenCalled();
   });
 
@@ -101,7 +104,6 @@ describe('Editar voluntariado: precarga', () => {
     continuar();
     expect(screen.getByLabelText('Plataforma o medio digital')).toHaveValue('Remoto');
     expect(screen.queryByRole('button', { name: 'Buscar en el mapa' })).not.toBeInTheDocument();
-    continuar();
     await guardar();
     expect(update).not.toHaveBeenCalled();
   });
@@ -109,9 +111,7 @@ describe('Editar voluntariado: precarga', () => {
   test('una categoría que no está entre las sugeridas aparece elegida y no se manda si no se toca', async () => {
     mount({ ...PROJECT, category: 'Construcción' });
     await screen.findByRole('heading', { name: 'Editar voluntariado' });
-    continuar();
-    expect(screen.getByRole('button', { name: 'Construcción' })).toBeInTheDocument();
-    continuar();
+    expect(screen.getByRole('button', { name: 'Construcción' })).toHaveAttribute('aria-pressed', 'true');
     fill('Descripción completa', 'Llevar guantes y gorra');
     await guardar();
     expect(update).toHaveBeenCalledWith('p1', { full_description: 'Llevar guantes y gorra' });
@@ -123,7 +123,6 @@ describe('Editar voluntariado: guardar manda solo lo que cambió', () => {
     mount();
     await screen.findByRole('heading', { name: 'Editar voluntariado' });
     fill('Título del voluntariado', 'Jornada en la laguna');
-    continuar(); continuar();
     await guardar();
     expect(update).toHaveBeenCalledWith('p1', { title: 'Jornada en la laguna' });
     expect(create).not.toHaveBeenCalled();
@@ -132,7 +131,8 @@ describe('Editar voluntariado: guardar manda solo lo que cambió', () => {
   test('sin cambios no manda nada y vuelve al detalle', async () => {
     mount();
     await screen.findByRole('heading', { name: 'Editar voluntariado' });
-    continuar(); continuar();
+    continuar(); continuar(); continuar(); continuar();
+    expect(screen.getByRole('region', { name: 'Así se va a ver en el feed' })).toBeInTheDocument();
     await guardar();
     expect(update).not.toHaveBeenCalled();
   });
@@ -144,7 +144,6 @@ describe('Editar voluntariado: guardar manda solo lo que cambió', () => {
     continuar();
     click('Buscar en el mapa');
     fireEvent.click(await screen.findByRole('button', { name: /Ex-Hotel Mar Chiquita/ }));
-    continuar();
     await guardar();
     expect(update).toHaveBeenCalledWith('p1', { latitude: -30.921014, longitude: -62.687917 });
   });
@@ -152,9 +151,7 @@ describe('Editar voluntariado: guardar manda solo lo que cambió', () => {
   test('pasar a remoto borra el lugar (null, no "sin tocar")', async () => {
     mount();
     await screen.findByRole('heading', { name: 'Editar voluntariado' });
-    continuar();
     click(/Remoto/);
-    continuar();
     await guardar();
     expect(update).toHaveBeenCalledWith('p1', { modality: 'remoto', location: 'Remoto', latitude: null, longitude: null });
   });
@@ -162,7 +159,6 @@ describe('Editar voluntariado: guardar manda solo lo que cambió', () => {
   test('vaciar la descripción completa la borra (null)', async () => {
     mount();
     await screen.findByRole('heading', { name: 'Editar voluntariado' });
-    continuar(); continuar();
     fill('Descripción completa', '   ');
     await guardar();
     expect(update).toHaveBeenCalledWith('p1', { full_description: null });
@@ -181,9 +177,8 @@ describe('Editar voluntariado: guardar manda solo lo que cambió', () => {
     update.mockRejectedValue(new ApiError('No podés bajar la capacidad a 1: ya hay 2 voluntarios aprobados.', 400));
     mount();
     await screen.findByRole('heading', { name: 'Editar voluntariado' });
-    continuar();
+    continuar(); continuar();
     fill('Voluntarios necesarios', '1');
-    continuar();
     click(/Guardar cambios/);
     expect(await screen.findByText('No podés bajar la capacidad a 1: ya hay 2 voluntarios aprobados.')).toBeInTheDocument();
     expect(update).toHaveBeenCalledWith('p1', { volunteers_needed: 1 });
