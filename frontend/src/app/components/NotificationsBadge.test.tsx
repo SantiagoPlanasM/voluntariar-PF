@@ -1,0 +1,17 @@
+// El globito de cada notificación (decisión del 14/11, PLAN_FEBRERO punto 9): el verde es personas, así que solo
+// "te aceptaron" lo lleva. "Acuerdo cerrado", "te sumaste al equipo" y "ONG validada" van en el neutro (`bg-ink`).
+import { describe, it, expect } from 'vitest';
+import { KIND } from './NotificationsScreen';
+
+describe('globito de la notificación', () => {
+  it('solo "te aceptaron" va en verde', () => {
+    const verdes = Object.entries(KIND).filter(([, k]) => /(?<![\w-])bg-people(?![\w-])/.test(k.badge)).map(([t]) => t);
+    expect(verdes).toEqual(['enrollment_approved']);
+  });
+
+  it('acuerdo cerrado, te sumaste al equipo y ONG validada van en el neutro', () => {
+    for (const t of ['sponsorship_closed', 'team_joined', 'ngo_validation_approved']) {
+      expect(KIND[t].badge).toBe('bg-ink text-on-ink');
+    }
+  });
+});

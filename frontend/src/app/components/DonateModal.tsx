@@ -89,7 +89,7 @@ export function DonateModal({ projectId, projectTitle, onClose, go = (url) => wi
             <input id="donate-amount" ref={input} inputMode="numeric" autoComplete="off" placeholder="1500"
               value={value} onChange={(e) => setValue(e.target.value)}
               className="w-full h-12 px-3.5 rounded-[10px] bg-surface-soft text-[15px] border-[1.5px] border-transparent focus:bg-surface focus:border-ink outline-none" />
-            <p className="text-[13px] text-ink-muted">Entre $100 y $500.000, sin centavos.</p>
+            <p className="text-[13px] text-ink-muted">Entre $ 100 y $ 500.000, sin centavos.</p>
           </div>
         )}
 

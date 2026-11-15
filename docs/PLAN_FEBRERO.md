@@ -248,11 +248,9 @@ En este orden:
 9. **Decisiones del 14/11:**
    - [x] "Indicador", no "KPI", en los controles de "Impacto" (§342).
    - [x] Un monto con centavos va con dos decimales: `$ 99,50` (§342).
-   - [ ] Los globitos verdes de "acuerdo cerrado", "te sumaste al equipo" y "ONG validada" en Notificaciones.
-     **Decidido el 14/11: los tres pasan a gris** (el verde queda para inscribirse y "te aceptaron"). Falta hacerlo.
-   - [ ] Los mensajes "$100" y "$500.000" del monto mínimo y máximo (texto del backend, toca los dos lados).
-     **Decidido el 14/11: se unifican a "$ 100" y "$ 500.000".** Falta hacerlo (backend en SQLite, Postgres y
-     Córdoba, y los tests de los dos lados que esperan el texto).
+   - [x] Los globitos verdes de "acuerdo cerrado", "te sumaste al equipo" y "ONG validada" en Notificaciones
+     pasaron al neutro `ink` (§345, 15/11).
+   - [x] Los mensajes del monto mínimo y máximo dicen "$ 100" y "$ 500.000", en los dos lados (§345, 15/11).
 10. [x] **T10: el mapa** (§343, 14/11; elegido por el usuario): `ProjectMap` (chico y ampliado) con los tokens y los
     componentes comunes, sin la paleta vieja ni colores por categoría; "voluntariados" en vez de "proyectos";
     botones de ícono con nombre accesible; un solo "Cerrar"; filtros con `aria-pressed`; los pines tienen nombre.
@@ -267,9 +265,9 @@ En este orden:
     puntaje dice "1 reseña". De paso, el título del panel de la empresa también usa dos renglones. Visto en Chrome
     local a 375 y 1440 px, claro y oscuro. En producción (`c65c1e3`, CI #101, Deploy #97 con smoke y E2E,
     SonarCloud en OK con 0 issues).
-12. **Lo próximo (elegido por el usuario el 14/11): T8, crear un voluntariado en 5 pasos.** Antes o junto con eso,
-    las dos decisiones del punto 9, que están tomadas y sin hacer. De T8 ya se sabe (§341): "Continuar" sigue con la
-    paleta vieja y en oscuro queda gris, distinto de "Publicar".
+12. **Lo próximo (elegido por el usuario el 14/11): T8, crear un voluntariado en 5 pasos.** Las dos decisiones del
+    punto 9 ya están hechas (§345). De T8 ya se sabe (§341): "Continuar" sigue con la paleta vieja y en oscuro queda
+    gris, distinto de "Publicar".
 13. **Después** (elige el usuario): T12 (insignia de verificada, con backend), T13 (sumar pantallas a `DESIGN.md`),
     o la Etapa 3: reputación (antes, que el usuario defina qué se mide) o empleados de empresa con cupos reservados.
 

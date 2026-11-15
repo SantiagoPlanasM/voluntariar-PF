@@ -7,17 +7,17 @@
 //   Clase                                      | Representantes               | Resultado
 //   EC1 no es un número                        | '1500', null, undefined, true, [1500], {} | "número entero de pesos"
 //   EC2 número no entero o no finito           | 100.5, NaN, Infinity         | "número entero de pesos"
-//   EC3 entero menor al mínimo                 | -500, 0, 99                  | "mínimo es de $100"
+//   EC3 entero menor al mínimo                 | -500, 0, 99                  | "mínimo es de $ 100"
 //   EC4 entero en el rango (válida)            | 2500                         | null
-//   EC5 entero mayor al máximo                 | 500001, 1e21                 | "máximo es de $500.000"
+//   EC5 entero mayor al máximo                 | 500001, 1e21                 | "máximo es de $ 500.000"
 //   Valores límite: 99 | 100 | 101 y 499999 | 500000 | 500001.
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const { amountError } = require('../../src/routes/donaciones');
 
 const ENTERO = 'El monto tiene que ser un número entero de pesos';
-const MINIMO = 'El monto mínimo es de $100';
-const MAXIMO = 'El monto máximo es de $500.000';
+const MINIMO = 'El monto mínimo es de $ 100';
+const MAXIMO = 'El monto máximo es de $ 500.000';
 
 describe('amountError — clases de equivalencia', () => {
   test('EC1: lo que no es un número → "número entero"', () => {

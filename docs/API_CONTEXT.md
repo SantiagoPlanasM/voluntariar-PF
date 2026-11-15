@@ -601,7 +601,7 @@ Solo cuentan los activos. Editar voluntariados, KPIs, Mercado Pago, patrocinios 
   4. Guarda `external_id`. **No suma** a `recaudado`.
 - **201:** `{ donation_id, checkout_url }`.
 - **Errores:**
-  - 400: "Falta el proyecto", "El monto tiene que ser un número entero de pesos", "El monto mínimo es de $100" o "El monto máximo es de $500.000".
+  - 400: "Falta el proyecto", "El monto tiene que ser un número entero de pesos", "El monto mínimo es de $ 100" o "El monto máximo es de $ 500.000".
   - 403 (ONG) · 404 "Proyecto no encontrado o no recibe donaciones" · 429 (10 por hora).
   - **409 "Esta ONG todavía no recibe donaciones"**, cuando la ONG no tiene una cuenta vinculada.
   - **503 "Esta ONG no puede recibir donaciones en este momento"**, si la cuenta requiere reconexión, falta `MP_TOKEN_KEY` o Mercado Pago responde 401 (en ese caso la donación queda `fallida`).

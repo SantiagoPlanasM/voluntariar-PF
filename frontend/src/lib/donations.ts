@@ -13,8 +13,8 @@ export function checkDonationAmount(raw: string): { amount: number } | { error: 
   const v = raw.trim();
   if (!/^\d+$/.test(v)) return { error: 'El monto tiene que ser un número entero de pesos' };
   const amount = Number(v);
-  if (amount < DONATION_MIN) return { error: 'El monto mínimo es de $100' };
-  if (amount > DONATION_MAX) return { error: 'El monto máximo es de $500.000' };
+  if (amount < DONATION_MIN) return { error: 'El monto mínimo es de $ 100' };
+  if (amount > DONATION_MAX) return { error: 'El monto máximo es de $ 500.000' };
   return { amount };
 }
 

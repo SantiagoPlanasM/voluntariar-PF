@@ -45,8 +45,8 @@ const NGO_UNAVAILABLE = 'Esta ONG no puede recibir donaciones en este momento';
 
 function amountError(amount) {
   if (typeof amount !== 'number' || !Number.isInteger(amount)) return 'El monto tiene que ser un número entero de pesos';
-  if (amount < MIN_AMOUNT) return 'El monto mínimo es de $100';
-  if (amount > MAX_AMOUNT) return 'El monto máximo es de $500.000';
+  if (amount < MIN_AMOUNT) return 'El monto mínimo es de $ 100';
+  if (amount > MAX_AMOUNT) return 'El monto máximo es de $ 500.000';
   return null;
 }
 

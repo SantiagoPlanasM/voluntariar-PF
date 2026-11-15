@@ -27,9 +27,9 @@
 |---|---|---|---|
 | EC1 | No es un número | `'1500'`, `null`, `undefined`, `true`, `[1500]`, `{}` | "El monto tiene que ser un número entero de pesos" |
 | EC2 | Número no entero o no finito | `100.5`, `NaN`, `Infinity` | ídem |
-| EC3 | Entero menor al mínimo | `-500`, `0`, `99` | "El monto mínimo es de $100" |
+| EC3 | Entero menor al mínimo | `-500`, `0`, `99` | "El monto mínimo es de $ 100" |
 | EC4 | Entero dentro del rango (**válida**) | `2500` | `null` (válido) |
-| EC5 | Entero mayor al máximo | `500001`, `1e21` | "El monto máximo es de $500.000" |
+| EC5 | Entero mayor al máximo | `500001`, `1e21` | "El monto máximo es de $ 500.000" |
 
 | Valores límite | 99 | **100** | 101 | 499.999 | **500.000** | 500.001 |
 |---|---|---|---|---|---|---|
@@ -207,8 +207,8 @@ Sobre `amountError` (§1), contando cada condición simple como un nodo de decis
 |---|---|---|---|
 | P1 | C1 verdadera | "número entero de pesos" | `'1500'` |
 | P2 | C1 falsa, C2 verdadera | "número entero de pesos" | `100.5` |
-| P3 | C1, C2 falsas, D2 verdadera | "mínimo es de $100" | `99` |
-| P4 | C1, C2, D2 falsas, D3 verdadera | "máximo es de $500.000" | `500001` |
+| P3 | C1, C2 falsas, D2 verdadera | "mínimo es de $ 100" | `99` |
+| P4 | C1, C2, D2 falsas, D3 verdadera | "máximo es de $ 500.000" | `500001` |
 | P5 | todas falsas | `null` | `2500` |
 
 Si se cuenta la decisión compuesta D1 como **una** sola, V(G) = 4, y P1 y P2 se funden. Por eso la tabla de §1 pide

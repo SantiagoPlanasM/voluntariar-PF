@@ -53,9 +53,9 @@ describe('checkDonationAmount(): lo mismo que rechaza el backend', () => {
     }
   });
   test('fuera de los topes', () => {
-    expect(checkDonationAmount('99')).toEqual({ error: 'El monto mínimo es de $100' });
-    expect(checkDonationAmount('0')).toEqual({ error: 'El monto mínimo es de $100' });
-    expect(checkDonationAmount('500001')).toEqual({ error: 'El monto máximo es de $500.000' });
+    expect(checkDonationAmount('99')).toEqual({ error: 'El monto mínimo es de $ 100' });
+    expect(checkDonationAmount('0')).toEqual({ error: 'El monto mínimo es de $ 100' });
+    expect(checkDonationAmount('500001')).toEqual({ error: 'El monto máximo es de $ 500.000' });
   });
   test('válido → { amount } como número (acepta espacios alrededor y los bordes)', () => {
     expect(checkDonationAmount(' 1500 ')).toEqual({ amount: 1500 });

@@ -162,11 +162,11 @@ describe('Donaciones (Mercado Pago)', () => {
         [[1500], 'El monto tiene que ser un número entero de pesos'],
         [null, 'El monto tiene que ser un número entero de pesos'],
         [100.5, 'El monto tiene que ser un número entero de pesos'],
-        [0, 'El monto mínimo es de $100'],
-        [-500, 'El monto mínimo es de $100'],
-        [99, 'El monto mínimo es de $100'],
-        [500001, 'El monto máximo es de $500.000'],
-        [1e21, 'El monto máximo es de $500.000'],
+        [0, 'El monto mínimo es de $ 100'],
+        [-500, 'El monto mínimo es de $ 100'],
+        [99, 'El monto mínimo es de $ 100'],
+        [500001, 'El monto máximo es de $ 500.000'],
+        [1e21, 'El monto máximo es de $ 500.000'],
       ];
       for (const [amount, msg] of cases) {
         const r = await donate(maria, { project_id: 'proj-1', amount });

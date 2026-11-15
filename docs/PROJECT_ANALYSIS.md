@@ -1264,3 +1264,28 @@ Tanda T11 de la revisión contra `DESIGN.md` (inventario I1), elegida por el usu
 - Los mensajes "$100" y "$500.000" del monto mínimo y máximo se unifican a "$ 100" y "$ 500.000" (texto del backend).
 - La próxima tanda es T8 (crear un voluntariado en 5 pasos).
 - Este commit de documentación queda local, sin push, por decisión del usuario: se sube con el próximo.
+
+
+## 345. Las dos decisiones del 14/11: globitos de Notificaciones y "$ 100"
+
+Punto 9 de `PLAN_FEBRERO.md`: dos decisiones que el usuario tomó el 14/11 y quedaron sin hacer. Antes de T8.
+
+### Qué se hizo
+- **Globitos de Notificaciones:** "acuerdo de patrocinio cerrado" (`sponsorship_closed`), "te sumaste al equipo" (`team_joined`) y "ONG validada" (`ngo_validation_approved`) pasaron de `bg-people text-white` a `bg-ink text-on-ink`, el neutro de las demás novedades. El verde queda solo para "te aceptaron". "Gris" se leyó como el neutro (`ink`) y no como `ink-muted`, que es el de los rechazos y cancelaciones.
+  - `KIND` de `NotificationsScreen` se exporta para poder probarlo; test nuevo `NotificationsBadge.test.tsx`.
+  - `DESIGN.md` → Notificaciones lo dice.
+- **Montos mínimo y máximo:** "El monto mínimo es de $ 100" y "El monto máximo es de $ 500.000", con el espacio de `formatMoney`, en el backend (`routes/donaciones.js`) y en la copia del frontend (`lib/donations.ts`); la ayuda de la hoja de donar dice "Entre $ 100 y $ 500.000, sin centavos.". Docs: `API_CONTEXT.md` y `calidad/DISENO_CASOS.md`.
+
+### Verificación
+- Rojo → verde: los dos tests de globitos fallaron contra el código viejo (`bg-people text-white`); los de monto (unit e integración del backend, `donations.test.ts` y `DonateModal.test.tsx`) se cambiaron primero y fallaron por el texto.
+- Backend: **1293**/1293 en SQLite, **1293**/1293 con `TZ=America/Argentina/Cordoba` y **1295**/1295 en Postgres 18; 0 cancelados.
+- Frontend: **1687**/1687 (+2), `typecheck` sin errores. La cobertura no se volvió a medir.
+- Mutación (7 mutantes, control en verde): los tres globitos vueltos a verde o a `ink-muted` y los cuatro textos sin espacio. 0 sobrevivientes.
+
+### Errores propios
+- Ninguno que haya visto. Las ediciones las hice con un script de Node en un archivo (no `node -e` con escapes), salvo la de la ayuda de `DonateModal`, que fue un `node -e` corto.
+
+### ⚠️ NO verificado
+- Nada se miró en el navegador: el globito en `ink` sobre el avatar, en claro y oscuro.
+- `README.md` sigue diciendo "de $100 a $500.000" en la tabla de reglas, y el informe del TP (`calidad/informe/`, congelado) cita los textos viejos: no se tocaron.
+- `DESIGN.md` dice que los rechazos van "sin círculo" y el código les pone uno en `ink-muted`: ya era así, no se cambió.

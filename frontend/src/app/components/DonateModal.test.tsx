@@ -90,7 +90,7 @@ describe('<DonateModal />', () => {
     mount();
     escribir('50');
     submit();
-    expect(screen.getByRole('alert')).toHaveTextContent('El monto mínimo es de $100');
+    expect(screen.getByRole('alert')).toHaveTextContent('El monto mínimo es de $ 100');
     escribir('100.5');
     submit();
     expect(screen.getByRole('alert')).toHaveTextContent('El monto tiene que ser un número entero de pesos');

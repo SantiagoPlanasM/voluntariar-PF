@@ -1088,7 +1088,8 @@ Al construir una pantalla con este archivo:
   - Avatar de 44px de quien la generó (redondo o cuadrado según el rol). Abajo a la derecha, un
     círculo de 20px con el tipo: tilde en `people` (te aceptaron), "$" en `brand` (donación
     acreditada), campana en `ink` (novedad de algo que seguís). Rechazos y avisos neutros, sin
-    círculo.
+    círculo. El verde es solo para "te aceptaron": el acuerdo de patrocinio cerrado, "te sumaste al
+    equipo" y "ONG validada" van en `ink`, como cualquier novedad.
   - Texto en `body-md` con los nombres en peso 600, y el tiempo en `ink-muted` al final.
   - A la derecha, según el tipo: miniatura de 44px de la publicación, o un botón "Seguir"
     (primario, 32px) si alguien empezó a seguirte.
