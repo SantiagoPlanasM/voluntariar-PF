@@ -274,8 +274,8 @@ En este orden:
     en `GET /ngos`, `/follows/ngo` y la contraparte de los mensajes; `ngo_verified` en `/follows/project`,
     `/follows/feed`, `/enrollments/my` y las notificaciones (con `ngo_name`). Frontend: barra lateral y feed vacío,
     ONG seguidas del perfil, bandeja y chat, notificaciones (pegada al nombre dentro del texto), postulaciones,
-    vínculo de `PostCard` y mosaico (solo cuando nombra a la ONG). **Commit local, sin push.** Nada visto en el
-    navegador. Falta (necesita backend): el autor de una publicación cuando es ONG, las participaciones del perfil
+    vínculo de `PostCard` y mosaico (solo cuando nombra a la ONG). Visto en Chrome local a 390 px (claro y oscuro) y
+    1340 px. Falta (necesita backend): el autor de una publicación cuando es ONG, las participaciones del perfil
     público del voluntario y `/projects/recommended`. Sin revisar: empresa, patrocinio, equipo, mapa y certificado.
 14. **Después** (elige el usuario): T13 (sumar pantallas a `DESIGN.md`), o la Etapa 3: reputación (antes, que el
     usuario defina qué se mide) o empleados de empresa con cupos reservados.
