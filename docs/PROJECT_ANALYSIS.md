@@ -1488,3 +1488,21 @@ Deuda chica de la Etapa 4 (hallazgo de §308): en Windows, `node --watch` reinic
 - Que esto saque el "No pudimos cargar tu feed" de §308: nunca se reprodujo.
 - `--watch-path` con Node 22 (el del CI y Render) y en Linux: acá corrió Node 24 en Windows. El CI no usa `npm run dev`, y Render usa `npm start`.
 - SonarCloud y el CI: no hay push.
+
+## 353. El aviso de SonarCloud en el recorte de barras de §351
+
+Después del push de §348–§352 (CI #?, Deploy OK en `98c3696`), SonarCloud dejó el gate Sonar way en OK pero con 1 issue abierto: S8786 (mayor) en `lib/storage.js`, la expresión `/^\/+|\/+$/g` que saca las barras de los bordes de `CLOUDINARY_FOLDER` es de tiempo súper lineal con muchas barras seguidas. Era código mío de §351. El valor sale de una variable de entorno (no del usuario), así que el riesgo es bajo, pero el issue quedaba abierto.
+
+### Qué se hizo
+- `trimSlashes(s)`: recorre una vez desde cada borde, sin expresión regular. Mismo resultado.
+- `storage.test.js`: el caso de la carpeta base pasa a `' //voluntariar/// '` (varias barras en los dos bordes).
+
+### Verificación
+- Es un refactor que no cambia el comportamiento: con la expresión vieja el test nuevo también pasaba, así que no hay rojo. Lo que lo prueba es la mutación: sacar cualquiera de los dos `while` hace fallar el test (2 de 2 muertos).
+- Backend: SQLite 1303/1303, Postgres 18 1305/1305, y con `TZ=America/Argentina/Cordoba` 1303 y 1305. 0 cancelados.
+
+### Errores propios
+- Escribí en §351 una expresión que Sonar marca; no la pensé contra S8786 aunque el proyecto ya tuvo avisos de expresiones (§191).
+
+### ⚠️ NO verificado
+- Que SonarCloud cierre el issue: se ve después del push.

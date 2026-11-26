@@ -190,7 +190,7 @@ describe('uploadImage() / deleteImage() / configuración', () => {
 
     // §351: cada tipo de archivo va a su subcarpeta, debajo de CLOUDINARY_FOLDER si hay.
     test('con subcarpeta: va debajo de CLOUDINARY_FOLDER (sin barras de más) y se firma así', async () => {
-      process.env.CLOUDINARY_FOLDER = ' voluntariar/ ';
+      process.env.CLOUDINARY_FOLDER = ' //voluntariar/// ';
       fetchImpl = async () => ({ ok: true, status: 200, json: async () => okResponse });
       await freshStorage().uploadImage(PNG, 'momentos');
       const form = calls[0].opts.body;

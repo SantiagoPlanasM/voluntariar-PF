@@ -57,8 +57,16 @@ function folderFor(cfg, kind, allowed) {
   if (kind !== undefined && !allowed.has(kind)) {
     throw new StorageError(`Subcarpeta inválida: ${String(kind)}`, { code: 'bad_folder' });
   }
-  const base = cfg.folder.replace(/^\/+|\/+$/g, '');
-  return [base, kind].filter(Boolean).join('/');
+  return [trimSlashes(cfg.folder), kind].filter(Boolean).join('/');
+}
+
+/** Saca las barras de los bordes, recorriendo una vez (una regex con `\/+$` era de tiempo súper lineal, Sonar S8786). */
+function trimSlashes(s) {
+  let start = 0;
+  let end = s.length;
+  while (start < end && s[start] === '/') start++;
+  while (end > start && s[end - 1] === '/') end--;
+  return s.slice(start, end);
 }
 
 function isConfigured() {
