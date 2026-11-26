@@ -335,6 +335,26 @@ En este orden, salvo que el usuario diga otra cosa (orden propuesto, sin confirm
    - [x] **Fechas de los voluntariados y Calendar** (§315): inicio y fin opcionales, con hora opcional; Google Calendar y .ics en el detalle y en "Próximos". Las entrevistas ya lo tenían (§268).
 3. [x] **Notificaciones instantáneas**, por el WebSocket que ya existía (§336), con el contador de postulaciones pendientes en la barra lateral de la ONG.
 4. [ ] **Reputación de ONG y usuarios.** Antes, que el usuario defina qué se mide (reseñas, horas, postulaciones respondidas…).
+   - **Propuesta para decidir (26/11), con los datos que ya hay.** Investigación corta: no encontré plataformas de
+     voluntariado que publiquen cómo arman su reputación; lo que sigue sale de los mercados de dos lados (Airbnb,
+     freelancers) y de lo que ya guarda la base. Para elegir:
+     - **ONG, del lado del voluntario:** (a) puntaje de las reseñas (`ratings` 1–5) con la cantidad al lado y sin
+       promedio hasta tener un mínimo (p. ej. 3 reseñas); el promedio crudo con pocas reseñas lo domina un caso
+       suelto, y se puede suavizar hacia el promedio de la plataforma (promedio bayesiano). (b) **Postulaciones
+       respondidas**: % de postulaciones que la ONG aprobó o rechazó, y en cuántos días (hoy no hay fecha de decisión:
+       `enrollments.updated_at` también cambia con las horas; haría falta una columna `decidido_at`). Es la señal
+       más útil para el voluntario: la primera respuesta marca la experiencia. (c) Horas verificadas y voluntarios
+       que participaron (ya están). (d) La insignia de validada (ya está).
+     - **Voluntario, del lado de la ONG:** horas verificadas y voluntariados completados (ya están); cancelaciones
+       después de aprobado (`enrollments.status = cancelled`, hoy sin distinguir si fue antes o después de aprobar);
+       entrevistas a las que no fue (hoy `reuniones` no guarda "no se presentó"). Reseñas de la ONG al voluntario: no
+       existen; dos lados traen sesgo de represalia (la literatura recomienda mostrar las dos reseñas a la vez).
+     - **Decisiones del usuario:** qué se muestra en público y qué solo ve la otra parte; si hay un número único
+       o varios datos sueltos (recomiendo datos sueltos con su cantidad: "4,6 · 12 reseñas", "Responde el 90 % en
+       3 días"); el mínimo para mostrar un promedio; si se cuentan las cancelaciones del voluntario.
+     - Fuentes: [Reseñas y promedio bayesiano en mercados](https://resources.rework.com/libraries/marketplace-growth/marketplace-reviews-ratings),
+       [Prior-weighted rating systems (arXiv 2207.04369)](https://ar5iv.labs.arxiv.org/html/2207.04369),
+       [Primera respuesta al voluntario](https://volunteerhub.com/blog/fixing-where-volunteer-recruits-drop-off?hsLang=en).
 5. [ ] **Empleados de empresa con cupos reservados** (`PLAN_EQUIPOS.md`, pasos 3 y 4). Toca la invariante de cupos: con cuidado.
 
 6. [x] **Front de la ONG en escritorio** (pedido del 11/11): barra lateral por grupos y nombres desde 1024 px (§320), Panel en dos columnas desde 1280 px (§321), pestañas de Postulaciones (§322). Falta la prueba del usuario en su compu.

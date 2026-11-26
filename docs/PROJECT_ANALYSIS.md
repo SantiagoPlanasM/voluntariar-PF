@@ -1461,7 +1461,7 @@ Deuda chica de la Etapa 4 (pedido del usuario del 31/10; decidido hacerlo ahora 
 - Dos ediciones con `node -e` y comillas invertidas se comieron las barras (el mensaje del error y la expresión de las barras quedaron vacíos); la memoria ya lo avisaba. Las rehice con `Edit` antes de correr nada.
 
 ### ⚠️ NO verificado
-- **Nada contra Cloudinary real** (no tengo acceso): ni la subida a una subcarpeta ni cómo la muestra la consola. No sé si la cuenta usa el modo de carpetas fijas o dinámicas, ni revisé en la documentación de Cloudinary cómo trata `folder` en cada modo.
+- **Nada contra Cloudinary real** (no tengo acceso): ni la subida a una subcarpeta ni cómo la muestra la consola. No sé si la cuenta usa carpetas fijas o dinámicas (las creadas después del 4/6/2024 son dinámicas; se ve en el Dashboard, "Folder mode"). Según la [documentación de modos de carpetas](https://cloudinary.com/documentation/folder_modes), leída el 26/11: en los dos modos `folder` pone el archivo en esa carpeta y antepone la carpeta al `public_id` (así que los borrados por `public_id` siguen andando); en dinámico está marcado como legado (recomiendan `asset_folder`, que en fijo no existe). Se dejó `folder` porque anda en los dos.
 - No sé qué valor tiene `CLOUDINARY_FOLDER` en Render. Si tiene `voluntariar/posts`, las fotos nuevas irían a `voluntariar/posts/perfiles`, etc.: conviene cambiarlo a `voluntariar` antes de desplegar.
 - SonarCloud y el CI: no hay push.
 
