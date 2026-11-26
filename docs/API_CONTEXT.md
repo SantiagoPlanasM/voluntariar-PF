@@ -52,6 +52,8 @@
 | POST | `…/cambios`, `…/aceptar`, `…/rechazar`, `…/mensajes` | Sí | una de las partes |
 | GET, POST · PATCH, DELETE | `/api/equipo/miembros` · `/miembros/:userId` | Sí | ngo |
 | GET · POST · DELETE | `/api/equipo/mias` · `/mias/:ngoId/aceptar` · `/mias/:ngoId` | Sí | volunteer |
+| GET, POST · PATCH, DELETE | `/api/empleados` · `/:userId` | Sí | company |
+| GET · POST · DELETE | `/api/empleados/mias` · `/mias/:empresaId/aceptar` · `/mias/:empresaId` | Sí | volunteer |
 | GET | `/api/equipo/:ngoId/panel` | Sí | miembro activo |
 | GET, PUT | `/api/voluntarios/me/habilidades` | Sí | volunteer |
 | PUT, DELETE | `/api/voluntarios/me/cv` | Sí | volunteer |
@@ -479,6 +481,19 @@ Solo cuentan los activos. Editar voluntariados, KPIs, Mercado Pago, patrocinios 
   - **Errores:** 403 para el invitado, el miembro de otra ONG y el dueño.
 
 ---
+
+## Empleados de la empresa (`routes/companyEmployees.js`)
+
+§355 (`PLAN_EQUIPOS.md`, paso 3). La empresa suma por email a cuentas de voluntario, con un cargo opcional; la persona acepta o rechaza y puede irse cuando quiera. Una persona puede ser empleada de varias empresas. En la base, `cargo` y `estado` (`invitado`/`activo`); en la API, `position` y `status` (`invited`/`active`). Todavía no reserva cupos (paso 4).
+
+- **`GET /api/empleados`** (company) → `{ employees: [{ user_id, name, email, avatar, position, status, created_at, participations?, total_hours? }] }`. Solo los activos traen `participations: [{ project_id, title, ngo_name, hours }]` (postulaciones aprobadas, con las horas que certificó la ONG) y `total_hours`; un invitado no muestra nada de su actividad.
+- **`POST /api/empleados`** `{ email, position? }` (company): invita a una cuenta **de voluntario** que ya existe. `position`: texto, hasta 100; vacío queda sin cargo.
+  - **Errores:** 400 "Email inválido", "El cargo tiene que ser un texto", "El cargo puede tener hasta 100 caracteres", "Solo se puede sumar como empleado una cuenta de voluntario" · 404 "No hay ninguna cuenta con ese email…" · 409 si ya está.
+  - **201:** `{ employee }`, más el aviso `company_invite` (`data: { empresa_id }`). No manda mail.
+- **`PATCH /api/empleados/:userId`** `{ position }` y **`DELETE /api/empleados/:userId`** (company): solo sus empleados (si no, 404 "Esa persona no es empleada de tu empresa").
+- **`GET /api/empleados/mias`** (volunteer) → `{ employments: [{ company_id, company_name, company_logo, position, status }] }`.
+- **`POST /api/empleados/mias/:empresaId/aceptar`** (volunteer): compare-and-swap sobre el estado; la empresa recibe `company_joined` (`data: { empresa_id, user_id }`) una sola vez. Sin invitación: 404. → `{ employment }`.
+- **`DELETE /api/empleados/mias/:empresaId`** (volunteer): rechaza la invitación o deja de ser empleado. → `{ removed: true }` o 404.
 
 ## Voluntarios (`routes/voluntarios.js`)
 

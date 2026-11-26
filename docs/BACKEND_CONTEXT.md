@@ -36,6 +36,7 @@ backend/
 | `empresas.js` | `/api/empresas` | Perfil, patrocinios del lado empresa, panel de impacto |
 | `patrocinios.js` | `/api/patrocinios` | Acuerdo negociado: puntos, versiones, aceptación, charla |
 | `ngoTeam.js` | `/api/equipo` | Invitar, aceptar, salir, cambiar rol, panel del miembro |
+| `companyEmployees.js` | `/api/empleados` | Empleados de la empresa: invitar con cargo, aceptar, salir; la empresa ve las horas de los activos |
 | `voluntarios.js` | `/api/voluntarios` | Habilidades, perfil público, CV privado |
 | `follows.js` | `/api/follows` | Seguir ONG, proyectos y voluntarios; inicio personalizado |
 | `posts.js` | `/api/posts` | Momentos: hasta 5 fotos, "me gusta", moderación |

@@ -1531,3 +1531,28 @@ Lo que T12 (§347) dejó anotado como "falta, necesita backend". Ya decidido en 
 ### ⚠️ NO verificado
 - En el navegador: nada (la insignia junto al autor y en las participaciones; con un nombre largo debería cortarse el nombre y no la insignia).
 - SonarCloud y el CI: no hay push.
+
+## 355. Empleados de la empresa (paso 3 de `PLAN_EQUIPOS.md`)
+
+El paso 3 del plan de equipos, decidido el 30/10: la empresa suma a sus empleados (cuentas de voluntario) con invitación y aceptación, y ve su voluntariado. Las reservas de cupos (paso 4) no se tocaron: la regla de cupos sigue igual.
+
+### Qué se hizo
+- **Base:** `empresa_voluntarios` (`migrate.js`, aditiva): empresa_id, user_id, cargo opcional, estado `invitado`/`activo`, invitado_por, `UNIQUE(empresa_id, user_id)`. Borrar la empresa o el usuario borra la fila (CASCADE).
+- **Backend:** `routes/companyEmployees.js` en `/api/empleados`, con el molde del equipo de la ONG (§294): la empresa lista, invita (email y cargo), cambia el cargo y saca; el voluntario ve sus invitaciones y empleos, acepta (compare-and-swap: un solo aviso a la empresa) y rechaza o se va. Avisos `company_invite` y `company_joined` con `notify()`. La empresa ve `participations` (postulaciones aprobadas con las horas de la ONG) y `total_hours` **solo de los activos**.
+- **Frontend:** `CompanyEmployees` (`/company/empleados`, acceso "Empleados" en el panel de la empresa) y `CompanySection` ("Empresas", en el perfil y en Configuración, ancla `#empresas`). Los dos avisos con su destino en `NotificationsScreen`. `api.employees` y sus tipos en `api.ts`.
+- Docs: `API_CONTEXT.md`, `DATABASE_CONTEXT.md`, `BACKEND_CONTEXT.md`, `FRONTEND_CONTEXT.md`, `DESIGN.md`, `PLAN_EQUIPOS.md`, `PLAN_FEBRERO.md`, `CLAUDE.md` (conteos).
+
+### Verificación
+- Rojo → verde. `company-employees.test.js` (14 tests) y un caso nuevo en `ownership.test.js` (otra empresa no ve, no cambia ni saca; la dueña sí). **Rojo débil:** antes de la ruta casi todo fallaba con 404 porque no existía; uno pasaba de casualidad ("aceptar sin invitación: 404") y quedó como guarda válida con la ruta. En el frontend, `CompanyEmployees.test.tsx` (7) y `CompanySection.test.tsx` (4) fallaron por módulo inexistente (también débil); los casos de contrato (7) y de destino y color de los avisos fallaron por aserción.
+- Backend: SQLite **1321**/1321, Postgres 18 **1323**/1323, y con `TZ=America/Argentina/Cordoba` 1321 y 1323. 0 cancelados. Frontend: **1737**/1737, `typecheck` en 0. `npm audit` en 0 en los dos.
+- **Mutación**, con control en verde: 20 mutantes (11 de backend, 9 de frontend), 18 muertos en la primera pasada. "Resumen también a invitados" era equivalente (la fila del invitado ya elegía otro texto): simplifiqué la fila para decidirlo en un solo lugar y murió. "Horas sin `Number()`" es equivalente: `REAL` llega como número en los dos motores; el `Number()` queda por costumbre del proyecto.
+
+### Errores propios
+- El test del backend leía `data` de las notificaciones como objeto; en SQLite la API lo manda como texto JSON. Lo arreglé en el test (no en la ruta: ya era así).
+- Importé un `plural` de `lib/` que no existe (es un helper local de otra pantalla), y escribí `new ApiError(404, mensaje)` con los argumentos al revés. Los mostraron el typecheck y los tests.
+- La suite completa del frontend mostró que `CompanySection` se rompía si la respuesta no traía la lista (el doble de `fetch` de `A11yNames` devuelve `{ empleados: [] }`, resto de la pantalla vieja). Ahora una respuesta sin lista cuenta como vacía; el test propio lo escribí después del arreglo.
+
+### ⚠️ NO verificado
+- Nada en el navegador: la pantalla "Empleados", la sección "Empresas", el campo de cargo en la fila a 375 px y los avisos.
+- Qué pasa con la privacidad si la persona deja de ser empleada: la empresa deja de verla (se borra la fila), pero lo que ya vio no se puede "des-ver".
+- SonarCloud y el CI: no hay push.

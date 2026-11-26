@@ -357,6 +357,8 @@ En este orden, salvo que el usuario diga otra cosa (orden propuesto, sin confirm
        [Prior-weighted rating systems (arXiv 2207.04369)](https://ar5iv.labs.arxiv.org/html/2207.04369),
        [Primera respuesta al voluntario](https://volunteerhub.com/blog/fixing-where-volunteer-recruits-drop-off?hsLang=en).
 5. [ ] **Empleados de empresa con cupos reservados** (`PLAN_EQUIPOS.md`, pasos 3 y 4). Toca la invariante de cupos: con cuidado.
+   - [x] Paso 3 (§355, 26/11): `empresa_voluntarios`, "Empleados" de la empresa y "Empresas" del voluntario. Sin ver en el navegador.
+   - [ ] Paso 4: reservas de cupos desde el acuerdo de patrocinio.
 
 6. [x] **Front de la ONG en escritorio** (pedido del 11/11): barra lateral por grupos y nombres desde 1024 px (§320), Panel en dos columnas desde 1280 px (§321), pestañas de Postulaciones (§322). Falta la prueba del usuario en su compu.
 

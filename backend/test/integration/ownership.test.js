@@ -330,6 +330,26 @@ describe('Autorización por dueño entre ONGs', () => {
     });
   });
 
+  describe('empleados de la empresa (§355)', () => {
+    test('otra empresa no ve, no cambia el cargo ni saca a un empleado ajeno; la dueña sí', async () => {
+      const reg = await api('/api/auth/register', {
+        method: 'POST', body: { name: 'Otra SA', email: 'otra.sa@empresa.test', password: 'Password1', role: 'company' },
+      });
+      const otherCompany = reg.body.token;
+      assert.ok(otherCompany, JSON.stringify(reg.body));
+      await db.run(`INSERT INTO empresa_voluntarios (id, empresa_id, user_id, cargo, estado) VALUES ('emp-own-1', $1, 'user-vol-2', 'Analista', 'activo')`, [empresaId]);
+      const row = () => db.get(`SELECT cargo, estado FROM empresa_voluntarios WHERE id='emp-own-1'`);
+      assert.equal((await api('/api/empleados/user-vol-2', { token: otherCompany, method: 'PATCH', body: { position: 'X' } })).status, 404);
+      assert.equal((await api('/api/empleados/user-vol-2', { token: otherCompany, method: 'DELETE' })).status, 404);
+      assert.deepEqual((await api('/api/empleados', { token: otherCompany })).body.employees, []);
+      assert.deepEqual(await row(), { cargo: 'Analista', estado: 'activo' });
+      assert.equal((await api('/api/empleados/user-vol-2', { token: company, method: 'PATCH', body: { position: 'Líder' } })).status, 200);
+      assert.equal((await row()).cargo, 'Líder');
+      assert.equal((await api('/api/empleados/user-vol-2', { token: company, method: 'DELETE' })).status, 200);
+      assert.equal(await row(), undefined);
+    });
+  });
+
   // Control: con los MISMOS ids, la dueña sí puede. Va después de los rechazos porque modifica los datos.
   describe('la ONG dueña SÍ puede (mismos ids)', () => {
     test('ver las postulaciones de toda la ONG y decidirlas en lote (§319)', async () => {

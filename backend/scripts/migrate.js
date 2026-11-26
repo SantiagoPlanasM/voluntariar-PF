@@ -612,6 +612,19 @@ async function migrate() {
       updated_at    ${NOW},
       UNIQUE(ngo_id, user_id)
     )`);
+  // §355 (docs/PLAN_EQUIPOS.md, paso 3): los empleados de una empresa. Un usuario voluntario, invitado por la empresa,
+  // con un cargo opcional; cuenta solo si aceptó (estado 'activo'). Todavía no reserva cupos (paso 4).
+  await db.query(`CREATE TABLE IF NOT EXISTS empresa_voluntarios (
+      id            ${UUID_PK},
+      empresa_id    TEXT NOT NULL REFERENCES empresas(id) ON DELETE CASCADE,
+      user_id       TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      cargo         TEXT,
+      estado        TEXT NOT NULL DEFAULT 'invitado' CHECK(estado IN ('invitado','activo')),
+      invitado_por  TEXT REFERENCES users(id) ON DELETE SET NULL,
+      created_at    ${NOW},
+      updated_at    ${NOW},
+      UNIQUE(empresa_id, user_id)
+    )`);
 
   // ── Índices ───────────────────────────────────────────────────────────────
   console.log('\n🔍 Creando índices...');

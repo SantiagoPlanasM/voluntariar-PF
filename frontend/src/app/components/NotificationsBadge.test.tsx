@@ -10,7 +10,7 @@ describe('globito de la notificación', () => {
   });
 
   it('acuerdo cerrado, te sumaste al equipo y ONG validada van en el neutro', () => {
-    for (const t of ['sponsorship_closed', 'team_joined', 'ngo_validation_approved']) {
+    for (const t of ['sponsorship_closed', 'team_joined', 'ngo_validation_approved', 'company_invite', 'company_joined']) {
       expect(KIND[t].badge).toBe('bg-ink text-on-ink');
     }
   });

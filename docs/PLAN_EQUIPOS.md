@@ -95,7 +95,7 @@ mutación.
 ## 3. Orden propuesto (después del 5/11)
 1. `ngoAccess` + tests de permisos, sin cambiar rutas.
 2. Invitación al equipo de la ONG y las rutas de postulaciones, entrevistas y CV abiertas a coordinadores.
-3. `empresa_voluntarios` con invitación y el panel de la empresa con sus empleados.
+3. [x] `empresa_voluntarios` con invitación y el panel de la empresa con sus empleados (§355, 26/11).
 4. Reservas de cupos desde el acuerdo de patrocinio.
 
 **Decisiones del usuario (2026-10-30):**

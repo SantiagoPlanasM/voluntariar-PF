@@ -40,6 +40,9 @@ describe('notificationHref', () => {
     // sumó lo lleva a su equipo.
     expect(notificationHref(n('team_invite', { ngo_id: 'ngo-1' }))).toBe('/profile#equipos');
     expect(notificationHref(n('team_joined', { ngo_id: 'ngo-1', user_id: 'u1' }))).toBe('/ngo/equipo');
+    // §355: lo mismo con las empresas: al voluntario, "Empresas" en su perfil; a la empresa, sus empleados.
+    expect(notificationHref(n('company_invite', { empresa_id: 'c1' }))).toBe('/profile#empresas');
+    expect(notificationHref(n('company_joined', { empresa_id: 'c1', user_id: 'u1' }))).toBe('/company/empleados');
     expect(notificationHref({ type: 'new_project', data: undefined })).toBeNull();
   });
   it('escapa el id para que no rompa la ruta', () => {

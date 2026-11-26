@@ -22,7 +22,7 @@
 
 | Grupo | Tablas |
 |---|---|
-| Usuarios y perfiles | `users`, `voluntarios`, `ngos`, `empresas`, `ngo_miembros` (equipo de la ONG), `ngo_validaciones`, `empleados` (fichas sin cuenta, sin API ni uso) |
+| Usuarios y perfiles | `users`, `voluntarios`, `ngos`, `empresas`, `ngo_miembros` (equipo de la ONG), `empresa_voluntarios` (empleados de la empresa), `ngo_validaciones`, `empleados` (fichas sin cuenta, sin API ni uso) |
 | Catálogos | `categorias`, `habilidades`, `roles`, `faqs` |
 | Voluntariados | `projects`, `requisitos`, `kpis`, `project_categorias`, `project_roles` |
 | Participación | `enrollments`, `reuniones` (entrevistas), `comments`, `ratings` |
@@ -46,6 +46,7 @@ Notación: `FK→tabla` con su `ON DELETE` (CASCADE si no se dice otra cosa). To
   - `cuit` se guarda normalizado (`XX-XXXXXXXX-X`, con dígito verificador válido) y `transparencia_url` es https. Son públicos (`cuit`, `transparency_url`) y **no son una verificación**.
 - **`empresas`** (upd): id · user_id UNIQUE FK→users · nombre · descripcion · mision · ubicacion · foto_perfil · banner · industria · followers.
 - **`ngo_miembros`** (upd): id · ngo_id FK→ngos · user_id FK→users (un voluntario) · rol (`coordinador`/`comunicador`) · estado (`invitado`/`activo`, default `invitado`) · invitado_por FK→users SET NULL · `UNIQUE(ngo_id, user_id)`.
+- **`empresa_voluntarios`** (upd, §355): id · empresa_id FK→empresas · user_id FK→users (un voluntario) · cargo (opcional) · estado (`invitado`/`activo`, default `invitado`) · invitado_por FK→users SET NULL · `UNIQUE(empresa_id, user_id)`. Todavía no reserva cupos.
   - El dueño no está acá: es `ngos.user_id`.
   - Solo cuentan los `activo` (`lib/ngoAccess.js`), y una persona puede estar en varias ONG.
 - **`ngo_validaciones`** (upd): id · ngo_id UNIQUE FK→ngos · cuit (normalizado) · personeria (`asociacion_civil`/`fundacion`/`cooperativa`/`mutual`/`otra`) · estatuto_id · constancia_id · estado (`en_revision`/`aprobada`/`rechazada`, default `en_revision`) · motivo · revisado_por FK→users SET NULL · revisado_at.

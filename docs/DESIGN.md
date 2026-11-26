@@ -1253,6 +1253,10 @@ izquierda del título (en el acuerdo y el historial, "Volver" es texto con flech
   botón primario; debajo "Tu equipo" como lista en un bloque: avatar de 36px, nombre, mail en
   `ink-muted`, "Invitación enviada" si no aceptó, el rol como select de 36px y "Sacar del equipo"
   como botón de ícono de 44px. Sin nadie, una línea que explica para qué sirve.
+- **Empleados de la empresa** (`CompanyEmployees`, §355): el mismo molde que "Acceso del equipo": columna de 640px,
+  bloque "Sumar a alguien" con email y cargo opcional, y "Tus empleados" como lista: avatar de 36px, nombre, mail,
+  "Invitación enviada" o "N h en N voluntariados", el cargo como campo de 36px que se guarda al salir y "Sacar" de 44px.
+  Del lado del voluntario, "Empresas" (`CompanySection`) es como "Equipos": "Aceptar"/"Rechazar" y "Dejar" de 36px.
 - **Panel del equipo** (`TeamPanel`, lo que ve un voluntario que ayuda a una ONG): columna de 640px.
   Cabecera con el logo de la ONG (avatar cuadrado de 40px), su nombre en 20px y el rol; debajo, qué
   puede hacer ese rol. "Publicar un Momento" como botón primario a todo el ancho. La coordinación ve

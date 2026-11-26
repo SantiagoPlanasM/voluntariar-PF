@@ -105,7 +105,7 @@ const ngo: NavSet = (() => {
 })();
 
 const company: NavSet = (() => {
-  const panel: NavItem = { to: '/company/dashboard', label: 'Panel', icon: LayoutDashboard, fill: true };
+  const panel: NavItem = { to: '/company/dashboard', label: 'Panel', icon: LayoutDashboard, fill: true, also: ['/company/empleados'] };
   const messages: NavItem = { to: '/company/messages', label: 'Mensajes', icon: MessageCircle, fill: true, badge: 'messages' };
   const profile: NavItem = { to: '/company/profile', label: 'Perfil', icon: Building2, avatar: true };
   const notifications: NavItem = { to: '/notifications', label: 'Notificaciones', icon: Bell, fill: true, badge: 'notifications' };

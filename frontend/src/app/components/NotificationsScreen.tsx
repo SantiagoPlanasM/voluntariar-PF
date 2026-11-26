@@ -3,7 +3,7 @@
 // (el voluntariado, el perfil) necesita que el backend la mande en `data`: hoy la lista solo trae título y texto.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useChatOptional } from '../../lib/ChatContext';
-import { Bell, CalendarClock, Check, Handshake, UserPlus, Users, X } from 'lucide-react';
+import { Bell, Building2, CalendarClock, Check, Handshake, UserPlus, Users, X } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
 import { api, AppNotification } from '../../lib/api';
 import { parseBackendDate, timeAgo, userMessage } from '../../lib/format';
@@ -32,6 +32,9 @@ export const KIND: Record<string, { icon: typeof Bell; badge: string }> = {
   // §296: el equipo de la ONG.
   team_invite: { icon: Users, badge: 'bg-ink text-on-ink' },
   team_joined: { icon: Users, badge: 'bg-ink text-on-ink' },
+  // §355: los empleados de la empresa.
+  company_invite: { icon: Building2, badge: 'bg-ink text-on-ink' },
+  company_joined: { icon: Building2, badge: 'bg-ink text-on-ink' },
   // §317: la validación de la ONG.
   ngo_validation_approved: { icon: Check, badge: 'bg-ink text-on-ink' },
   ngo_validation_rejected: { icon: X,     badge: 'bg-ink-muted text-on-ink' },
@@ -86,6 +89,10 @@ export function notificationHref(n: Pick<AppNotification, 'type' | 'data'>, role
       return '/profile#equipos';
     case 'team_joined':   // al dueño: su equipo
       return '/ngo/equipo';
+    case 'company_invite':   // al voluntario: "Empresas" en su perfil, donde la acepta (§355)
+      return '/profile#empresas';
+    case 'company_joined':   // a la empresa: sus empleados
+      return '/company/empleados';
     case 'ngo_validation_approved':   // a la ONG: su validación (§317); rechazada, con el motivo y "Volver a enviar"
     case 'ngo_validation_rejected':
       return '/ngo/validacion';

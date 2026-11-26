@@ -54,7 +54,7 @@ frontend/src/
 | `/notifications` (y `/ngo/notifications` con `inPanel`) | `NotificationsScreen` | con sesión |
 | `/momentos` | `MomentsPage` (una ONG va a `/ngo/momentos`) | público |
 | `/messages`, `/messages/:userId`, `/messages/asistente` (y los mismos en `/ngo/…`, `/company/…`) | `MessagesScreen`, `ChatThread`, `AssistantScreen` | con sesión |
-| `/profile` | `VolunteerProfile` (con `TeamSection`, ancla `#equipos`) | volunteer |
+| `/profile` | `VolunteerProfile` (con `TeamSection`, ancla `#equipos`, y `CompanySection`, ancla `#empresas`) | volunteer |
 | `/volunteer/:id`, `/ngo/:id`, `/company/:id` | perfiles públicos | público |
 | `/settings` | `SettingsScreen`: CV, Mercado Pago (link), tema, contraseña, Equipos/Acceso del equipo, Validación de la ONG, el panel de admin (con `isAdmin`), privacidad, cerrar sesión y borrar la cuenta | con sesión |
 | `/admin/validaciones` | `AdminValidations` (panel de administración) | con sesión; la API exige `ADMIN_EMAILS` (403 → "solo para el equipo de VoluntariAR") |
@@ -71,7 +71,7 @@ frontend/src/
 | `/ngo/momentos`, `/ngo/equipo`, `/ngo/kpis/:projectId` | `NGOMoments`, `NGOTeam`, `NGOKPIs` | ngo |
 | `/ngo/validacion` | `NGOValidationScreen` ("Validar la ONG") | ngo |
 | `/ngo/postulaciones` | `NGOApplications` (todas las postulaciones) | ngo |
-| `/company`, `/company/profile`, `/company/dashboard`, `/company/patrocinios/:empresaId/:projectId`, `…/historial` | `CompanyOwnProfile`, `CompanyDashboard`, `SponsorshipAgreementScreen`, `SponsorshipHistoryScreen` | company |
+| `/company`, `/company/profile`, `/company/dashboard`, `/company/empleados`, `/company/patrocinios/:empresaId/:projectId`, `…/historial` | `CompanyOwnProfile`, `CompanyDashboard`, `CompanyEmployees`, `SponsorshipAgreementScreen`, `SponsorshipHistoryScreen` | company |
 
 Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile` y el voluntario se queda donde estaba. No se recuerda "a dónde volver".
 
@@ -171,6 +171,7 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
 - **`AdminValidations`** (`/admin/validaciones`): "En revisión" o "Todas" (`?status=all`); por fila, la ONG (link al perfil), CUIT, personería, los dos PDF, "Aprobar" (con `useConfirm`) y "Rechazar" (motivo de 10 a 500, `checkRejectReason`). Un error (p. ej. el 409 si otro admin ya decidió) queda en la fila.
 - **Insignia (`ui/VerifiedBadge.tsx`):** ícono azul (`text-brand-text`) con nombre "ONG validada". Va junto al nombre de la ONG solo con `verified`/`ngo_verified` de la API: `ProfileHeader` (perfil público), `ProjectDetails`, `FeedPostCard`, "ONGs para seguir" (`FeedSidebar`) y el feed vacío (`MainFeed`), las ONG seguidas de `VolunteerProfile`, la bandeja y el encabezado del chat (`MessagesScreen`, `ChatThread`), las postulaciones de `MyParticipation`, el autor de `PostCard` cuando es una ONG, el vínculo de `PostCard` (cuando recibe el voluntariado completo), las participaciones de `VolunteerPublicProfile` y `VolunteeringTile` (solo cuando nombra a la ONG: sin nota ni ubicación). En `NotificationsScreen` va pegada al nombre de la ONG dentro del texto: `ngoMention(texto, ngo_name)` busca el nombre fuera de las comillas (lo de adentro es el título del voluntariado), primero en el título y si no en el cuerpo; si el texto no la nombra, no hay insignia.
 - **Equipo, lado del voluntario:** `useTeamMemberships` (`app/team/`) carga `GET /equipo/mias` y acepta, rechaza o sale (salir pide confirmación). Lo usan `TeamSection` ("Equipos", en el perfil y en Configuración; ancla `#equipos`, a la que llevan el aviso `team_invite` y "Volver" de `TeamPanel`) y `TeamInvites` (arriba del Inicio, solo las invitaciones; al aceptar, link al panel). Los dos se ocultan sin datos o si falla la carga. `TeamPanel` es el panel del miembro.
+- **Empleados de la empresa (§355):** `CompanyEmployees` (`/company/empleados`, acceso "Empleados" en `CompanyDashboard`; "Panel" queda marcado ahí) suma por email con cargo opcional, edita el cargo en la fila (se guarda al salir del campo, si cambió) y saca con confirmación; los activos muestran "N h en N voluntariados". Del lado del voluntario, `CompanySection` ("Empresas", en el perfil y en Configuración, ancla `#empresas`) acepta, rechaza o deja (dejar pide confirmación) y avisa qué ve la empresa si acepta; se oculta sin datos. Avisos: `company_invite` lleva a `/profile#empresas` y `company_joined` a `/company/empleados`.
 - **`NGOPatrocinios`:** pendientes (logo de la empresa con `Avatar kind="org"`, mensaje, "Ver acuerdo", "Aceptar" y "Rechazar") e historial con el estado como chip (`SPONSORSHIP_BADGE`: "Aceptado" en `people-soft`, el resto gris). Carga con esqueleto; después de decidir vuelve a pedir la lista sin vaciar la pantalla.
 - **`NGOPatrocinios` y `SponsorshipAgreementScreen`:**
   - **Puntos (§325):** una sola lista con filtros por parte (con la cantidad) y el total de dinero; cada punto dice de qué parte es ("Aporta …" / "Ofrece …"), quién lo agregó y quién lo editó. Los propios tienen editar y borrar, y hay "Agregar punto", mientras el acuerdo está abierto.

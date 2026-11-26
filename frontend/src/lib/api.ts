@@ -216,6 +216,18 @@ export const api = {
     leave: (ngoId: string) => req<{ removed: boolean }>(`/equipo/mias/${ngoId}`, { method: 'DELETE' }),
     panel: (ngoId: string) => req<TeamPanel>(`/equipo/${ngoId}/panel`),
   },
+  // Empleados de la empresa (§355): la empresa invita a cuentas de voluntario; la persona acepta o rechaza.
+  employees: {
+    list: () => req<{ employees: CompanyEmployee[] }>('/empleados'),
+    invite: (email: string, position?: string) =>
+      req<{ employee: CompanyEmployee }>('/empleados', { method: 'POST', body: JSON.stringify({ email, position }) }),
+    setPosition: (userId: string, position: string) =>
+      req<{ employee: CompanyEmployee }>(`/empleados/${userId}`, { method: 'PATCH', body: JSON.stringify({ position }) }),
+    remove: (userId: string) => req<{ removed: boolean }>(`/empleados/${userId}`, { method: 'DELETE' }),
+    mine: () => req<{ employments: CompanyEmployment[] }>('/empleados/mias'),
+    accept: (companyId: string) => req<{ employment: CompanyEmployment }>(`/empleados/mias/${companyId}/aceptar`, { method: 'POST' }),
+    leave: (companyId: string) => req<{ removed: boolean }>(`/empleados/mias/${companyId}`, { method: 'DELETE' }),
+  },
   // El acuerdo de patrocinio (§263–§265): lo usan las dos partes, cada una sobre su lado.
   sponsorships: {
     get: (empresaId: string, projectId: string) =>
@@ -460,6 +472,17 @@ export interface TeamMember {
 /** GET /equipo/mias (lo ve el voluntario): sus invitaciones y equipos. */
 export interface TeamMembership {
   ngo_id: string; ngo_name: string; ngo_logo: string | null; role: TeamRole; status: TeamStatus;
+}
+/** GET /empleados (lo ve la empresa, §355). `participations` y `total_hours` solo si el empleado aceptó. */
+export interface CompanyEmployee {
+  user_id: string; name: string; email: string; avatar: string | null;
+  position: string | null; status: TeamStatus; created_at: string;
+  participations?: { project_id: string; title: string; ngo_name: string; hours: number }[];
+  total_hours?: number;
+}
+/** GET /empleados/mias (lo ve el voluntario): sus invitaciones y empleos. */
+export interface CompanyEmployment {
+  company_id: string; company_name: string; company_logo: string | null; position: string | null; status: TeamStatus;
 }
 /** GET /equipo/:ngoId/panel. `pending_enrollments` solo para el coordinador. */
 export interface TeamPanel {

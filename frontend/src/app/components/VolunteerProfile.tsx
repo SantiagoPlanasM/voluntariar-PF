@@ -11,6 +11,7 @@ import { InlineError } from './LoadError';
 import { ProfilePhotoPicker } from './ProfilePhotoPicker';
 import { MomentsGrid } from './MomentsGrid';
 import { TeamSection } from './TeamSection';
+import { CompanySection } from './CompanySection';
 import { userMessage } from '../../lib/format';
 import { useLatestRequest } from '../../lib/useLatestRequest';
 import { Avatar } from '../ui/Avatar';
@@ -223,6 +224,7 @@ export function VolunteerProfile() {
 
           {/* Invitaciones y equipos de ONG, con el link a cada panel (se oculta si no hay ninguno). */}
           <TeamSection className="mx-4 mt-4" />
+          <CompanySection className="mx-4 mt-4" />
 
           {/* Editar perfil */}
           {editing && (

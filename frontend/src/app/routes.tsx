@@ -21,6 +21,7 @@ import { SponsorshipAgreementScreen } from './components/SponsorshipAgreementScr
 import { SponsorshipHistoryScreen } from './components/SponsorshipHistoryScreen';
 import { CompanyOwnProfile } from './components/CompanyOwnProfile';
 import { CompanyDashboard } from './components/CompanyDashboard';
+import { CompanyEmployees } from './components/CompanyEmployees';
 import { CompanyPublicProfile } from './components/CompanyPublicProfile';
 import { ExploreScreen } from './components/ExploreScreen';
 import { MyParticipation } from './components/MyParticipation';
@@ -107,6 +108,7 @@ export const router = createBrowserRouter([
     children: [
       { index: true,               Component: CompanyOwnProfile },
       { path: 'dashboard',         Component: CompanyDashboard },
+      { path: 'empleados',         Component: CompanyEmployees }, // empleados de la empresa (§355)
       { path: 'patrocinios/:empresaId/:projectId', Component: SponsorshipAgreementScreen }, // el acuerdo (§265)
       { path: 'patrocinios/:empresaId/:projectId/historial', Component: SponsorshipHistoryScreen }, // §326
       { path: 'profile',           Component: CompanyOwnProfile },

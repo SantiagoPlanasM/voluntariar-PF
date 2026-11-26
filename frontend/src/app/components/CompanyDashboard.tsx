@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { AlertCircle, RefreshCw } from 'lucide-react';
+import { AlertCircle, RefreshCw, Users } from 'lucide-react';
 import { api, CompanyDashboard as CompanyDashboardData } from '../../lib/api';
 import { SPONSORSHIP_BADGE, SPONSORSHIP_LABEL } from '../../lib/sponsorship';
 import { Button, ButtonLink } from '../ui/Button';
+import { ShortcutCard } from './ShortcutCard';
 // Estados de proyecto (projects.status). 'active' no se rotula: es el caso normal.
 import { PROJECT_STATUS_LABEL } from '../volunteering/status';
 
@@ -71,6 +72,11 @@ export function CompanyDashboard() {
       <p className="text-[13px] text-ink-muted mt-3">
         Las horas y los voluntarios corresponden a los proyectos con patrocinio aceptado (todo el proyecto, no solo tu equipo).
       </p>
+
+      {/* §355: los empleados de la empresa y su voluntariado */}
+      <div className="mt-6">
+        <ShortcutCard to="/company/empleados" icon={Users} title="Empleados" detail="Quienes trabajan en tu empresa y hacen voluntariado" />
+      </div>
 
       <h2 className="text-lg font-bold tracking-[-0.2px] mt-8 mb-3">Tus proyectos</h2>
 
