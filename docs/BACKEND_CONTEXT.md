@@ -31,7 +31,7 @@ backend/
 | `projects.js` | `/api/projects` | CRUD, búsqueda, comentarios, calificaciones, KPIs, recomendaciones, estado. Exporta `fmt`, `validateProject`, `hasBadWord` |
 | `projectPhoto.js` | `/api/projects` | `PUT /:id/photo` (foto del voluntariado y su encuadre) |
 | `enrollments.js` | `/api/enrollments` | Postulación, aprobación con cupos, horas, entrevistas |
-| `ngos.js` | `/api/ngos` | Perfil, panel, embudo, empleados (fichas), patrocinios del lado ONG. Exporta `fmtNgo` |
+| `ngos.js` | `/api/ngos` | Perfil, panel, embudo, patrocinios del lado ONG. Exporta `fmtNgo` |
 | `mercadopago.js` | `/api/ngos/me/mercadopago` | Vincular, ver y desvincular la cuenta de la ONG (OAuth) |
 | `empresas.js` | `/api/empresas` | Perfil, patrocinios del lado empresa, panel de impacto |
 | `patrocinios.js` | `/api/patrocinios` | Acuerdo negociado: puntos, versiones, aceptación, charla |

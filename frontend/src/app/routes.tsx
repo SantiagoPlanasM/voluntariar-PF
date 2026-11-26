@@ -27,7 +27,6 @@ import { MyParticipation } from './components/MyParticipation';
 import { CertificatePage } from './components/CertificatePage';
 import { NotificationsScreen } from './components/NotificationsScreen';
 import { NGOPublicProfile } from './components/NGOPublicProfile';
-import { NGOEmpleados } from './components/NGOEmpleados';
 import { NGOKPIs } from './components/NGOKPIs';
 import { MessagesScreen } from './components/MessagesScreen';
 import { ChatThread } from './components/ChatThread';
@@ -94,7 +93,6 @@ export const router = createBrowserRouter([
       { path: 'equipo',                           Component: NGOTeam },   // acceso del equipo (§296)
       { path: 'validacion',                       Component: NGOValidationScreen }, // "Validar la ONG" (§317)
       { path: 'postulaciones',                    Component: NGOApplications },     // todas las postulaciones (§319)
-      { path: 'empleados/:id',                    Component: NGOEmpleados },
       { path: 'kpis/:projectId',                  Component: NGOKPIs },
       { path: 'messages',                         Component: MessagesScreen },
       { path: 'messages/asistente',               Component: AssistantScreen },

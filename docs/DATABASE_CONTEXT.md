@@ -22,7 +22,7 @@
 
 | Grupo | Tablas |
 |---|---|
-| Usuarios y perfiles | `users`, `voluntarios`, `ngos`, `empresas`, `ngo_miembros` (equipo de la ONG), `ngo_validaciones`, `empleados` (fichas sin cuenta, sin uso desde el equipo) |
+| Usuarios y perfiles | `users`, `voluntarios`, `ngos`, `empresas`, `ngo_miembros` (equipo de la ONG), `ngo_validaciones`, `empleados` (fichas sin cuenta, sin API ni uso) |
 | Catálogos | `categorias`, `habilidades`, `roles`, `faqs` |
 | Voluntariados | `projects`, `requisitos`, `kpis`, `project_categorias`, `project_roles` |
 | Participación | `enrollments`, `reuniones` (entrevistas), `comments`, `ratings` |
@@ -51,7 +51,7 @@ Notación: `FK→tabla` con su `ON DELETE` (CASCADE si no se dice otra cosa). To
 - **`ngo_validaciones`** (upd): id · ngo_id UNIQUE FK→ngos · cuit (normalizado) · personeria (`asociacion_civil`/`fundacion`/`cooperativa`/`mutual`/`otra`) · estatuto_id · constancia_id · estado (`en_revision`/`aprobada`/`rechazada`, default `en_revision`) · motivo · revisado_por FK→users SET NULL · revisado_at.
   - `estatuto_id` y `constancia_id` son `public_id` de PDF **privados** de Cloudinary, como `cv_url`; ninguna respuesta los expone.
   - "Validada" no se guarda en `ngos`: la insignia se calcula con `EXISTS` sobre `estado = 'aprobada'`. Los admins no son un rol: salen de `ADMIN_EMAILS`.
-- **`empleados`**: id · ngo_id FK→ngos · nombre · apellido · email · foto_perfil · rol (`coordinador`/`comunicador`/`admin`/`otro`). Es el directorio viejo, que se saca después de la defensa.
+- **`empleados`**: id · ngo_id FK→ngos · nombre · apellido · email · foto_perfil · rol (`coordinador`/`comunicador`/`admin`/`otro`). Es el directorio viejo: sin API ni pantalla, la tabla queda en la base sin uso (no se borra para no perder datos).
 
 ### Catálogos
 - **`categorias`**: id · nombre UNIQUE · descripcion · icono. **`habilidades`** y **`roles`**: id · nombre UNIQUE · descripcion.

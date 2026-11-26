@@ -343,14 +343,14 @@ En este orden, salvo que el usuario diga otra cosa (orden propuesto, sin confirm
 
 ## Etapa 4. Orden y deuda chica
 
-- [ ] Sacar `NGOEmpleados`, con su pantalla y ruta; decidir qué pasa con la tabla `empleados` y su API.
+- [x] Sacar `NGOEmpleados` (§349, 26/11): pantalla, ruta, `api.ngos.empleados` y los dos endpoints. Decidido por el usuario: la tabla `empleados` queda en la base sin uso.
 - [ ] Cloudinary por carpetas: antes revisar `CLOUDINARY_FOLDER` en Render y probar una subida real.
 - [ ] `NGOProjectDetail.tsx`: `toLocaleString()` sin idioma; usar `es-AR`.
 - [ ] Ver por qué `node --watch` se reinicia solo en Windows (§308).
 - [ ] Reescribir `GUION_DEFENSA.md` para la presentación final y sumar la línea de la muestra.
 - [ ] Patrocinio: los endpoints de a un punto (`POST/PATCH/DELETE …/puntos`) quedaron sin uso en la pantalla desde §327; decidir si se sacan (cada uno sigue creando una versión).
 - [x] Patrocinio: `POINT_TYPE_LABEL` pasó a `lib/sponsorship.ts` (§329; lo necesitaba el formulario compartido). No miré si el refresco en caliente de Vite volvió a andar en esa pantalla.
-- [ ] Los dos tests con finales de línea mezclados (`FeedPostCard.test.tsx`, `NGOKPIs.test.tsx`, `w/mixed`): normalizarlos a CRLF.
+- [x] Los dos tests con finales de línea mezclados: ya no lo están (26/11, `git ls-files --eol` da `i/lf` en los dos); no hubo que tocarlos.
 
 ## Te toca a vos
 

@@ -63,4 +63,3 @@ Express ── adaptador dual (src/db/index.js) ──► SQLite (dev y tests) |
 - **Validaciones duplicadas** en los dos lados (regex de auth, palabras prohibidas). Un test exige que `backend/src/lib/badWords.js` y `frontend/src/lib/badWords.ts` sean iguales.
 - En `projects.js`, `ngos.js` y `empresas.js` hay rutas registradas después de `module.exports`: es el patrón para exportar helpers (`fmt`, `validateProject`, `hasBadWord`).
 - **Render gratis:** la API se duerme a los 15 minutos. La base está en Neon: se suspende sin uso y se despierta sola.
-- `NGOEmpleados` (`/ngo/empleados/:id`, fichas sin cuenta) ya no tiene links: se saca después de la defensa (`PLAN_CIERRE.md` §4).

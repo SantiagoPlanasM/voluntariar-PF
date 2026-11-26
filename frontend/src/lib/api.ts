@@ -155,12 +155,6 @@ export const api = {
     me: () => req<{ ngo: NGO; projects: Project[]; stats: NGOStats; pending_enrollments: PendingEnrollment[]; funnel?: NGOFunnelCounts }>('/ngos/me'),
     get: (id: string) => req<{ ngo: NGO; projects: Project[] }>(`/ngos/${id}`),
     update: (b: Partial<NGO>) => req<{ ngo: NGO }>('/ngos/me', { method: 'PUT', body: JSON.stringify(b) }),
-    // Equipo de la ONG (antes NGOEmpleados hacía fetch directo: AI_RULES regla 4, PROJECT_ANALYSIS.md §98).
-    empleados: {
-      list: (ngoId: string) => req<{ empleados: Empleado[] }>(`/ngos/${ngoId}/empleados`),
-      create: (ngoId: string, b: { nombre: string; apellido: string; email: string; rol: string }) =>
-        req<{ empleado: Empleado }>(`/ngos/${ngoId}/empleados`, { method: 'POST', body: JSON.stringify(b) }),
-    },
     // Cuenta de Mercado Pago de la ONG (Marketplace, §216/§218). `connect` devuelve la URL de Mercado Pago; `callback`
     // lo llama la pantalla /ngo/mercadopago/vuelta con lo que trae la URL.
     mercadopago: {
@@ -503,10 +497,6 @@ export interface NgoEnrollmentsPage {
 export type BulkOutcome = 'applied' | 'unchanged' | 'full' | 'stale' | 'not_found';
 export type BulkSummary = Record<BulkOutcome, number>;
 export interface BulkDecision { results: { id: string; outcome: BulkOutcome }[]; summary: BulkSummary }
-export interface Empleado {
-  id: string; nombre: string; apellido: string;
-  email: string; rol: string; foto_perfil?: string;
-}
 export interface NGO {
   id: string; user_id: string; name: string; logo?: string;
   cover_image?: string; category?: string; description?: string;

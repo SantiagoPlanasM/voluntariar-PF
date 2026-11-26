@@ -34,26 +34,24 @@ export function contrast(a: string, b: string): number {
 }
 
 // Cada string con "text-white" de los .tsx de producción, con los fondos `bg-<color>-<tono>` que nombra.
-let checked = 0;
-function offenders(): string[] {
+function scan(rel: string, text: string): string[] {
   const found: string[] = [];
-  const files = readdirSync(join(SRC, 'app'), { recursive: true }) as string[];
-  for (const rel of files) {
-    if (!rel.endsWith('.tsx') || rel.includes('.test.')) continue;
-    const text = readFileSync(join(SRC, 'app', rel), 'utf8');
-    for (const s of text.matchAll(/(["'`])([^"'`\n]*\btext-white\b[^"'`\n]*)\1/g)) {
-      for (const bg of s[2].matchAll(/(?<![\w:-])bg-([a-z]+-\d+)\b/g)) {
-        for (const [mode, palette] of [['claro', light], ['oscuro', dark]] as const) {
-          const hex = palette.get(bg[1]);
-          if (!hex) continue;
-          checked++;
-          const ratio = contrast('#ffffff', hex);
-          if (ratio < 4.5) found.push(`${rel.replace(/\\/g, '/')}: bg-${bg[1]} + text-white en ${mode} = ${ratio.toFixed(2)}:1`);
-        }
+  for (const s of text.matchAll(/(["'`])([^"'`\n]*\btext-white\b[^"'`\n]*)\1/g)) {
+    for (const bg of s[2].matchAll(/(?<![\w:-])bg-([a-z]+-\d+)\b/g)) {
+      for (const [mode, palette] of [['claro', light], ['oscuro', dark]] as const) {
+        const hex = palette.get(bg[1]);
+        if (!hex) continue;
+        const ratio = contrast('#ffffff', hex);
+        if (ratio < 4.5) found.push(`${rel.replace(/\\/g, '/')}: bg-${bg[1]} + text-white en ${mode} = ${ratio.toFixed(2)}:1`);
       }
     }
   }
   return found;
+}
+function offenders(): string[] {
+  const files = readdirSync(join(SRC, 'app'), { recursive: true }) as string[];
+  return files.filter(rel => rel.endsWith('.tsx') && !rel.includes('.test.'))
+    .flatMap(rel => scan(rel, readFileSync(join(SRC, 'app', rel), 'utf8')));
 }
 
 // D25 y D29 (Issues #26 y #30, §247): el mismo problema con textos de color, no solo blancos.
@@ -152,12 +150,12 @@ describe('contraste de text-white sobre los fondos de la paleta (claro y oscuro)
   });
 
   test('ningún componente pone text-white sobre un fondo que no llega a 4,5:1', () => {
-    const found = offenders();
-    // Si no encuentra combinaciones, el test no probaría nada. Bajan a medida que se va la paleta vieja: T5 (§338)
-    // pasó a `bg-ink text-on-ink` los botones verdes que no eran "Inscribirme", y T8 sacó los de CreateVoluntariado
-    // (`bg-blue-600 text-white`). Hoy son 4; los tokens los mira el test de abajo.
-    expect(checked).toBeGreaterThan(2);
-    expect(found).toEqual([]);
+    // Desde §349 ningún componente combina `text-white` con un fondo de la paleta vieja (los últimos eran de
+    // NGOEmpleados, que se sacó), así que el escáner no tiene qué medir en el código. Para que el test siga probando
+    // algo, primero se le pasa un caso armado a mano: violeta 600 en oscuro es casi blanco (1,1:1).
+    expect(scan('Muestra.tsx', `className="bg-violet-600 text-white"`)).toEqual(['Muestra.tsx: bg-violet-600 + text-white en oscuro = 1.10:1']);
+    expect(scan('Muestra.tsx', `className="bg-violet-600 text-ink"`)).toEqual([]);
+    expect(offenders()).toEqual([]);
   });
 });
 

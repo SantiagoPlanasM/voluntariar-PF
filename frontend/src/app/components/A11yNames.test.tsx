@@ -110,7 +110,6 @@ import { CompanyPublicProfile } from './CompanyPublicProfile';
 import { NGOPublicProfile } from './NGOPublicProfile';
 import { PublicFeed } from './PublicFeed';
 import { FeedPostCard } from './FeedPostCard';
-import { NGOEmpleados } from './NGOEmpleados';
 import { VolunteerPublicProfile } from './VolunteerPublicProfile';
 
 const ROLES = ['button', 'textbox', 'combobox', 'spinbutton', 'searchbox', 'link'] as const;
@@ -293,12 +292,11 @@ describe('todo botón y campo tiene nombre accesible', () => {
     expect(unnamed()).toEqual([]);
   });
 
-  test('pantallas con "volver": notificaciones, empresa, ONG, empleados', async () => {
+  test('pantallas con "volver": notificaciones, empresa, ONG', async () => {
     const cases: [string, string, ReactElement, string][] = [
       ['/notifications', '/notifications', <NotificationsScreen />, 'Notificaciones'],
       ['/company/emp-1', '/company/:id', <CompanyPublicProfile />, 'TechCorp'],
       ['/ngo/ngo-1', '/ngo/:id', <NGOPublicProfile />, 'Sustentando'],
-      ['/ngo/empleados/ngo-1', '/ngo/empleados/:id', <NGOEmpleados />, 'Equipo'],
     ];
     for (const [path, route, el, text] of cases) {
       const { unmount } = at(path, route, el);
@@ -318,14 +316,6 @@ describe('todo botón y campo tiene nombre accesible', () => {
     fireEvent.click(screen.getByRole('button', { name: /Seguidores/ }));
     const list = await screen.findByRole('dialog', { name: 'Seguidores' });
     expect(within(list).getByRole('button', { name: 'Cerrar' })).toBeInTheDocument();
-    expect(unnamed()).toEqual([]);
-  });
-
-  test('NGOEmpleados con el formulario abierto', async () => {
-    as('ngo');
-    at('/ngo/empleados/ngo-1', '/ngo/empleados/:id', <NGOEmpleados />);
-    fireEvent.click(await screen.findByRole('button', { name: /Agregar/ }));
-    expect(screen.getByRole('textbox', { name: 'Apellido' })).toBeInTheDocument();
     expect(unnamed()).toEqual([]);
   });
 

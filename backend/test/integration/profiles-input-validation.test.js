@@ -4,7 +4,6 @@
 //   - B13: `.trim()` sobre valores que no son string → 500 (login con `email: [...]`, registro con `name: 5`).
 //   - B12: `name: ""` se salteaba la validación (`if (name)`) y dejaba el nombre vacío (auth, ONG, empresa).
 //   - Textos libres sin tipo ni largo máximo (bio, descripción, misión...): un objeto o 1 MB de texto se guardaban.
-//   - B11: `rol` de un empleado fuera de la lista reventaba en el CHECK (500).
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { setupTestServer } = require('./helpers');
@@ -114,31 +113,4 @@ describe('auth y perfiles: entradas inválidas → 400', () => {
     }
   });
 
-  describe('POST /api/ngos/:id/empleados', () => {
-    const count = async () => Number((await db.get(`SELECT COUNT(*) AS n FROM empleados WHERE ngo_id='ngo-1'`)).n);
-    const ok = { nombre: 'Laura', apellido: 'Gómez', email: 'laura@example.org', rol: 'comunicador' };
-
-    test('rol fuera de la lista → 400 (antes 500 por el CHECK; B11)', async () => {
-      const n = await count();
-      await bad(api('/api/ngos/ngo-1/empleados', { token: t.ngo, method: 'POST', body: { ...ok, rol: 'jefe' } }), 'rol jefe');
-      assert.equal(await count(), n);
-    });
-
-    test('nombre, apellido o email que no son texto → 400 (B13)', async () => {
-      const n = await count();
-      await bad(api('/api/ngos/ngo-1/empleados', { token: t.ngo, method: 'POST', body: { ...ok, nombre: 5 } }), 'nombre número');
-      await bad(api('/api/ngos/ngo-1/empleados', { token: t.ngo, method: 'POST', body: { ...ok, email: ['x@y.com'] } }), 'email array');
-      await bad(api('/api/ngos/ngo-1/empleados', { token: t.ngo, method: 'POST', body: { ...ok, email: 'no-es-email' } }), 'email inválido');
-      await bad(api('/api/ngos/ngo-1/empleados', { token: t.ngo, method: 'POST', body: { ...ok, nombre: '   ' } }), 'nombre vacío');
-      const { apellido, ...sinApellido } = ok;
-      await bad(api('/api/ngos/ngo-1/empleados', { token: t.ngo, method: 'POST', body: sinApellido }), 'sin apellido');
-      assert.equal(await count(), n);
-    });
-
-    test('válido → 201 (y sin rol usa coordinador)', async () => {
-      const r = await api('/api/ngos/ngo-1/empleados', { token: t.ngo, method: 'POST', body: { nombre: 'Pablo', apellido: 'Ruiz', email: 'pablo@example.org' } });
-      assert.equal(r.status, 201);
-      assert.equal(r.body.empleado.rol, 'coordinador');
-    });
-  });
 });

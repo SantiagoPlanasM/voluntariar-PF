@@ -89,10 +89,11 @@ describe('navegación por rol (navConfig)', () => {
     expect(isActive(profile, '/company/profile/editar')).toBe(true);
     expect(isActive(profile, '/company/profilex')).toBe(false);
   });
-  test('isActive: Panel de la ONG queda marcado en KPIs y equipo; "Crear" del voluntario nunca', () => {
+  test('isActive: Panel de la ONG queda marcado en KPIs; "Crear" del voluntario nunca', () => {
     const panel = NAV.ngo.tabs.find(i => i.label === 'Panel')!;
     expect(isActive(panel, '/ngo/kpis/p1')).toBe(true);
-    expect(isActive(panel, '/ngo/empleados/n1')).toBe(true);
+    // §349: /ngo/empleados ya no existe (el equipo es /ngo/equipo).
+    expect(isActive(panel, '/ngo/empleados/n1')).toBe(false);
     const create = NAV.volunteer.tabs.find(i => i.label === 'Crear')!;
     expect(isActive(create, '/momentos')).toBe(false);
   });

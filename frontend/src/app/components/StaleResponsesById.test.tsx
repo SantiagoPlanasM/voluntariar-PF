@@ -40,7 +40,6 @@ import { NGOPublicProfile } from './NGOPublicProfile';
 import { CompanyPublicProfile } from './CompanyPublicProfile';
 import { NGOProjectDetail } from './NGOProjectDetail';
 import { NGOKPIs } from './NGOKPIs';
-import { NGOEmpleados } from './NGOEmpleados';
 
 function Go({ to }: { to: string }) {
   const navigate = useNavigate();
@@ -144,21 +143,9 @@ describe('F15 en pantallas por :id — la respuesta vieja no pisa a la nueva', (
     expect(screen.queryByText('Proyecto Alfa')).not.toBeInTheDocument();
   });
 
-  test('equipo de la ONG: de A a B, A llega última → se ve el equipo de B', async () => {
-    const a = deferred<unknown>(); const b = deferred<unknown>();
-    vi.stubGlobal('fetch', vi.fn((url: string) => (String(url).includes('/ngos/n-a/') ? a.promise : b.promise)));
-    mount('/ngo/empleados/n-a', '/ngo/empleados/n-b', '/ngo/empleados/:id', <NGOEmpleados />);
-    fireEvent.click(screen.getByText('ir a /ngo/empleados/n-b'));
-    const res = (nombre: string) => ({ ok: true, json: async () => ({ empleados: [{ id: nombre, nombre, apellido: 'X', email: 'e@x.com', rol: 'coordinador' }] }) });
-    await act(async () => { b.resolve(res('Bravo')); });
-    await act(async () => { a.resolve(res('Alfa')); });
-    expect(screen.getByText('Bravo X')).toBeInTheDocument();
-    expect(screen.queryByText('Alfa X')).not.toBeInTheDocument();
-    vi.unstubAllGlobals();
-  });
 });
 
-// Los otros dos órdenes de llegada, en las seis pantallas (la mutación mostró que el test de arriba solo cubría
+// Los otros dos órdenes de llegada, en las cinco pantallas (la mutación mostró que el test de arriba solo cubría
 // "la nueva primero"): la vieja FALLA al final (su error no tapa a la nueva) y la vieja llega PRIMERO con la nueva
 // en vuelo (se sigue viendo "cargando", no la pantalla con datos vacíos o viejos).
 type Case = {
@@ -198,11 +185,6 @@ const CASES: Case[] = [
     },
     a: () => ({ kpis: [{ id: 'k-a', project_id: 'x', nombre: 'KPI Alfa', valor: 1, tipo_valor: 'numero', unidad: 'u', fecha: null }] }),
     b: () => ({ kpis: [{ id: 'k-b', project_id: 'x', nombre: 'KPI Bravo', valor: 1, tipo_valor: 'numero', unidad: 'u', fecha: null }] }) },
-  { name: 'equipo (ONG)', from: '/ngo/empleados/n-a', to: '/ngo/empleados/n-b', route: '/ngo/empleados/:id', el: () => <NGOEmpleados />,
-    loading: 'Cargando equipo', bText: 'Bravo X',
-    setup: (a, b) => vi.stubGlobal('fetch', vi.fn((url: string) => (String(url).includes('/ngos/n-a/') ? a : b))),
-    a: () => ({ ok: true, json: async () => ({ empleados: [{ id: 'a', nombre: 'Alfa', apellido: 'X', email: 'a@x.com', rol: 'coordinador' }] }) }),
-    b: () => ({ ok: true, json: async () => ({ empleados: [{ id: 'b', nombre: 'Bravo', apellido: 'X', email: 'b@x.com', rol: 'coordinador' }] }) }) },
 ];
 
 describe('F15 en pantallas por :id — los otros órdenes de llegada', () => {

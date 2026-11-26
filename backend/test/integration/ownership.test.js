@@ -201,13 +201,17 @@ describe('Autorización por dueño entre ONGs', () => {
       assert.ok(ids((await api('/api/ngos/ngo-1/dashboard', { token: owner })).body).includes(pendingId));
     });
 
-    test('ver el dashboard ni los empleados de otra ONG, ni agregarle empleados', async () => {
+    test('ver el dashboard de otra ONG', async () => {
       assert.equal((await api('/api/ngos/ngo-1/dashboard', { token: other })).status, 403);
-      assert.equal((await api('/api/ngos/ngo-1/empleados', { token: other })).status, 403);
+    });
+
+    // §349: las fichas de empleados (sin cuenta) se sacaron; el equipo es `ngo_miembros`. La tabla queda sin uso.
+    test('las rutas de empleados ya no existen: 404 y no se guarda nada', async () => {
+      assert.equal((await api('/api/ngos/ngo-1/empleados', { token: other })).status, 404);
       const p = await api('/api/ngos/ngo-1/empleados', {
         token: other, method: 'POST', body: { nombre: 'Intruso', apellido: 'X', email: 'intruso@example.com' },
       });
-      assert.equal(p.status, 403);
+      assert.equal(p.status, 404);
       const n = Number((await db.get(`SELECT COUNT(*) AS n FROM empleados WHERE ngo_id='ngo-1'`)).n);
       assert.equal(n, 0);
     });
@@ -373,9 +377,9 @@ describe('Autorización por dueño entre ONGs', () => {
       assert.equal((await patrocinio()).estado, 'aceptado');
     });
 
-    test('ver su dashboard y sus empleados, editar y borrar su proyecto', async () => {
+    test('ver su dashboard, editar y borrar su proyecto (las rutas de empleados, 404 también para la dueña)', async () => {
       assert.equal((await api('/api/ngos/ngo-1/dashboard', { token: owner })).status, 200);
-      assert.equal((await api('/api/ngos/ngo-1/empleados', { token: owner })).status, 200);
+      assert.equal((await api('/api/ngos/ngo-1/empleados', { token: owner })).status, 404);
 
       const before = await project1();
       const put = await api('/api/projects/proj-1', {

@@ -51,11 +51,8 @@ describe('reglas chicas del diseño', () => {
 
   // Tanda T5 (hallazgos B3 y B4): "azul = dinero y marca, verde = personas". Lo que se puede mirar en el código.
   describe('azul solo dinero, verde solo personas', () => {
-    // `NGOEmpleados` se saca en la Etapa 4 del plan: no se revisa.
-    const skip = (rel: string) => rel !== 'components/NGOEmpleados.tsx';
-
     test('nada usa los verdes de la paleta vieja (emerald, green, teal, lime): el verde es el token `people`', () => {
-      expect(matching(/(?<![\w-])[a-z-]*-(emerald|green|teal|lime)-\d/).filter(skip)).toEqual([]);
+      expect(matching(/(?<![\w-])[a-z-]*-(emerald|green|teal|lime)-\d/)).toEqual([]);
     });
 
     test('el verde pleno (`bg-people`) solo en inscribirse, la barra de personas, el tipo Sostenido y "te aceptaron"', () => {

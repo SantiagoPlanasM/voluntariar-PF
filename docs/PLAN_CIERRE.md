@@ -41,7 +41,7 @@
 
 **Decidido:**
 - **Empleados de empresa con cupos reservados** (`PLAN_EQUIPOS.md`, pasos 3 y 4). Un empleado con lugar reservado igual pasa por la aprobación de la ONG.
-- **Sacar `NGOEmpleados`** (el directorio de fichas sin cuenta, `/ngo/empleados/:id`): desde §296 no tiene ningún link y el equipo real es "Acceso del equipo". Hay que retirar la pantalla y la ruta, y decidir qué pasa con la tabla `empleados` y su API.
+- [x] **Sacar `NGOEmpleados`**: hecho en §349 (26/11). La tabla `empleados` queda sin uso.
 - **Cloudinary por carpetas:** una subcarpeta por tipo (perfiles, momentos, voluntariados, CV). Lo viejo no se mueve. Antes hay que revisar `CLOUDINARY_FOLDER` en Render y probar una subida real.
 
 **Diseñado o pedido, sin fecha:**

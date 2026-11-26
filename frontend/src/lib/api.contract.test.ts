@@ -81,9 +81,6 @@ const CASES: Case[] = [
   ['ngos.me', () => api.ngos.me(), 'GET', '/ngos/me'],
   ['ngos.get', () => api.ngos.get('n1'), 'GET', '/ngos/n1'],
   ['ngos.update', () => api.ngos.update({ name: 'ONG' }), 'PUT', '/ngos/me', { name: 'ONG' }],
-  ['ngos.empleados.list', () => api.ngos.empleados.list('n1'), 'GET', '/ngos/n1/empleados'],
-  ['ngos.empleados.create (campos en español)', () => api.ngos.empleados.create('n1', { nombre: 'Ana', apellido: 'Paz', email: 'a@b.com', rol: 'Coordinador' }),
-    'POST', '/ngos/n1/empleados', { nombre: 'Ana', apellido: 'Paz', email: 'a@b.com', rol: 'Coordinador' }],
   ['ngos.patrocinios.list', () => api.ngos.patrocinios.list(), 'GET', '/ngos/me/patrocinios'],
   ['ngos.patrocinios.decide (campo "estado")', () => api.ngos.patrocinios.decide('emp1', 'p1', 'aceptado'), 'PATCH', '/ngos/me/patrocinios/emp1/p1', { estado: 'aceptado' }],
   // validación de la ONG y panel de admin (§317): el motivo va en "reason", como lo lee routes/admin.js

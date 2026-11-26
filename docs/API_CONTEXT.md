@@ -40,7 +40,7 @@
 | DELETE | `/api/enrollments/:id` | Sí | el voluntario |
 | GET | `/api/ngos`, `/api/ngos/:id`, `/api/ngos/:id/projects` | No | — |
 | GET, PUT | `/api/ngos/me` | Sí | ngo |
-| GET | `/api/ngos/:id/dashboard` · GET, POST `/:id/empleados` | Sí | ngo dueña |
+| GET | `/api/ngos/:id/dashboard` | Sí | ngo dueña |
 | GET · PATCH | `/api/ngos/me/patrocinios` · `/me/patrocinios/:empresaId/:projectId` | Sí | ngo |
 | GET, POST, DELETE | `/api/ngos/me/mercadopago` (+ POST `/connect`, `/callback`) | Sí | ngo |
 | GET, POST · GET | `/api/ngos/me/validacion` · `/me/validacion/documento/:tipo` | Sí | ngo |
@@ -377,11 +377,6 @@
 - No lo usa ninguna pantalla: el panel usa `/me`.
 - **Errores:** 403 "Sin acceso".
 
-### Empleados (fichas sin cuenta; se sacan después de la defensa)
-- `GET` y `POST /api/ngos/:id/empleados` (ngo dueña; 403 "Sin acceso").
-- `POST` `{ nombre, apellido, email, foto_perfil?, rol }`: nombre y apellido obligatorios (≤ 100); `rol` es `coordinador`, `comunicador`, `admin` u `otro`. **201:** `{ empleado }`.
-- No hay `PUT` ni `DELETE`.
-
 ---
 
 ## Validación de la ONG (`routes/ngoValidacion.js`, `routes/admin.js`, `lib/ngoValidation.js`)
@@ -663,8 +658,7 @@ Se monta en `/api/ngos/me/mercadopago`, antes que `/api/ngos`. Pide rol ngo y nu
 
 ## Tablas sin API y faltantes
 
-- **Tablas sin API:** ninguna. `reuniones` se usa solo para las entrevistas atadas a una postulación.
+- **Tablas sin API:** `empleados` (las fichas viejas sin cuenta; el equipo es `ngo_miembros`). `reuniones` se usa solo para las entrevistas atadas a una postulación.
 - **Faltan:**
-  - editar y borrar empleados (se van a sacar);
   - borrar una reseña propia (editarla es reenviar el `POST`, que es un upsert);
   - paginar el chat más allá de 300 mensajes.

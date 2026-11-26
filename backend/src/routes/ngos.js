@@ -1,10 +1,8 @@
 // src/routes/ngos.js
 const express = require('express');
-const { randomUUID } = require('node:crypto');
 const db = require('../db');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { checkText, firstError } = require('../lib/inputs');
-const { validateEmail } = require('./auth');
 const { sendEmail } = require('../lib/email');
 const { sponsorDecisionEmail } = require('../lib/emailTemplates');
 // Mismo formateador que /api/projects, para no devolver filas crudas
@@ -388,55 +386,8 @@ router.get('/:id/dashboard', requireAuth, requireRole('ngo'), async (req, res) =
   }
 });
 
-// ── GET /api/ngos/:id/empleados ───────────────────────────────────────────
-router.get('/:id/empleados', requireAuth, requireRole('ngo'), async (req, res) => {
-  try {
-    const ngo = await db.get('SELECT id FROM ngos WHERE id=$1 AND user_id=$2', [req.params.id, req.user.id]);
-    if (!ngo) return res.status(403).json({ error: 'Sin acceso' });
-
-    const empleados = await db.all(
-      'SELECT * FROM empleados WHERE ngo_id=$1 ORDER BY created_at DESC',
-      [req.params.id]
-    );
-    res.json({ empleados });
-  } catch (err) {
-    res.status(500).json({ error: 'Error al obtener empleados' });
-  }
-});
-
-// ── POST /api/ngos/:id/empleados ──────────────────────────────────────────
-router.post('/:id/empleados', requireAuth, requireRole('ngo'), async (req, res) => {
-  try {
-    const ngo = await db.get('SELECT id FROM ngos WHERE id=$1 AND user_id=$2', [req.params.id, req.user.id]);
-    if (!ngo) return res.status(403).json({ error: 'Sin acceso' });
-
-    const { nombre, apellido, email, rol = 'coordinador', foto_perfil } = req.body;
-    // Antes `nombre?.trim()` reventaba con un valor que no era string (500) y un `rol` fuera de la lista
-    // reventaba en el CHECK de la base (500). REVISION B11/B13.
-    const inputErr = firstError(
-      checkText(nombre, { label: 'El nombre', max: 100, required: true }),
-      checkText(apellido, { label: 'El apellido', max: 100, required: true }),
-      validateEmail(email),
-      checkText(foto_perfil, { label: 'La foto', max: 1000 }),
-      ['coordinador', 'comunicador', 'admin', 'otro'].includes(rol) ? null : 'Rol inválido: coordinador, comunicador, admin u otro',
-    );
-    if (inputErr) return res.status(400).json({ error: inputErr });
-
-    // id propio (ver POST /api/projects): antes se releía "el último empleado de la ONG" por
-    // created_at, que en SQLite empata si se crean dos en el mismo segundo.
-    const empleadoId = randomUUID();
-    await db.run(
-      `INSERT INTO empleados (id, ngo_id, nombre, apellido, email, rol, foto_perfil)
-       VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-      [empleadoId, req.params.id, nombre.trim(), apellido.trim(), email.trim().toLowerCase(), rol, foto_perfil || null]
-    );
-
-    const empleado = await db.get('SELECT * FROM empleados WHERE id=$1', [empleadoId]);
-    res.status(201).json({ empleado });
-  } catch (err) {
-    res.status(500).json({ error: 'Error al crear empleado' });
-  }
-});
+// Las fichas de empleados (GET y POST /:id/empleados, sin cuenta) se sacaron en §349: el equipo es ngo_miembros
+// (routes/ngoTeam.js). La tabla empleados queda en la base sin uso.
 
 // ── Sistema de Patrocinio (Empresa ↔ Proyecto) — lado ONG ──────────────────
 // Agregado 2026-09 (roadmap punto 5). La propuesta la crea la empresa

@@ -71,7 +71,6 @@ frontend/src/
 | `/ngo/momentos`, `/ngo/equipo`, `/ngo/kpis/:projectId` | `NGOMoments`, `NGOTeam`, `NGOKPIs` | ngo |
 | `/ngo/validacion` | `NGOValidationScreen` ("Validar la ONG") | ngo |
 | `/ngo/postulaciones` | `NGOApplications` (todas las postulaciones) | ngo |
-| `/ngo/empleados/:id` | `NGOEmpleados` (sin links; se saca después de la defensa) | ngo |
 | `/company`, `/company/profile`, `/company/dashboard`, `/company/patrocinios/:empresaId/:projectId`, `…/historial` | `CompanyOwnProfile`, `CompanyDashboard`, `SponsorshipAgreementScreen`, `SponsorshipHistoryScreen` | company |
 
 Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile` y el voluntario se queda donde estaba. No se recuerda "a dónde volver".
@@ -230,7 +229,7 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
   - `req()` fuerza JSON.
   - `upload(form, método)` **no fija `Content-Type`** (multipart).
   - `readJson`: si `!res.ok`, lanza `ApiError(data.error || fallback, status)`: "El servidor no está disponible…" para 502/503/504 y "Error del servidor" para el resto. Si la respuesta es OK pero no JSON, "Respuesta inesperada del servidor". Un fallo de red queda como `TypeError` (lo traduce `userMessage`).
-  - Namespaces: `auth`, `projects`, `enrollments`, `ngos` (con `mercadopago`, `empleados`, `patrocinios`, `validation`), `admin` (`validations`), `empresas`, `sponsorships`, `team`, `follows`, `messages`, `posts`, `donaciones`, `voluntarios` (`cv`, `habilidades`), `faqs`, `notifications`, `catalog`, `stats`; además `geocodeAddress`.
+  - Namespaces: `auth`, `projects`, `enrollments`, `ngos` (con `mercadopago`, `patrocinios`, `validation`), `admin` (`validations`), `empresas`, `sponsorships`, `team`, `follows`, `messages`, `posts`, `donaciones`, `voluntarios` (`cv`, `habilidades`), `faqs`, `notifications`, `catalog`, `stats`; además `geocodeAddress`.
   - `lib/api.contract.test.ts` controla las URLs y los cuerpos.
 - **`lib/format.ts`:**
   - `parseBackendDate`: toda fecha del backend pasa por acá; la usan `timeAgo` y `formatTime`.
@@ -292,7 +291,7 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
 - **Plata y promedios:** montos con `formatMoney` (`$ 8.500`), nunca `toLocaleString()` sin `es-AR`; promedios con coma (`4,5`).
 - **Reglas chicas** (`app/layout/designRules.test.ts`, mira el código de toda la app): el `Heart` de lucide solo en `PostCard` (el "me gusta"), ninguna clase `uppercase`, ningún emoji.
 - **Sin diálogos del navegador** (mismo test): nadie llama a `alert()`; `window.confirm` solo en el respaldo de `UiProvider`; todo archivo que llama a `confirm(...)` lo saca de `useConfirm`. Preguntas con `useConfirm`, avisos con `useToast`.
-- **Azul y verde** (mismo test): ninguna clase `emerald`/`green`/`teal`/`lime` (el verde es el token `people`; `NGOEmpleados` queda afuera); `bg-people` y `bg-brand` solo en una lista de archivos (inscribirse, donar, barras, tipo, "te aceptaron", logo); los enlaces van en `text-ink font-semibold underline`, nunca `text-brand-text` con `underline`; los indicadores de carga, en `ink` o `ink-muted`. Todo botón que no sea Inscribirme ni Donar: `bg-ink text-on-ink`.
+- **Azul y verde** (mismo test): ninguna clase `emerald`/`green`/`teal`/`lime` (el verde es el token `people`); `bg-people` y `bg-brand` solo en una lista de archivos (inscribirse, donar, barras, tipo, "te aceptaron", logo); los enlaces van en `text-ink font-semibold underline`, nunca `text-brand-text` con `underline`; los indicadores de carga, en `ink` o `ink-muted`. Todo botón que no sea Inscribirme ni Donar: `bg-ink text-on-ink`.
 - **`Avatar`:** las iniciales miden 12 px como mínimo. En la navegación, el aro del ítem activo sigue la forma del avatar (redondo para una persona, 28 % para una organización). El avatar de la cuenta de una ONG o una empresa se dibuja con `account` (logo y nombre de la organización); sin `account`, con `user`.
 - **Cargando** (`components/LoadingSkeletons.test.tsx`): ninguna pantalla centra un `Loader2` en un contenedor del alto de la pantalla. Se usa un esqueleto: `role="status"` con su `aria-label` y, adentro, bloques `.skeleton` bajo un `aria-hidden`. Los spinners dentro de una sección o de un botón siguen permitidos.
 - **Botones de ícono** (`app/layout/iconButtonSize.test.ts`): miden 44 px, `w-11 h-11 flex-shrink-0` (o `IconButton` de `ui/Button`). Sin `shrink-0`, en una fila flex ceden ancho al texto de al lado. Un botón que pierde el texto en el celular (`hidden sm:inline`) también mide 44 ahí.

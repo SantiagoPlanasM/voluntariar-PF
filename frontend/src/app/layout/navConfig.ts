@@ -73,7 +73,7 @@ const volunteer: NavSet = (() => {
 // Lateral por grupos (§320, DESIGN.md → Navegación por rol): antes eran nueve ítems sueltos y Postulaciones y
 // Validación solo se abrían desde el Panel. La barra inferior del celular no cambia.
 const ngo: NavSet = (() => {
-  const panelAlso = ['/ngo/kpis', '/ngo/empleados'];
+  const panelAlso = ['/ngo/kpis'];
   const panel: NavItem = { to: '/ngo/dashboard', label: 'Panel', icon: LayoutDashboard, fill: true, also: panelAlso };
   const create: NavItem = { to: '/ngo/create', label: 'Crear', icon: SquarePlus };
   const messages: NavItem = { to: '/ngo/messages', label: 'Mensajes', icon: MessageCircle, fill: true, badge: 'messages' };

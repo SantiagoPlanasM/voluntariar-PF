@@ -119,13 +119,14 @@ describe('navConfig: barra lateral de la ONG por grupos', () => {
     expect(isActive(perfil, '/ngo/profile', '#mercadopago')).toBe(false);
   });
 
-  test('Resumen queda marcado en el detalle de un voluntariado, en KPIs y en empleados', () => {
+  test('Resumen queda marcado en el detalle de un voluntariado y en KPIs', () => {
     const panel = NAV.ngo.side.find(x => x.label === 'Panel')!;
     if (!isGroup(panel)) throw new Error('Panel no es un grupo');
     const [resumen, postulaciones] = panel.children;
-    for (const p of ['/ngo/dashboard', '/ngo/dashboard/project/p1', '/ngo/kpis/p1', '/ngo/empleados/n1']) {
+    for (const p of ['/ngo/dashboard', '/ngo/dashboard/project/p1', '/ngo/kpis/p1']) {
       expect(isActive(resumen, p)).toBe(true);
     }
+    expect(isActive(resumen, '/ngo/empleados/n1')).toBe(false); // §349: la ruta ya no existe
     expect(isActive(postulaciones, '/ngo/dashboard')).toBe(false);
     // Un ancla en una subruta no le saca la marca (solo cuenta en la ruta exacta del ítem).
     expect(isActive(resumen, '/ngo/dashboard/project/p1', '#cupos')).toBe(true);

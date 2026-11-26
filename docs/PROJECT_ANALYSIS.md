@@ -1391,3 +1391,28 @@ Tanda T13 de la revisión contra `DESIGN.md` (paso e de `PLAN_FEBRERO.md`, halla
 - Nada se miró en el navegador para esta tanda: lo descripto es lo que dice el código. Las medidas en píxeles salen de las clases de Tailwind, no de medir.
 - `AdminValidations` no tiene "Volver"; no lo anoté como diferencia.
 - SonarCloud y el CI: no hay push.
+
+## 349. Fuera la pantalla de empleados (`NGOEmpleados`)
+
+Deuda chica de la Etapa 4 de `PLAN_FEBRERO.md`. `NGOEmpleados` (`/ngo/empleados/:id`) era el directorio viejo de fichas sin cuenta: desde §296 ningún link llevaba ahí y el equipo real es "Acceso del equipo" (`ngo_miembros`). Decidido por el usuario (26/11), con opciones: sacar pantalla, ruta y API, y dejar la tabla.
+
+### Qué se hizo
+- **Backend:** salen `GET` y `POST /api/ngos/:id/empleados` de `routes/ngos.js` (y los `require` de `randomUUID` y `validateEmail`, que solo usaban ellos). Ahora responden el 404 general ("Ruta no encontrada"). La tabla `empleados` queda en la base, sin API ni uso: no hay migración, así no se borra nada en Neon.
+- **Frontend:** salen `NGOEmpleados.tsx` y su test, la ruta, `api.ngos.empleados`, la `interface Empleado` y `/ngo/empleados` de las rutas que marcan "Panel" (`navConfig.ts`). `designRules.test.ts` ya no tiene que excluirla.
+- **Tests:** `ownership.test.js` pasa a exigir 404 en las dos rutas (para la dueña y para otra ONG) y que no se guarde nada; salen los tests de validación de `profiles-input-validation.test.js` y el de altas de `creation-and-capacity-edit.test.js`, que probaban la función que se fue. En el frontend salen los casos de `A11yNames`, `StaleResponsesById` y `api.contract`.
+- **`paletteContrast.test.ts`:** los últimos `bg-blue-600 text-white` de la paleta vieja estaban en `NGOEmpleados`. Sin ellos, el guardia "revisó más de 2 combinaciones" quedaba en 0 y el test fallaba. Ahora el escáner es una función (`scan`), y el test primero le pasa un caso armado a mano (violeta 600 en oscuro, 1,10:1) para seguir probando algo, y después exige 0 en el código.
+- De paso: los dos tests de la Etapa 4 con finales de línea mezclados ya no lo estaban (`i/lf` en los dos); no hubo que tocarlos.
+- Docs: `API_CONTEXT.md` (la tabla pasa a "Tablas sin API"), `DATABASE_CONTEXT.md`, `FRONTEND_CONTEXT.md`, `BACKEND_CONTEXT.md`, `PROJECT_CONTEXT.md`, `PLAN_FEBRERO.md`, `PLAN_CIERRE.md`.
+
+### Verificación
+- Rojo → verde: el test de permisos falló por aserción antes de sacar las rutas (403 y 200 en vez de 404). En el frontend, tres rojos por aserción: "cubre todos los métodos de api" (quedaban `ngos.empleados.*` sin caso) y los dos de "Panel" marcado en `/ngo/empleados`.
+- Las suites completas se corrieron con §350 incluido (ver ahí).
+- Mutación: no hay código de producción nuevo (solo se sacó). Sobre el escáner nuevo del test de contraste, 2 mutantes a mano (umbral `< 0` y la condición del color al revés): los 2 muertos. Un tercero no se aplicó (el texto aparecía dos veces).
+
+### Errores propios
+- Al corregir un comentario de `ngos.js` usé `sed -i`, que pasó el archivo de CRLF a LF en el disco (CLAUDE.md avisa). Lo volví a CRLF con Node; el índice siempre estuvo en LF, así que el commit no cambia.
+- No vi venir que sacar la pantalla dejaba sin casos el guardia del test de contraste: lo mostró la suite completa.
+
+### ⚠️ NO verificado
+- En el navegador: nada (no cambia ninguna pantalla que se vea; `/ngo/empleados/...` ahora cae en la ruta que no existe).
+- Los datos que haya en la tabla `empleados` de producción quedan sin uso; no los miré.

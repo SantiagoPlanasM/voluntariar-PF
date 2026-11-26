@@ -2,7 +2,7 @@
 //
 // Dos bugs hermanos (PROJECT_ANALYSIS.md §39/§40):
 //
-//  1. POST /api/projects y POST /api/ngos/:id/empleados hacían INSERT y después buscaban "el
+//  1. POST /api/projects (y el alta de empleados, que ya no existe) hacían INSERT y después buscaban "el
 //     último de esta ONG" con ORDER BY created_at DESC LIMIT 1. En SQLite created_at tiene
 //     resolución de 1 segundo: dos altas de la misma ONG en el mismo segundo empatan y la consulta
 //     devuelve el más viejo. En projects eso además enganchaba categoría/roles/requisitos al
@@ -119,27 +119,6 @@ describe('Altas con id propio y edición de capacidad', () => {
     test('el id generado es un UUID con el mismo formato que los de la base', async () => {
       const r = await createProject({ title: 'Formato de id' });
       assert.match(r.body.project.id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-    });
-  });
-
-  describe('POST /api/ngos/:id/empleados: cada alta devuelve SU empleado', () => {
-    test('tres altas seguidas: cada respuesta es la suya y el listado las tiene a las tres', async () => {
-      const people = [
-        { nombre: 'Ana',   apellido: 'Uno',  email: 'ana.uno@test.com' },
-        { nombre: 'Bruno', apellido: 'Dos',  email: 'bruno.dos@test.com' },
-        { nombre: 'Carla', apellido: 'Tres', email: 'carla.tres@test.com' },
-      ];
-      const out = [];
-      for (const p of people) {
-        const r = await call(`/api/ngos/${ngoId}/empleados`, { token: ngo1, method: 'POST', body: p });
-        assert.equal(r.status, 201, JSON.stringify(r.body));
-        out.push(r.body.empleado);
-      }
-      people.forEach((p, i) => assert.equal(out[i].email, p.email, `la alta ${i + 1} devolvió el empleado equivocado`));
-      assert.equal(new Set(out.map((e) => e.id)).size, 3);
-
-      const list = (await call(`/api/ngos/${ngoId}/empleados`, { token: ngo1 })).body.empleados;
-      for (const p of people) assert.ok(list.some((e) => e.email === p.email), `falta ${p.email} en el listado`);
     });
   });
 
