@@ -345,7 +345,7 @@
 
 **`fmtNgo`** devuelve `id, user_id, followers, founded, name, logo, cover_image, description, mission, location, category, cuit, transparency_url`, y `verified` (boolean) cuando la consulta lo pide: `GET /api/ngos`, `GET /api/ngos/:id` y `GET /api/follows/ngo` (no `/me`). No devuelve `alias`.
 
-**Insignia (`verified` / `ngo_verified`):** validación aprobada, calculada con `verifiedSql` (`lib/ngoValidation.js`). Siempre boolean. `verified` va cuando el objeto es la ONG o su usuario: `fmtNgo` y la contraparte de un chat (`GET /api/messages/conversations` y `/thread/:userId`, solo si es una ONG). `ngo_verified` va cuando la ONG es de otro recurso: los proyectos de `GET /api/projects`, `/api/projects/:id`, `ngoProjects`, `GET /api/follows/project` y `/api/follows/feed`; las postulaciones de `GET /api/enrollments/my`; y las notificaciones. No lo mandan `/api/projects/recommended`, el autor de `GET /api/posts` ni las participaciones de `GET /api/voluntarios/:userId`.
+**Insignia (`verified` / `ngo_verified`):** validación aprobada, calculada con `verifiedSql` (`lib/ngoValidation.js`). Siempre boolean. `verified` va cuando el objeto es la ONG o su usuario: `fmtNgo` la contraparte de un chat (`GET /api/messages/conversations` y `/thread/:userId`) y el autor de una publicación (`GET /api/posts` y `/api/posts/:id`), estos dos solo si es una ONG. `ngo_verified` va cuando la ONG es de otro recurso: los proyectos de `GET /api/projects`, `/api/projects/:id`, `ngoProjects`, `GET /api/follows/project` y `/api/follows/feed`; `/api/projects/recommended`; las postulaciones de `GET /api/enrollments/my`; las participaciones de `GET /api/voluntarios/:userId`; y las notificaciones.
 
 **`ngoProjects`** da forma a los proyectos de `/me`, `/:id`, `/:id/projects` y `/:id/dashboard`, igual que `GET /api/projects`: del más nuevo al más viejo, cada uno una vez.
 
@@ -497,7 +497,7 @@ Solo cuentan los activos. Editar voluntariados, KPIs, Mercado Pago, patrocinios 
     - **200:** `{ url, expires_at }`. El link firmado vence a los **10 minutos**.
     - **Errores:** **404 "CV no disponible"**, igual sin permiso, sin CV o si no es voluntario · 503.
 - **`GET /:userId`** (público) → `{ volunteer, habilidades, stats: { total_enrollments, approved_enrollments, total_horas }, participaciones }`.
-  - `participaciones` son las aprobadas, con columnas crudas en español; el endpoint mezcla nombres en inglés y en español.
+  - `participaciones` son las aprobadas, con columnas crudas en español más `ngo_verified` (boolean); el endpoint mezcla nombres en inglés y en español.
   - 404 si no existe o no es voluntario.
 
 ---
@@ -519,7 +519,7 @@ Solo cuentan los activos. Editar voluntariados, KPIs, Mercado Pago, patrocinios 
 
 ## Momentos (`routes/posts.js`)
 
-**Forma:** `{ id, caption, created_at (ISO UTC), author: { id, name, avatar, role }, project: { id, title }, photos: [{ id, url, thumb_url, width, height }], likes_count, liked_by_me, can_delete }`.
+**Forma:** `{ id, caption, created_at (ISO UTC), author: { id, name, avatar, role, verified? }, project: { id, title }, photos: [{ id, url, thumb_url, width, height }], likes_count, liked_by_me, can_delete }`.
 - `url` va a 1080 px y `thumb_url` es un cuadrado de 480. El `public_id` nunca sale.
 - `can_delete` lo calcula el servidor: el autor o la ONG dueña.
 

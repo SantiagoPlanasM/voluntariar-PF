@@ -96,7 +96,13 @@ export function PostCard({ post, project, onDeleted }: Props) {
   const kind = author.role === 'volunteer' ? 'person' : 'org';
   const caption = post.caption ? truncateText(post.caption, CAPTION_PREVIEW_CHARS) : null;
 
-  const nameEl = <span className="text-[15px] font-semibold truncate">{author.name}</span>;
+  // §354: si el autor es una ONG validada, la insignia va pegada al nombre (fuera del truncado, para que no se corte).
+  const nameEl = (
+    <span className="min-w-0 flex items-center gap-1">
+      <span className="text-[15px] font-semibold truncate">{author.name}</span>
+      {author.verified && <VerifiedBadge size={14} />}
+    </span>
+  );
   const thumb = project?.image || post.photos[0]?.thumb_url || post.photos[0]?.url;
   const open = project ? project.status === 'active' && project.current_volunteers < project.volunteers_needed : false;
 

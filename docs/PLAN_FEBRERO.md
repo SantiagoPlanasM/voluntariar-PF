@@ -276,8 +276,8 @@ En este orden:
     `/follows/feed`, `/enrollments/my` y las notificaciones (con `ngo_name`). Frontend: barra lateral y feed vacío,
     ONG seguidas del perfil, bandeja y chat, notificaciones (pegada al nombre dentro del texto), postulaciones,
     vínculo de `PostCard` y mosaico (solo cuando nombra a la ONG). Visto en Chrome local a 390 px (claro y oscuro) y
-    1340 px. Falta (necesita backend): el autor de una publicación cuando es ONG, las participaciones del perfil
-    público del voluntario y `/projects/recommended`. Sin revisar: empresa, patrocinio, equipo, mapa y certificado.
+    1340 px. Lo que faltaba (el autor ONG de una publicación, las participaciones del perfil público y
+    `/projects/recommended`) se hizo en §354 (26/11). Sin revisar: empresa, patrocinio, equipo, mapa y certificado.
 14. [x] **T13: las pantallas nuevas en `DESIGN.md`** (§348, 26/11). Solo documentación, sacada del código; nada visto
     en el navegador. Con esto, las tandas T1–T13 están hechas.
 15. **Después** (elige el usuario): la Etapa 3, reputación (antes, que el usuario defina qué se mide) o empleados de

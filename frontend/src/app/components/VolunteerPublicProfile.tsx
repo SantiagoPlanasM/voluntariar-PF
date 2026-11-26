@@ -8,6 +8,7 @@ import { FollowListModal, FollowListMode } from './FollowListModal';
 import { userMessage, FOLLOW_ERROR } from '../../lib/format';
 import { ProfileHeader, ProfileTabs } from '../ui/ProfileHeader';
 import { Button, ButtonLink } from '../ui/Button';
+import { VerifiedBadge } from '../ui/VerifiedBadge';
 
 const NIVEL_LABELS: Record<string, string> = { basico: 'Básico', intermedio: 'Intermedio', avanzado: 'Avanzado' };
 
@@ -163,7 +164,10 @@ export function VolunteerPublicProfile() {
                         : <span className="w-14 h-14 rounded-xl bg-surface-soft flex-shrink-0" aria-hidden="true" />}
                       <span className="min-w-0 flex-1 flex flex-col gap-0.5">
                         <span className="text-[15px] font-semibold leading-snug line-clamp-2">{p.titulo}</span>
-                        <span className="text-[13px] text-ink-muted truncate">{p.ngo_name}</span>
+                        <span className="min-w-0 flex items-center gap-1 text-[13px] text-ink-muted">
+                          <span className="truncate">{p.ngo_name}</span>
+                          {p.ngo_verified && <VerifiedBadge size={14} />}
+                        </span>
                         {/* §271: las horas que cargó la ONG en ese voluntariado */}
                         {Number(p.horas_realizadas) > 0 && <span className="text-[13px] font-semibold text-people-text">{Math.round(Number(p.horas_realizadas))} h verificadas</span>}
                       </span>

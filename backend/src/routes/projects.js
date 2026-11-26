@@ -540,7 +540,7 @@ router.get('/recommended', requireAuth, requireRole('volunteer'), async (req, re
 
     // ── 5) Pool de candidatos (activos, con cupo, no inscripto) ───────
     let sql = `
-      SELECT p.*, n.nombre AS ngo_name, n.foto_perfil AS ngo_logo
+      SELECT p.*, n.nombre AS ngo_name, n.foto_perfil AS ngo_logo, ${verifiedSql('p.ngo_id')} AS ngo_verified
       FROM projects p
       JOIN ngos n ON n.id = p.ngo_id
       WHERE p.status = 'active' AND p.cupos_ocupados < p.cupos

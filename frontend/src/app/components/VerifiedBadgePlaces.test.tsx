@@ -211,6 +211,27 @@ describe('El vínculo de PostCard', () => {
   });
 });
 
+// §354: el autor de la publicación, cuando es una ONG.
+describe('El autor de PostCard', () => {
+  const ong = (verified?: boolean) => makePost({ author: { id: 'user-ngo-1', name: 'Sustentando', avatar: null, role: 'ngo', ...(verified === undefined ? {} : { verified }) } });
+  const header = () => document.querySelector('article header') as HTMLElement;
+  test('una ONG validada: insignia junto a su nombre', () => {
+    render(<MemoryRouter><PostCard post={ong(true)} /></MemoryRouter>);
+    expect(badgeIn(header())).toBeInTheDocument();
+  });
+  test('sin validar o sin el dato: sin insignia', () => {
+    const { unmount } = render(<MemoryRouter><PostCard post={ong(false)} /></MemoryRouter>);
+    expect(badgeIn(header())).toBeNull();
+    unmount();
+    render(<MemoryRouter><PostCard post={ong()} /></MemoryRouter>);
+    expect(badgeIn(header())).toBeNull();
+  });
+  test('un voluntario nunca lleva insignia', () => {
+    render(<MemoryRouter><PostCard post={makePost()} /></MemoryRouter>);
+    expect(screen.queryByRole('img', BADGE)).toBeNull();
+  });
+});
+
 describe('El mosaico (VolunteeringTile)', () => {
   const tile = (over: Partial<Project>, note?: string) =>
     render(<MemoryRouter><VolunteeringTile project={project(over)} note={note} /></MemoryRouter>);

@@ -23,8 +23,8 @@ vi.mock('../../lib/api', async () => {
       volunteer: { id: 'user-55', name: 'Ana', avatar: null, bio: '', location: '', followers: 0, following_count: 0 },
       habilidades: [], stats: { total_enrollments: 3, approved_enrollments: 3, total_horas: 14 },
       participaciones: [
-        part({ enrollment_id: 'e1', project_id: 'p1', titulo: 'Huerta', project_status: 'completed', horas_realizadas: 12 }),
-        part({ enrollment_id: 'e2', project_id: 'p2', titulo: 'Colecta', project_status: 'cancelled', horas_realizadas: 2 }),
+        part({ enrollment_id: 'e1', project_id: 'p1', titulo: 'Huerta', project_status: 'completed', horas_realizadas: 12, ngo_verified: true }),
+        part({ enrollment_id: 'e2', project_id: 'p2', titulo: 'Colecta', project_status: 'cancelled', horas_realizadas: 2, ngo_verified: false }),
         part({ enrollment_id: 'e3', project_id: 'p3', titulo: 'Taller', project_status: 'active', horas_realizadas: 0 }),
       ],
     }) } } };
@@ -42,5 +42,16 @@ describe('Perfil público: los voluntariados', () => {
     expect(within(await fila('Colecta')).getByText('Cancelado')).toBeInTheDocument();
     expect(within(await fila('Taller')).getByText('Activo')).toBeInTheDocument();
     expect(within(await fila('Taller')).queryByText(/verificadas/)).not.toBeInTheDocument();
+  });
+
+  // §354: la insignia de ONG validada junto al nombre de la ONG (solo si la API dice que está validada).
+  test('la ONG validada lleva la insignia; la otra y la que no trae el dato, no', async () => {
+    render(<MemoryRouter initialEntries={['/volunteer/user-55']}><Routes>
+      <Route path="/volunteer/:id" element={<VolunteerPublicProfile />} />
+    </Routes></MemoryRouter>);
+    const fila = async (t: string) => (await screen.findByText(t)).closest('li')!;
+    expect(within(await fila('Huerta')).getByRole('img', { name: 'ONG validada' })).toBeInTheDocument();
+    expect(within(await fila('Colecta')).queryByRole('img', { name: 'ONG validada' })).toBeNull();
+    expect(within(await fila('Taller')).queryByRole('img', { name: 'ONG validada' })).toBeNull();
   });
 });

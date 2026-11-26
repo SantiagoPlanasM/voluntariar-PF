@@ -581,7 +581,8 @@ export interface Patrocinio {
 export interface PostPhoto { id: string; url: string; thumb_url: string; width: number | null; height: number | null }
 export interface Post {
   id: string; caption: string | null; created_at: string;
-  author: { id: string; name: string; avatar: string | null; role: 'volunteer' | 'ngo' };
+  /** `verified` (§354): solo si el autor es una ONG; la insignia de ONG validada. */
+  author: { id: string; name: string; avatar: string | null; role: 'volunteer' | 'ngo'; verified?: boolean };
   project: { id: string; title: string };
   photos: PostPhoto[]; likes_count: number; liked_by_me: boolean; can_delete: boolean;
 }
@@ -655,6 +656,8 @@ export interface VolunteerParticipation {
   project_id: string; titulo: string; project_image?: string;
   project_status: string; ubicacion: string; tipo: string;
   ngo_name: string; ngo_logo?: string;
+  /** §354: la insignia de ONG validada. */
+  ngo_verified?: boolean;
 }
 
 export interface VolunteerProfileData {

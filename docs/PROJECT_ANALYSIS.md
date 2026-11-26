@@ -1506,3 +1506,28 @@ Después del push de §348–§352 (CI #103 y Deploy #99 en verde, en `98c3696`)
 
 ### ⚠️ NO verificado
 - Que SonarCloud cierre el issue: se ve después del push.
+
+## 354. La insignia de ONG validada donde quedaba faltando (cierra T12)
+
+Lo que T12 (§347) dejó anotado como "falta, necesita backend". Ya decidido en el plan; no hacía falta ninguna decisión nueva.
+
+### Qué se hizo
+- **Backend**, con `verifiedSql` como en §317/§347:
+  - `GET /api/posts` y `/api/posts/:id`: `author.verified` (boolean) solo cuando el autor es una ONG, como la contraparte de los mensajes. Un voluntario no lleva la clave.
+  - `GET /api/voluntarios/:userId`: `ngo_verified` en cada participación (pasado por `Boolean()`: en SQLite el EXISTS da 0/1).
+  - `GET /api/projects/recommended`: `ngo_verified` en la consulta de candidatos (`fmt` ya lo dejaba pasar).
+- **Frontend:** la insignia junto al nombre del autor de `PostCard` (fuera del truncado, para que no se corte) y junto a la ONG de cada participación de `VolunteerPublicProfile`. Los recomendados se dibujan con `VolunteeringTile`, que desde §347 la muestra cuando nombra a la ONG: no se tocó. `api.ts`: `author.verified?` y `VolunteerParticipation.ngo_verified?`.
+- Docs: `API_CONTEXT.md`, `FRONTEND_CONTEXT.md`, `PLAN_FEBRERO.md`, `CLAUDE.md` (conteos).
+
+### Verificación
+- Rojo → verde. Backend: 3 tests nuevos en `verified-badge.test.js` (los 3 fallaron por aserción). Frontend: 3 en `VerifiedBadgePlaces.test.tsx` y 1 en `VolunteerPublicParticipations.test.tsx`; antes del cambio fallaron 2 por aserción y los de "sin insignia" pasaban (quedan como guarda).
+- Backend: SQLite **1306**/1306, Postgres 18 **1308**/1308, y con `TZ=America/Argentina/Cordoba` 1306 y 1308. 0 cancelados. Frontend: **1719**/1719, `typecheck` en 0. La cobertura no se volvió a medir.
+- **Mutación** con control en verde: 9 mutantes, 8 muertos. El vivo ("PostCard sin mirar el rol") era equivalente: el backend manda `verified` solo para ONG. Saqué esa condición, que sobraba.
+
+### Errores propios
+- El primer test de `PostCard` buscaba el encabezado por el texto "Sustentando", que aparece más de una vez en la tarjeta: dos rojos eran del test. Lo corregí antes de implementar para que el rojo fuera el correcto.
+- Una edición de `API_CONTEXT.md` falló porque el texto aparecía dos veces; la rehice con un pedazo más largo.
+
+### ⚠️ NO verificado
+- En el navegador: nada (la insignia junto al autor y en las participaciones; con un nombre largo debería cortarse el nombre y no la insignia).
+- SonarCloud y el CI: no hay push.

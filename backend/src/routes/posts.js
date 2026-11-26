@@ -25,6 +25,7 @@ const { toMillis } = require('../lib/time');
 const { hasBadWord } = require('../lib/badWords');
 const { clampInt, checkText } = require('../lib/inputs');
 const { ngoAccess } = require('../lib/ngoAccess');   // miembros del equipo de la ONG (§295)
+const { verifiedSql } = require('../lib/ngoValidation');   // §354: la insignia del autor ONG
 
 const router = express.Router();
 
@@ -117,6 +118,7 @@ async function cleanupUploads(publicIds) {
 const POST_SELECT = `
   SELECT po.id, po.caption, po.created_at, po.user_id, po.project_id,
          u.name AS author_name, u.avatar AS author_avatar, u.role AS author_role,
+         ${verifiedSql('(SELECT an.id FROM ngos an WHERE an.user_id = po.user_id)')} AS author_verified,
          p.titulo AS project_title, n.user_id AS owner_user_id,
          (SELECT COUNT(*) FROM post_likes pl WHERE pl.post_id = po.id) AS likes_count
   FROM posts po
@@ -155,7 +157,11 @@ async function hydrate(rows, viewerId) {
     id: r.id,
     caption: r.caption ?? null,
     created_at: isoDate(r.created_at),
-    author: { id: r.user_id, name: r.author_name, avatar: r.author_avatar || null, role: r.author_role },
+    author: {
+      id: r.user_id, name: r.author_name, avatar: r.author_avatar || null, role: r.author_role,
+      // §354: la insignia, solo si el autor es una ONG (como la contraparte de los mensajes, §347).
+      ...(r.author_role === 'ngo' ? { verified: Boolean(r.author_verified) } : {}),
+    },
     project: { id: r.project_id, title: r.project_title },
     photos: (byPost.get(r.id) || []).map((m) => ({
       id: m.id, url: storage.feedUrl(m.url), thumb_url: storage.thumbUrl(m.url), width: num(m.width), height: num(m.height),

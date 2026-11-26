@@ -6,6 +6,7 @@ const storage = require('../lib/storage');   // por propiedad (storage.uploadPdf
 const { createLimiter } = require('../lib/rateLimit');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { forLog } = require('../lib/logSafe');   // S5145 (§202)
+const { verifiedSql } = require('../lib/ngoValidation');   // §354: la insignia de la ONG en las participaciones
 
 const router = express.Router();
 
@@ -273,7 +274,7 @@ router.get('/:userId', async (req, res) => {
       `SELECT e.id AS enrollment_id, e.status, e.horas_realizadas,
               p.id AS project_id, p.titulo, p.foto_perfil AS project_image,
               p.status AS project_status, p.ubicacion, p.tipo,
-              n.nombre AS ngo_name, n.foto_perfil AS ngo_logo
+              n.nombre AS ngo_name, n.foto_perfil AS ngo_logo, ${verifiedSql('n.id')} AS ngo_verified
        FROM enrollments e
        JOIN projects p ON p.id = e.project_id
        JOIN ngos n ON n.id = p.ngo_id
@@ -312,7 +313,8 @@ router.get('/:userId', async (req, res) => {
         approved_enrollments: Number(enrollmentStats?.approved) || 0,
         total_horas: Number(enrollmentStats?.total_horas) || 0,
       },
-      participaciones,
+      // En SQLite el EXISTS da 0/1: siempre boolean (§354).
+      participaciones: participaciones.map((p) => ({ ...p, ngo_verified: Boolean(p.ngo_verified) })),
     });
   } catch (err) {
     console.error('GET /voluntarios/:userId error:', err);

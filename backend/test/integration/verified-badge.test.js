@@ -156,4 +156,39 @@ describe('Insignia de ONG validada (T12)', () => {
       assert.deepEqual(Object.keys(byTitle['por ong']).sort(), [...BASE, 'ngo_name', 'ngo_verified'].sort());
     });
   });
+  // T12, lo que faltaba (§354): el autor ONG de una publicación, las participaciones del perfil público y
+  // los recomendados.
+  test('GET /api/posts: `author.verified` solo cuando el autor es una ONG', async () => {
+    const add = (id, userId, projectId) => db.run(
+      'INSERT INTO posts (id, user_id, project_id, caption) VALUES ($1, $2, $3, $4)', [id, userId, projectId, id]);
+    await add('post-ong-validada', 'user-ngo-1', 'proj-1');
+    await add('post-ong-sin-validar', 'user-ngo-2', 'proj-2');
+    await add('post-voluntaria', 'user-vol-1', 'proj-1');
+    const { posts } = await ok(maria, '/api/posts?limit=50');
+    const byId = Object.fromEntries(posts.map((p) => [p.id, p]));
+    assert.strictEqual(byId['post-ong-validada'].author.verified, true);
+    assert.strictEqual(byId['post-ong-sin-validar'].author.verified, false);
+    assert.deepEqual(Object.keys(byId['post-voluntaria'].author).sort(), ['avatar', 'id', 'name', 'role'], 'un voluntario no lleva la clave');
+    const one = await ok(maria, '/api/posts/post-ong-validada');
+    assert.strictEqual((one.post || one).author.verified, true, 'también en el detalle');
+  });
+
+  test('GET /api/voluntarios/:userId: `ngo_verified` en cada participación', async () => {
+    const own = await ok(maria, '/api/voluntarios/user-vol-1');
+    assert.ok(own.participaciones.length > 0);
+    for (const p of own.participaciones) assert.strictEqual(p.ngo_verified, true, p.titulo);   // proj-1 y proj-7: Sustentando
+    const juan = await ok(maria, '/api/voluntarios/user-vol-2');
+    const byProject = Object.fromEntries(juan.participaciones.map((p) => [p.project_id, p]));
+    assert.strictEqual(byProject['proj-8'].ngo_verified, false, 'Green Córdoba, en revisión');
+    assert.strictEqual(byProject['proj-3'].ngo_verified, false, 'sin pedido');
+  });
+
+  test('GET /api/projects/recommended: `ngo_verified` en cada recomendación', async () => {
+    const { recommendations } = await ok(maria, '/api/projects/recommended?limit=50');
+    assert.ok(recommendations.length > 0);
+    const ngoOf = Object.fromEntries((await db.all('SELECT id, ngo_id FROM projects')).map((r) => [r.id, r.ngo_id]));
+    for (const p of recommendations) assert.strictEqual(p.ngo_verified, ngoOf[p.id] === 'ngo-1', p.id);
+    assert.ok(recommendations.some((p) => p.ngo_verified), 'hay alguna de Sustentando');
+    assert.ok(recommendations.some((p) => !p.ngo_verified), 'y alguna de otra ONG');
+  });
 });
