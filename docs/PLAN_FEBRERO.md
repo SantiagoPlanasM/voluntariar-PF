@@ -348,7 +348,7 @@ En este orden, salvo que el usuario diga otra cosa (orden propuesto, sin confirm
 - [ ] `NGOProjectDetail.tsx`: `toLocaleString()` sin idioma; usar `es-AR`.
 - [ ] Ver por qué `node --watch` se reinicia solo en Windows (§308).
 - [ ] Reescribir `GUION_DEFENSA.md` para la presentación final y sumar la línea de la muestra.
-- [ ] Patrocinio: los endpoints de a un punto (`POST/PATCH/DELETE …/puntos`) quedaron sin uso en la pantalla desde §327; decidir si se sacan (cada uno sigue creando una versión).
+- [x] Patrocinio: los endpoints de a un punto (`POST/PATCH/DELETE …/puntos`) sacados (§350, 26/11, decidido por el usuario); queda solo `POST …/cambios`.
 - [x] Patrocinio: `POINT_TYPE_LABEL` pasó a `lib/sponsorship.ts` (§329; lo necesitaba el formulario compartido). No miré si el refresco en caliente de Vite volvió a andar en esa pantalla.
 - [x] Los dos tests con finales de línea mezclados: ya no lo están (26/11, `git ls-files --eol` da `i/lf` en los dos); no hubo que tocarlos.
 

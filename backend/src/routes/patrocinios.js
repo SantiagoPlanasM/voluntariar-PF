@@ -131,32 +131,6 @@ async function agreementParty(req, res, next) {
   }
 }
 
-/**
- * Cambia los puntos dentro de una transacción: primero sube la versión SOLO si el acuerdo sigue `propuesto` (en
- * Postgres eso también bloquea la fila, así dos cambios a la vez se ordenan), después aplica `change(tx)`.
- */
-async function changePoints(req, res, status, change) {
-  try {
-    const { empresa_id, project_id } = req.agreement;
-    await db.transaction(async (tx) => {
-      const bump = await tx.run(
-        `UPDATE empresa_voluntariados SET version = version + 1, updated_at = CURRENT_TIMESTAMP
-         WHERE empresa_id = $1 AND project_id = $2 AND estado = 'propuesto'`,
-        [empresa_id, project_id]
-      );
-      if (bump.changes === 0) throw new AgreementError(409, CLOSED);
-      const row = await tx.get('SELECT version FROM empresa_voluntariados WHERE empresa_id = $1 AND project_id = $2', [empresa_id, project_id]);
-      await change(tx, Number(row.version));
-    });
-    const fresh = await loadAgreement(db, empresa_id, project_id, req.user.id);
-    res.status(status).json({ agreement: await formatAgreement(fresh) });
-  } catch (err) {
-    if (err instanceof AgreementError) return res.status(err.status).json({ error: err.message });
-    console.error('patrocinios: cambiar puntos', err);
-    res.status(500).json({ error: 'Error al guardar el acuerdo' });
-  }
-}
-
 /** Una edición parcial combinada con el punto de la base: lo que no viene queda; pasar a otro tipo borra el monto. */
 function mergeEdit(current, body) {
   const merged = {
@@ -262,62 +236,8 @@ router.get('/:empresaId/:projectId', requireAuth, agreementParty, async (req, re
   }
 });
 
-// ── POST /api/patrocinios/:empresaId/:projectId/puntos ────────────────────
-router.post('/:empresaId/:projectId/puntos', requireAuth, agreementParty, async (req, res) => {
-  const { type, detail, amount } = req.body || {};
-  const error = pointError({ type, detail, amount });
-  if (error) return res.status(400).json({ error });
-  const a = req.agreement;
-  await changePoints(req, res, 201, async (tx, version) => {
-    await insertPoint(tx, a, version, { type, detail, amount }, req.user.id);
-    await checkPointLimit(tx, a);
-  });
-});
-
-// ── PATCH /api/patrocinios/:empresaId/:projectId/puntos/:puntoId ──────────
-router.patch('/:empresaId/:projectId/puntos/:puntoId', requireAuth, agreementParty, async (req, res) => {
-  try {
-    const a = req.agreement;
-    const current = await ownPoint(db, a, req.params.puntoId);
-    if (!current) return res.status(404).json({ error: 'Punto no encontrado' });
-    const merged = mergeEdit(current, req.body || {});
-    const error = pointError(merged);
-    if (error) return res.status(400).json({ error });
-    await changePoints(req, res, 200, async (tx, version) => {
-      // Lo de antes se relee dentro de la transacción: otro cambio pudo pasar entre ownPoint y acá.
-      const before = await ownPoint(tx, a, current.id);
-      if (!before) throw new AgreementError(404, 'Punto no encontrado');
-      const after = dbPoint(merged.type, merged.detail, merged.amount);
-      await tx.run(
-        `UPDATE patrocinio_puntos SET tipo = $1, detalle = $2, monto = $3, editor_id = $4, updated_at = CURRENT_TIMESTAMP
-         WHERE id = $5 AND lado = $6`,
-        [after.tipo, after.detalle, after.monto, req.user.id, current.id, a.side]
-      );
-      await recordChange(tx, a, version, 'edita', current.id, req.user.id, before, after);
-    });
-  } catch (err) {
-    console.error('PATCH /patrocinios/puntos error:', err);
-    res.status(500).json({ error: 'Error al guardar el acuerdo' });
-  }
-});
-
-// ── DELETE /api/patrocinios/:empresaId/:projectId/puntos/:puntoId ─────────
-router.delete('/:empresaId/:projectId/puntos/:puntoId', requireAuth, agreementParty, async (req, res) => {
-  try {
-    const a = req.agreement;
-    const current = await ownPoint(db, a, req.params.puntoId);
-    if (!current) return res.status(404).json({ error: 'Punto no encontrado' });
-    await changePoints(req, res, 200, async (tx, version) => {
-      const before = await ownPoint(tx, a, current.id);
-      const del = await tx.run('DELETE FROM patrocinio_puntos WHERE id = $1 AND lado = $2', [current.id, a.side]);
-      if (!before || del.changes === 0) throw new AgreementError(404, 'Punto no encontrado'); // lo borró otro pedido
-      await recordChange(tx, a, version, 'quita', current.id, req.user.id, before, null);
-    });
-  } catch (err) {
-    console.error('DELETE /patrocinios/puntos error:', err);
-    res.status(500).json({ error: 'Error al guardar el acuerdo' });
-  }
-});
+// Las rutas de a un punto (POST …/puntos, PATCH y DELETE …/puntos/:puntoId) se sacaron en §349: los puntos se
+// cambian solo con POST …/cambios (un lote = una versión, con compare-and-swap).
 
 // ── Etapa 2 (§264): aceptar, rechazar y la charla ─────────────────────────
 

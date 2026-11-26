@@ -220,12 +220,6 @@ export const api = {
   sponsorships: {
     get: (empresaId: string, projectId: string) =>
       req<{ agreement: SponsorshipAgreement }>(`/patrocinios/${empresaId}/${projectId}`),
-    addPoint: (empresaId: string, projectId: string, point: SponsorshipPointInput) =>
-      req<{ agreement: SponsorshipAgreement }>(`/patrocinios/${empresaId}/${projectId}/puntos`, { method: 'POST', body: JSON.stringify(point) }),
-    updatePoint: (empresaId: string, projectId: string, pointId: string, point: Partial<SponsorshipPointInput>) =>
-      req<{ agreement: SponsorshipAgreement }>(`/patrocinios/${empresaId}/${projectId}/puntos/${pointId}`, { method: 'PATCH', body: JSON.stringify(point) }),
-    deletePoint: (empresaId: string, projectId: string, pointId: string) =>
-      req<{ agreement: SponsorshipAgreement }>(`/patrocinios/${empresaId}/${projectId}/puntos/${pointId}`, { method: 'DELETE' }),
     accept: (empresaId: string, projectId: string, version: number) =>
       req<{ agreement: SponsorshipAgreement }>(`/patrocinios/${empresaId}/${projectId}/aceptar`, { method: 'POST', body: JSON.stringify({ version }) }),
     reject: (empresaId: string, projectId: string) =>

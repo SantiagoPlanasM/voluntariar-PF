@@ -46,7 +46,12 @@ const historial = async (url, token = company) => {
   assert.equal(r.status, 200, JSON.stringify(r.body));
   return r.body.versions;
 };
-const agregar = (url, token, body) => call(`${url}/puntos`, { token, method: 'POST', body });
+// Un cambio = un lote de un cambio sobre la versión vigente (§349: ya no hay rutas de a un punto).
+const uno = async (url, token, change) => {
+  const { version } = await ver(url, token);
+  return call(`${url}/cambios`, { token, method: 'POST', body: { version, changes: [change] } });
+};
+const agregar = (url, token, body) => uno(url, token, { action: 'add', ...body });
 const ongDecide = (estado) => call(`/api/ngos/me/patrocinios/${empresaId}/${projectId}`, { token: ngo1, method: 'PATCH', body: { estado } });
 
 before(async () => {
@@ -72,7 +77,7 @@ describe('Acuerdo de patrocinio: quién cambió qué', () => {
     assert.equal(money.edited_by_name, null);
     assert.equal(money.edited_at, null);
 
-    const e = await call(`${url}/puntos/${ngoPoint.id}`, { token: ngo1, method: 'PATCH', body: { detail: 'Logo en remeras y redes' } });
+    const e = await uno(url, ngo1, { action: 'edit', point_id: ngoPoint.id, detail: 'Logo en remeras y redes' });
     assert.equal(e.status, 200, JSON.stringify(e.body));
     a = await ver(url);
     const edited = a.points.find((p) => p.id === ngoPoint.id);
@@ -85,8 +90,8 @@ describe('Acuerdo de patrocinio: quién cambió qué', () => {
     const url = await acuerdoNuevo();
     const r1 = await agregar(url, company, { type: 'money', detail: 'Plantines', amount: 450000 });
     const pid = r1.body.agreement.points[0].id;
-    await call(`${url}/puntos/${pid}`, { token: company, method: 'PATCH', body: { detail: 'Plantines y herramientas', amount: 500000 } });
-    await call(`${url}/puntos/${pid}`, { token: company, method: 'DELETE' });
+    await uno(url, company, { action: 'edit', point_id: pid, detail: 'Plantines y herramientas', amount: 500000 });
+    await uno(url, company, { action: 'remove', point_id: pid });
 
     const v = await historial(url);
     assert.deepEqual(v.map((x) => x.version), [4, 3, 2, 1], 'de la más nueva a la más vieja');
@@ -117,10 +122,10 @@ describe('Acuerdo de patrocinio: quién cambió qué', () => {
   test('el detalle se guarda sin espacios de más, en el punto y en el historial', async () => {
     const url = await acuerdoNuevo();
     const r = await agregar(url, ngo1, { type: 'supplies', detail: '  Guantes  ' });
-    assert.equal(r.status, 201, JSON.stringify(r.body));
+    assert.equal(r.status, 200, JSON.stringify(r.body));
     assert.equal(r.body.agreement.points[0].detail, 'Guantes');
     const pid = r.body.agreement.points[0].id;
-    await call(`${url}/puntos/${pid}`, { token: ngo1, method: 'PATCH', body: { detail: ' Guantes y bolsas ' } });
+    await uno(url, ngo1, { action: 'edit', point_id: pid, detail: ' Guantes y bolsas ' });
     const [edita, agrega] = await historial(url);
     assert.equal(agrega.changes[0].after.detail, 'Guantes');
     assert.deepEqual([edita.changes[0].before.detail, edita.changes[0].after.detail], ['Guantes', 'Guantes y bolsas']);
@@ -203,18 +208,5 @@ describe('Acuerdo de patrocinio: el historial, solo para las partes', () => {
       assert.ok(!JSON.stringify(r.body).includes('999'), 'no filtra montos');
     }
     assert.equal((await call(`${url}/historial`)).status, 401);
-  });
-
-  test('dos cambios a la vez: versiones distintas, un registro cada una', async () => {
-    const url = await acuerdoNuevo();
-    const [a, b] = await Promise.all([
-      agregar(url, company, { type: 'supplies', detail: 'Uno' }),
-      agregar(url, ngo1, { type: 'supplies', detail: 'Dos' }),
-    ]);
-    assert.deepEqual([a.status, b.status], [201, 201]);
-    const v = await historial(url);
-    assert.deepEqual(v.map((x) => x.version), [3, 2, 1]);
-    assert.deepEqual(v.slice(0, 2).map((x) => x.changes.length), [1, 1]);
-    assert.deepEqual(v.slice(0, 2).map((x) => x.changes[0].after.detail).sort(), ['Dos', 'Uno']);
   });
 });

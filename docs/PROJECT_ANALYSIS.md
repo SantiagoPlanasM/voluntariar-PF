@@ -1416,3 +1416,27 @@ Deuda chica de la Etapa 4 de `PLAN_FEBRERO.md`. `NGOEmpleados` (`/ngo/empleados/
 ### ⚠️ NO verificado
 - En el navegador: nada (no cambia ninguna pantalla que se vea; `/ngo/empleados/...` ahora cae en la ruta que no existe).
 - Los datos que haya en la tabla `empleados` de producción quedan sin uso; no los miré.
+
+## 350. Fuera las rutas de a un punto del patrocinio
+
+Deuda chica de la Etapa 4. Desde §327 la pantalla guarda el borrador entero con `POST …/cambios` (una versión por lote, con compare-and-swap), y `POST …/puntos`, `PATCH` y `DELETE …/puntos/:puntoId` habían quedado sin uso: cada uno creaba una versión aparte y sin control de versión. Decidido por el usuario (26/11): sacarlos.
+
+### Qué se hizo
+- **Backend:** salen las tres rutas y `changePoints` (solo la usaban ellas) de `routes/patrocinios.js`. Quedan `pointError`, `mergeEdit`, `insertPoint`, `ownPoint` y `recordChange`, que usan el lote y la propuesta.
+- **Frontend:** salen `api.sponsorships.addPoint`, `updatePoint` y `deletePoint`, y sus casos del contrato. Ninguna pantalla los llamaba.
+- **Tests:** en `patrocinio-acuerdo.test.js`, el bloque de puntos pasa a `…/cambios`: un test nuevo exige 404 en las tres rutas viejas (y que la versión no cambie), y se mantienen con el lote los casos que el lote no tenía (la tabla completa de validación de un punto y "pasar de dinero a otro tipo borra el monto"). Los helpers de `patrocinio-acuerdo-etapa2`, `patrocinio-historial` y `patrocinio-publico` arman un lote de un cambio sobre la versión vigente. Sale "dos cambios a la vez: versiones distintas" del historial: probaba justamente que las rutas viejas no tenían control de versión; el lote tiene el suyo ("dos lotes sobre la misma versión a la vez: entra uno, el otro es 409").
+- Docs: `API_CONTEXT.md` (reglas de un punto, válidas en el lote y al proponer), `PLAN_FEBRERO.md`, `CLAUDE.md` (conteos).
+
+### Verificación
+- Rojo → verde: el test de 404 falló por aserción (201, 200, 200) antes de sacar las rutas; los demás de patrocinio pasaron con los helpers nuevos ya antes del cambio. En el frontend, "cubre todos los métodos de api" falló por aserción.
+- Backend (con §349): SQLite **1296**/1296 (antes 1302), Postgres 18 **1298**/1298 (antes 1304), y con `TZ=America/Argentina/Cordoba` 1296 y 1298. 0 cancelados. La diferencia de 6 sale de lo que se sacó: 3 de validación de empleados, 1 de altas de empleados, 2 netos en puntos y 1 de concurrencia del historial, y 1 más por partir en dos el test de permisos.
+- Frontend: **1715**/1715 (antes 1727; −12: 3 del test de la pantalla, 3 de `StaleResponsesById`, 1 de `A11yNames` y 5 del contrato), `typecheck` en 0. `npm audit` en 0 en los dos paquetes. La cobertura no se volvió a medir.
+- Mutación: no hay código de producción nuevo.
+
+### Errores propios
+- El primer intento de mutante del escáner de contraste no se aplicó por cómo pasé el salto de línea al script; lo rehice con una línea sola.
+
+### ⚠️ NO verificado
+- En el navegador: nada (la pantalla del acuerdo no cambió; sus tests pasan igual).
+- Una versión vieja del frontend en caché de un navegador que todavía llamara a las rutas viejas recibiría 404. No debería existir: ninguna versión desplegada desde §327 las usa.
+- SonarCloud y el CI: no hay push.

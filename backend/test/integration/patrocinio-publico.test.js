@@ -34,7 +34,8 @@ async function proyectoCon(estado) {
   if (!estado) return projectId;
   assert.equal((await call('/api/empresas/me/patrocinios', { token: company, method: 'POST', body: { project_id: projectId } })).status, 201);
   const url = `/api/patrocinios/${empresaId}/${projectId}`;
-  assert.equal((await call(`${url}/puntos`, { token: company, method: 'POST', body: { type: 'money', detail: 'Aporte', amount: 123456 } })).status, 201);
+  assert.equal((await call(`${url}/cambios`, { token: company, method: 'POST',
+    body: { version: 1, changes: [{ action: 'add', type: 'money', detail: 'Aporte', amount: 123456 }] } })).status, 200);
   if (estado === 'aceptado') {
     assert.equal((await call(`${url}/aceptar`, { token: company, method: 'POST', body: { version: 2 } })).status, 200);
     assert.equal((await call(`${url}/aceptar`, { token: ngo1, method: 'POST', body: { version: 2 } })).body.agreement.status, 'aceptado');

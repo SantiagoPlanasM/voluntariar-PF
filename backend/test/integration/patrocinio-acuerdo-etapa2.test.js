@@ -46,7 +46,11 @@ async function acuerdoNuevo() {
 const ver = async (url, token = company) => (await call(url, { token })).body.agreement;
 const ongDecide = (estado) => call(`/api/ngos/me/patrocinios/${empresaId}/${projectId}`, { token: ngo1, method: 'PATCH', body: { estado } });
 const aceptar = (url, token, version) => call(`${url}/aceptar`, { token, method: 'POST', body: { version } });
-const punto = (url, token, detail = 'Guantes') => call(`${url}/puntos`, { token, method: 'POST', body: { type: 'supplies', detail } });
+// Un punto nuevo = un lote de un cambio sobre la versión vigente (§349: ya no hay POST …/puntos).
+const punto = async (url, token, detail = 'Guantes') => {
+  const { version } = await ver(url, token);
+  return call(`${url}/cambios`, { token, method: 'POST', body: { version, changes: [{ action: 'add', type: 'supplies', detail }] } });
+};
 const avisos = async (token) => (await call('/api/notifications', { token })).body.notifications.map((n) => n.type);
 
 before(async () => {
@@ -70,7 +74,7 @@ describe('Acuerdo de patrocinio: aceptación por versión', () => {
 
   test('un punto nuevo anula las aceptaciones; la ONG acepta y espera a la empresa; la empresa acepta y se cierra', async () => {
     const url = await acuerdoNuevo();
-    assert.equal((await punto(url, ngo1)).status, 201);
+    assert.equal((await punto(url, ngo1)).status, 200);
     const a1 = await ver(url);
     assert.deepEqual([a1.version, a1.accepted], [2, { company: false, ngo: false }]);
 
@@ -87,7 +91,7 @@ describe('Acuerdo de patrocinio: aceptación por versión', () => {
 
   test('aceptar una versión vieja: 409; versión inválida: 400; cambiar después de aceptar anula la aceptación del otro', async () => {
     const url = await acuerdoNuevo();
-    assert.equal((await punto(url, company)).status, 201); // v2
+    assert.equal((await punto(url, company)).status, 200); // v2
     const viejo = await aceptar(url, ngo1, 1);
     assert.deepEqual([viejo.status, viejo.body.error], [409, 'El acuerdo cambió: revisalo de nuevo']);
     for (const version of [undefined, '2', 2.5, 0]) {
@@ -95,7 +99,7 @@ describe('Acuerdo de patrocinio: aceptación por versión', () => {
       assert.deepEqual([r.status, r.body.error], [400, 'version inválida'], String(version));
     }
     assert.equal((await aceptar(url, ngo1, 2)).status, 200);
-    assert.equal((await punto(url, company, 'Bolsas')).status, 201); // v3: la aceptación de la ONG (v2) ya no vale
+    assert.equal((await punto(url, company, 'Bolsas')).status, 200); // v3: la aceptación de la ONG (v2) ya no vale
     const c = await aceptar(url, company, 3);
     assert.deepEqual([c.body.agreement.status, c.body.agreement.accepted], ['propuesto', { company: true, ngo: false }]);
   });
@@ -126,7 +130,7 @@ describe('Acuerdo de patrocinio: aceptación por versión', () => {
 
   test('las dos aceptan la misma versión a la vez: se cierra una sola vez', async () => {
     const url = await acuerdoNuevo();
-    assert.equal((await punto(url, ngo1)).status, 201); // v2
+    assert.equal((await punto(url, ngo1)).status, 200); // v2
     const rs = await Promise.all([aceptar(url, company, 2), aceptar(url, ngo1, 2)]);
     assert.deepEqual(rs.map((r) => r.status), [200, 200]);
     const a = await ver(url);

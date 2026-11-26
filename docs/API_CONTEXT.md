@@ -49,7 +49,7 @@
 | GET, PUT · GET | `/api/empresas/me` · `/me/dashboard` | Sí | company |
 | GET, POST · DELETE | `/api/empresas/me/patrocinios` · `/me/patrocinios/:projectId` | Sí | company |
 | GET | `/api/patrocinios/:empresaId/:projectId` | Sí | una de las partes |
-| POST | `…/puntos`, `…/aceptar`, `…/rechazar`, `…/mensajes` · PATCH, DELETE `…/puntos/:puntoId` | Sí | una de las partes |
+| POST | `…/cambios`, `…/aceptar`, `…/rechazar`, `…/mensajes` | Sí | una de las partes |
 | GET, POST · PATCH, DELETE | `/api/equipo/miembros` · `/miembros/:userId` | Sí | ngo |
 | GET · POST · DELETE | `/api/equipo/mias` · `/mias/:ngoId/aceptar` · `/mias/:ngoId` | Sí | volunteer |
 | GET | `/api/equipo/:ngoId/panel` | Sí | miembro activo |
@@ -434,17 +434,12 @@ Una por ONG (tabla `ngo_validaciones`). Estados en la API: `none` (sin pedido) �
   - `amount` va solo en `money` (> 0 y ≤ 1.000.000.000) y es privado.
   - `accepted.*` cuenta solo la versión vigente.
 - **`GET`** → `{ agreement }`.
-- **`POST …/puntos`** `{ type, detail (≤ 300), amount? }`, del lado de quien lo manda → 201 `{ agreement }`.
+- **Reglas de un punto** (las mismas en `POST …/cambios` y al proponer):
   - **400:** "Tipo de punto inválido", "El detalle es obligatorio", "El detalle no puede estar vacío", "El detalle puede tener hasta 300 caracteres", "Un punto de dinero necesita un monto mayor a 0", "El monto puede ser hasta 1.000.000.000", "Solo un punto de dinero lleva monto".
-  - **409:** "Hasta 20 puntos por lado".
-- **`PATCH` / `DELETE …/puntos/:puntoId`:** solo la parte dueña del punto (404 "Punto no encontrado"). El `PATCH` es parcial, y pasar de `money` a otro tipo borra el monto.
-- **Reglas de los cambios de puntos:**
-  - Solo con el acuerdo `propuesto`; si no, 409 "El acuerdo ya está cerrado: no se puede cambiar".
-  - En una transacción, primero `version = version + 1 … AND estado = 'propuesto'` y después el punto.
-  - No avisan.
-  - §324: cada uno queda en `patrocinio_cambios` con su versión, quién, cuándo y el punto antes y después, en la misma transacción. El `PATCH` guarda quién editó.
-- **`POST …/cambios`** (§327) `{ version, changes[] }` → 200 `{ agreement }`: el borrador de una parte como **una** versión. Es lo que usa la pantalla; los endpoints de a un punto siguen (cada uno, una versión).
-  - `changes[]` (1 a 60): `{ action: "add", type, detail, amount? }`, `{ action: "edit", point_id, type?, detail?, amount? }` (parcial, como el `PATCH`) o `{ action: "remove", point_id }`.
+  - Solo la parte dueña cambia sus puntos. Solo con el acuerdo `propuesto`; si no, 409 "El acuerdo ya está cerrado: no se puede cambiar". No avisan.
+  - §324: cada cambio queda en `patrocinio_cambios` con su versión, quién, cuándo y el punto antes y después, en la misma transacción. Editar guarda quién editó.
+- **`POST …/cambios`** (§327) `{ version, changes[] }` → 200 `{ agreement }`: el borrador de una parte como **una** versión. Es la única forma de cambiar los puntos de un acuerdo abierto (no hay rutas de a un punto).
+  - `changes[]` (1 a 60): `{ action: "add", type, detail, amount? }`, `{ action: "edit", point_id, type?, detail?, amount? }` (parcial: lo que no viene queda; pasar de `money` a otro tipo borra el monto) o `{ action: "remove", point_id }`.
   - `version` es la versión sobre la que se armó: en una transacción, primero `version = version + 1 … AND version = $version AND estado = 'propuesto'` y después cada cambio con su registro en `patrocinio_cambios`. De dos lotes sobre la misma versión, entra uno.
   - Una edición que no cambia nada no cuenta. El tope de 20 por lado se mira después del lote (quitar uno y agregar otro entra).
   - **400:** "No hay cambios para guardar" (vacío o sin cambios reales), "version inválida", "Hasta 60 cambios por vez", "Cambio inválido", "Un punto aparece dos veces en los cambios" y los de un punto. **404:** "Punto no encontrado" (del otro lado o inexistente). **409:** "El acuerdo cambió: revisalo de nuevo", cerrado, "Hasta 20 puntos por lado". Cualquier error: no se aplica nada.
