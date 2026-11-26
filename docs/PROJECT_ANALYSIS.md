@@ -1461,6 +1461,30 @@ Deuda chica de la Etapa 4 (pedido del usuario del 31/10; decidido hacerlo ahora 
 - Dos ediciones con `node -e` y comillas invertidas se comieron las barras (el mensaje del error y la expresión de las barras quedaron vacíos); la memoria ya lo avisaba. Las rehice con `Edit` antes de correr nada.
 
 ### ⚠️ NO verificado
-- **Nada contra Cloudinary real** (no tengo acceso): ni la subida a una subcarpeta ni cómo la muestra la consola. No sé si la cuenta usa el modo de carpetas fijas o dinámicas; en las dos, según su documentación, `folder` sigue funcionando, pero no lo probé.
+- **Nada contra Cloudinary real** (no tengo acceso): ni la subida a una subcarpeta ni cómo la muestra la consola. No sé si la cuenta usa el modo de carpetas fijas o dinámicas, ni revisé en la documentación de Cloudinary cómo trata `folder` en cada modo.
 - No sé qué valor tiene `CLOUDINARY_FOLDER` en Render. Si tiene `voluntariar/posts`, las fotos nuevas irían a `voluntariar/posts/perfiles`, etc.: conviene cambiarlo a `voluntariar` antes de desplegar.
+- SonarCloud y el CI: no hay push.
+
+## 352. `npm run dev` ya no se reinicia solo
+
+Deuda chica de la Etapa 4 (hallazgo de §308): en Windows, `node --watch` reinició la API dos veces sin cambios en el código, con "Change detected" en archivos de `node_modules`.
+
+### Qué se hizo
+- **Causa:** `--watch` vigila el entry point y todo lo que carga, incluidos los archivos de `node_modules`. Lo comprobé con la API en otro puerto (3999) y sobre una copia de la base: un salto de línea agregado y sacado en `node_modules/dotenv/lib/main.js` la reinició dos veces. Por qué Windows dio esos archivos por cambiados el 4/11 sin que nadie los tocara no lo sé, y no se reprodujo: un minuto de pedidos con `--watch` dio un solo arranque.
+- **Arreglo:** `"dev": "node --watch-path=./src src/index.js"`. Con `--watch-path` solo vigila `src`: el mismo cambio en dotenv no la reinició, y uno en `src/lib/inputs.js` sí. Los dos archivos quedaron con el mismo md5 que antes.
+- `test/unit/dev-script.test.js` fija los dos scripts (`dev` con `--watch-path=./src`; `start` sin watcher).
+- Docs: `GUION_DEFENSA.md`, `README.md`, `PLAN_CIERRE.md`, `PLAN_FEBRERO.md`, `CLAUDE.md` (conteos). De paso, en §351 saqué una afirmación sobre la documentación de Cloudinary que no había revisado.
+
+### Verificación
+- Rojo → verde: el test de `dev` falló por aserción antes del cambio.
+- Backend: SQLite **1303**/1303, Postgres 18 **1305**/1305, y con `TZ=America/Argentina/Cordoba` 1303 y 1305. 0 cancelados.
+- Mutación: el código nuevo es una línea de configuración, y el test la fija tal cual (cualquier cambio lo hace fallar).
+
+### Errores propios
+- Un ajuste del script de prueba con `node -e` se comió los escapes otra vez (la memoria lo avisa); lo reescribí entero.
+- La prueba sacó a la luz que `backend/data/voluntariar.sqlite` (la base de desarrollo local) no tiene la tabla `ngo_validaciones`: `GET /api/projects` da 500 sobre esa base hasta correr la migración. Es la base local, no el código; no la toqué.
+
+### ⚠️ NO verificado
+- Que esto saque el "No pudimos cargar tu feed" de §308: nunca se reprodujo.
+- `--watch-path` con Node 22 (el del CI y Render) y en Linux: acá corrió Node 24 en Windows. El CI no usa `npm run dev`, y Render usa `npm start`.
 - SonarCloud y el CI: no hay push.

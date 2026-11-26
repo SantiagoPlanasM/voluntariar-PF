@@ -101,14 +101,14 @@ Probado el 4/11 con Node 24, en SQLite y con la API local (§308).
 # Terminal 1
 cd backend
 npm run db:reset
-npm start        # no "npm run dev": el watcher reinicia la API solo
+npm start        # como producción, sin watcher
 
 # Terminal 2
 cd frontend
 npm run dev      # → http://localhost:5173
 ```
 
-- **Usá `npm start`, no `npm run dev`.** Con `dev`, `node --watch` reinició la API dos veces sin que nadie tocara nada, y el Inicio mostró "No pudimos cargar tu feed" justo después del login.
+- **Usá `npm start`:** es lo mismo que corre producción. `npm run dev` vigila solo `src` y reinicia la API cuando cambia el código.
 - **Las cuentas son las del seed** (`README.md`, "Usuarios de prueba"), no las de `DEMO_DATOS`:
 
   | En el guion | En el plan B |

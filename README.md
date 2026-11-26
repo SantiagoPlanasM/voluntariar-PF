@@ -210,7 +210,7 @@ En el equipo de Sustentando, Sofía es coordinadora y Lucía tiene una invitaci�
 npm run db:migrate   # crear o actualizar tablas e índices (también actualiza las respuestas del Asistente)
 npm run db:seed      # datos de prueba (no duplica)
 npm run db:reset     # las dos cosas, desde cero
-npm run dev          # desarrollo (node --watch)
+npm run dev          # desarrollo (reinicia al cambiar algo de src)
 npm test             # tests contra SQLite
 npm run test:pg      # los mismos tests contra PostgreSQL (necesita uno en localhost:5432)
 

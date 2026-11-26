@@ -346,7 +346,7 @@ En este orden, salvo que el usuario diga otra cosa (orden propuesto, sin confirm
 - [x] Sacar `NGOEmpleados` (§349, 26/11): pantalla, ruta, `api.ngos.empleados` y los dos endpoints. Decidido por el usuario: la tabla `empleados` queda en la base sin uso.
 - [x] Cloudinary por carpetas (§351, 26/11): `<base>/perfiles`, `/momentos`, `/voluntariados`, `/cv` y `/validaciones`. Probado solo con dobles: **falta** que el usuario revise `CLOUDINARY_FOLDER` en Render y haga una subida real de cada tipo.
 - [ ] `NGOProjectDetail.tsx`: `toLocaleString()` sin idioma; usar `es-AR`.
-- [ ] Ver por qué `node --watch` se reinicia solo en Windows (§308).
+- [x] `node --watch` se reiniciaba solo en Windows (§308): vigila cada archivo de `node_modules` que la API carga. `npm run dev` pasó a `--watch-path=./src` (§352, 26/11).
 - [ ] Reescribir `GUION_DEFENSA.md` para la presentación final y sumar la línea de la muestra.
 - [x] Patrocinio: los endpoints de a un punto (`POST/PATCH/DELETE …/puntos`) sacados (§350, 26/11, decidido por el usuario); queda solo `POST …/cambios`.
 - [x] Patrocinio: `POINT_TYPE_LABEL` pasó a `lib/sponsorship.ts` (§329; lo necesitaba el formulario compartido). No miré si el refresco en caliente de Vite volvió a andar en esa pantalla.
