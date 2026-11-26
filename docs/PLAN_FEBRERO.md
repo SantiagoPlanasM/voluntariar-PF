@@ -280,8 +280,18 @@ En este orden:
     `/projects/recommended`) se hizo en §354 (26/11). Sin revisar: empresa, patrocinio, equipo, mapa y certificado.
 14. [x] **T13: las pantallas nuevas en `DESIGN.md`** (§348, 26/11). Solo documentación, sacada del código; nada visto
     en el navegador. Con esto, las tandas T1–T13 están hechas.
-15. **Después** (elige el usuario): la Etapa 3, reputación (antes, que el usuario defina qué se mide) o empleados de
-    empresa con cupos reservados; o la deuda chica de la Etapa 4.
+15. [x] **26/11, hecho sin decisiones del usuario:** deuda chica de la Etapa 4 (§349–§353), la insignia que faltaba
+    (§354) y empleados de la empresa, paso 3 (§355). En producción hasta `e303a11` (§353). **5 commits locales SIN push**
+    (`d0f8c77`, `556bec2`, `0f35292` de docs; `9cf7867` §354; `08b5983` §355): pedir OK, después mirar CI, Deploy y
+    SonarCloud. Nada de §354 y §355 visto en el navegador.
+16. **Al retomar.** Decisiones que el usuario tiene que tomar con su compañero (las tres traban algo):
+    - **Nombre** (existe voluntari.ar): opciones buscadas en "Te toca a vos"; recomendadas Arrimá y Copate.
+    - **Reputación:** qué se mide (propuesta en la Etapa 3, punto 4).
+    - **Mercado Pago, suscripciones:** consultar a soporte (Etapa 1; la documentación oficial no lo confirma).
+    Lo que se puede hacer sin decisiones: el paso 4 de empleados (reservas de cupos desde el patrocinio: toca la regla
+    de cupos y hace falta una cantidad en el punto "Voluntarios de la empresa", conviene mostrárselo antes), cupos por
+    rol y "a qué se destina el dinero" en Crear, y mirar en Chrome §354 y §355. Datos del IPI: los pasa el usuario
+    cuando hable con su compañero; los antecedentes ya están en `docs/ANTECEDENTES.md`.
 
 ## Devolución de los directores (5/11)
 
