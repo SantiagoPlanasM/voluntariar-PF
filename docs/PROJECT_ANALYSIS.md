@@ -1440,3 +1440,27 @@ Deuda chica de la Etapa 4. Desde §327 la pantalla guarda el borrador entero con
 - En el navegador: nada (la pantalla del acuerdo no cambió; sus tests pasan igual).
 - Una versión vieja del frontend en caché de un navegador que todavía llamara a las rutas viejas recibiría 404. No debería existir: ninguna versión desplegada desde §327 las usa.
 - SonarCloud y el CI: no hay push.
+
+## 351. Cloudinary por carpetas
+
+Deuda chica de la Etapa 4 (pedido del usuario del 31/10; decidido hacerlo ahora el 26/11, sabiendo que solo se prueba con dobles). Antes todo iba a una sola carpeta (`CLOUDINARY_FOLDER`) y quedaban mezclados perfiles, Momentos, voluntariados, CV y validaciones.
+
+### Qué se hizo
+- `lib/storage.js`: `uploadImage(buffer, kind)` y `uploadPdf(buffer, kind)`. La carpeta es `<CLOUDINARY_FOLDER>/<kind>` (sin barras de más en los bordes de la base; sin base, `<kind>` solo), y se manda y se firma como antes. Lista cerrada: imágenes `perfiles`, `momentos`, `voluntariados`; PDF `cv`, `validaciones`. Otro valor lanza `StorageError` con `code: 'bad_folder'` sin llamar a Cloudinary. Sin `kind`, la carpeta base como antes.
+- Cada subida pasa su tipo: foto de perfil (`routes/auth.js`), Momentos (`routes/posts.js`), foto del voluntariado (`routes/projectPhoto.js`), CV (`routes/voluntarios.js`) y documentos de la validación (`routes/ngoValidacion.js`, que la memoria del 31/10 no listaba: es posterior).
+- Lo subido antes no se mueve. Los borrados usan el `public_id` guardado, que ya trae la carpeta, así que siguen andando para lo viejo y lo nuevo.
+- Docs: `BACKEND_CONTEXT.md`, `backend/.env.example` (sugiere `voluntariar-local` en local, para no mezclar con producción), `README.md`, `PLAN_FEBRERO.md` (y la prueba real en "Te toca a vos"), `PLAN_CIERRE.md`, `CLAUDE.md` (conteos).
+
+### Verificación
+- Rojo → verde: 5 unitarios nuevos (`storage.test.js` 3, `storage-pdf.test.js` 2) y una aserción nueva en la subida exitosa de cada ruta (`profile-photo`, `posts`, `project-photo`, `cv`, `ngo-validacion`): antes del cambio fallaron los 5 unitarios y los 5 de integración, por aserción.
+- Los tests viejos llamaban `uploadImage(JPEG, {})` (el segundo argumento se ignoraba); con la lista cerrada `{}` es inválido, así que pasaron a `uploadImage(JPEG)`, que es lo que probaban.
+- Backend: SQLite **1301**/1301, Postgres 18 **1303**/1303, y con `TZ=America/Argentina/Cordoba` 1301 y 1303. 0 cancelados. El frontend no cambió.
+- **Mutación**, con control en verde: 10 mutantes sobre `folderFor`, las dos listas y lo que se manda y firma: **10 muertos**. Que cada ruta pase su tipo lo cubren las aserciones de integración (sin el tipo fallaron).
+
+### Errores propios
+- Dos ediciones con `node -e` y comillas invertidas se comieron las barras (el mensaje del error y la expresión de las barras quedaron vacíos); la memoria ya lo avisaba. Las rehice con `Edit` antes de correr nada.
+
+### ⚠️ NO verificado
+- **Nada contra Cloudinary real** (no tengo acceso): ni la subida a una subcarpeta ni cómo la muestra la consola. No sé si la cuenta usa el modo de carpetas fijas o dinámicas; en las dos, según su documentación, `folder` sigue funcionando, pero no lo probé.
+- No sé qué valor tiene `CLOUDINARY_FOLDER` en Render. Si tiene `voluntariar/posts`, las fotos nuevas irían a `voluntariar/posts/perfiles`, etc.: conviene cambiarlo a `voluntariar` antes de desplegar.
+- SonarCloud y el CI: no hay push.

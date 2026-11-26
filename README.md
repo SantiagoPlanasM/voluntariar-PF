@@ -278,7 +278,7 @@ La API corre `npm run db:migrate && npm start` al arrancar.
 | `EMAIL_FROM` | opcional | Remitente |
 | `EMAIL_REDIRECT_TO` | opcional | Modo prueba: manda todos los emails a esa casilla |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | vacías (no se suben fotos ni CV: 503) | Las tres, de la cuenta de Cloudinary |
-| `CLOUDINARY_FOLDER` | opcional | Carpeta de los archivos |
+| `CLOUDINARY_FOLDER` | opcional | Carpeta base; cada tipo va a su subcarpeta (perfiles, momentos, voluntariados, cv, validaciones) |
 | `MP_ACCESS_TOKEN` | vacía (no se puede donar) | Token de la aplicación de Mercado Pago |
 | `MP_WEBHOOK_SECRET` | opcional | Clave para validar la firma de los avisos |
 | `MP_TOKEN_KEY` | opcional | Clave (32 bytes en base64) para cifrar los tokens de las ONG. **Tiene que ser la misma en Render y en el `.env` local** |

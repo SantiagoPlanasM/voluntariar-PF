@@ -42,7 +42,7 @@
 **Decidido:**
 - **Empleados de empresa con cupos reservados** (`PLAN_EQUIPOS.md`, pasos 3 y 4). Un empleado con lugar reservado igual pasa por la aprobación de la ONG.
 - [x] **Sacar `NGOEmpleados`**: hecho en §349 (26/11). La tabla `empleados` queda sin uso.
-- **Cloudinary por carpetas:** una subcarpeta por tipo (perfiles, momentos, voluntariados, CV). Lo viejo no se mueve. Antes hay que revisar `CLOUDINARY_FOLDER` en Render y probar una subida real.
+- [x] **Cloudinary por carpetas:** hecho en §351 (26/11). Falta la prueba real en producción (ver `PLAN_FEBRERO.md`, "Te toca a vos").
 
 **Diseñado o pedido, sin fecha:**
 - **Verificación de ONG:** el objetivo 11, que sigue sin cumplirse. Los datos de transparencia son el primer paso.

@@ -124,6 +124,8 @@ describe('Publicaciones (Momentos)', () => {
     test('un voluntario participante publica 2 fotos: 201, forma exacta y sin datos internos', async () => {
       const r = await createPost(maria, { project_id: 'proj-1', caption: 'Un día increíble plantando', files: [jpg(1), png()] });
       assert.equal(r.status, 201, JSON.stringify(r.body));
+      // §351: cada tipo de archivo va a su subcarpeta de Cloudinary (las dos fotos).
+      assert.deepEqual(storage.uploadImage.mock.calls.slice(-2).map((c) => c.arguments.slice(1)), [['momentos'], ['momentos']]);
       const p = r.body.post;
 
       assert.deepEqual(Object.keys(p).sort(), POST_KEYS);

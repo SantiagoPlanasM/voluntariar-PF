@@ -90,6 +90,27 @@ describe('uploadPdf() / pdfDownloadUrl() / deletePdf()', () => {
       assert.equal(form.get('signature'), sha256(`folder=voluntariar&timestamp=${T}&type=privateabcd`));
     });
 
+    // §351: cada tipo de archivo va a su subcarpeta, debajo de CLOUDINARY_FOLDER si hay.
+    test('con subcarpeta: cv y validaciones, debajo de CLOUDINARY_FOLDER, firmadas', async () => {
+      process.env.CLOUDINARY_FOLDER = 'voluntariar';
+      fetchImpl = async () => ({ ok: true, status: 200, json: async () => ({ public_id: 'x' }) });
+      for (const kind of ['cv', 'validaciones']) {
+        calls.length = 0;
+        await freshStorage().uploadPdf(PDF, kind);
+        const form = calls[0].opts.body;
+        assert.equal(form.get('folder'), `voluntariar/${kind}`);
+        assert.equal(form.get('signature'), sha256(`folder=voluntariar/${kind}&timestamp=${T}&type=privateabcd`));
+      }
+    });
+
+    test('una subcarpeta que no es de PDF no se sube (StorageError, sin llamar a Cloudinary)', async () => {
+      const { uploadPdf, StorageError } = freshStorage();
+      for (const kind of ['perfiles', 'momentos', 'otra']) {
+        await assert.rejects(uploadPdf(PDF, kind), (err) => err instanceof StorageError && err.code === 'bad_folder', kind);
+      }
+      assert.equal(calls.length, 0);
+    });
+
     test('respuesta sin public_id → StorageError (no se guarda un CV roto)', async () => {
       const { uploadPdf, StorageError } = freshStorage();
       fetchImpl = async () => ({ ok: true, status: 200, json: async () => ({ resource_type: 'raw' }) });

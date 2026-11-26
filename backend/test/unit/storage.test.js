@@ -160,7 +160,7 @@ describe('uploadImage() / deleteImage() / configuración', () => {
 
     test('arma el POST firmado a la API de Cloudinary y devuelve los datos de la foto', async () => {
       fetchImpl = async () => ({ ok: true, status: 200, json: async () => okResponse });
-      const out = await freshStorage().uploadImage(JPEG, {});
+      const out = await freshStorage().uploadImage(JPEG);
 
       assert.deepEqual(out, { url: okResponse.secure_url, publicId: 'abc', width: 1600, height: 1200, bytes: 12345 });
       assert.equal(calls.length, 1);
@@ -181,17 +181,45 @@ describe('uploadImage() / deleteImage() / configuración', () => {
     test('con CLOUDINARY_FOLDER, la carpeta se manda Y se firma', async () => {
       process.env.CLOUDINARY_FOLDER = 'voluntariar/posts';
       fetchImpl = async () => ({ ok: true, status: 200, json: async () => okResponse });
-      await freshStorage().uploadImage(PNG, {});
+      await freshStorage().uploadImage(PNG);
       const form = calls[0].opts.body;
       assert.equal(form.get('folder'), 'voluntariar/posts');
       assert.equal(form.get('signature'),
         crypto.createHash('sha256').update('folder=voluntariar/posts&timestamp=1315060510abcd').digest('hex'));
     });
 
+    // §351: cada tipo de archivo va a su subcarpeta, debajo de CLOUDINARY_FOLDER si hay.
+    test('con subcarpeta: va debajo de CLOUDINARY_FOLDER (sin barras de más) y se firma así', async () => {
+      process.env.CLOUDINARY_FOLDER = ' voluntariar/ ';
+      fetchImpl = async () => ({ ok: true, status: 200, json: async () => okResponse });
+      await freshStorage().uploadImage(PNG, 'momentos');
+      const form = calls[0].opts.body;
+      assert.equal(form.get('folder'), 'voluntariar/momentos');
+      assert.equal(form.get('signature'),
+        crypto.createHash('sha256').update('folder=voluntariar/momentos&timestamp=1315060510abcd').digest('hex'));
+    });
+
+    test('con subcarpeta y sin CLOUDINARY_FOLDER: la subcarpeta sola', async () => {
+      fetchImpl = async () => ({ ok: true, status: 200, json: async () => okResponse });
+      for (const kind of ['perfiles', 'momentos', 'voluntariados']) {
+        calls.length = 0;
+        await freshStorage().uploadImage(PNG, kind);
+        assert.equal(calls[0].opts.body.get('folder'), kind);
+      }
+    });
+
+    test('una subcarpeta que no es de imágenes no se sube (StorageError, sin llamar a Cloudinary)', async () => {
+      const { uploadImage, StorageError } = freshStorage();
+      for (const kind of ['cv', 'validaciones', 'otra', '../x', 'momentos/x']) {
+        await assert.rejects(uploadImage(PNG, kind), (err) => err instanceof StorageError && err.code === 'bad_folder', kind);
+      }
+      assert.equal(calls.length, 0);
+    });
+
     test('un error de Cloudinary lanza StorageError con el estado y el mensaje, SIN filtrar el secreto', async () => {
       fetchImpl = async () => ({ ok: false, status: 401, json: async () => ({ error: { message: 'Invalid Signature abc. String to sign - timestamp=1.' } }) });
       const { uploadImage, StorageError } = freshStorage();
-      await assert.rejects(uploadImage(JPEG, {}), (err) => {
+      await assert.rejects(uploadImage(JPEG), (err) => {
         assert.ok(err instanceof StorageError);
         assert.equal(err.status, 401);
         assert.match(err.message, /Invalid Signature/);
@@ -205,25 +233,25 @@ describe('uploadImage() / deleteImage() / configuración', () => {
     test('una respuesta que no es JSON también falla de forma controlada', async () => {
       fetchImpl = async () => ({ ok: false, status: 502, json: async () => { throw new Error('no json'); } });
       const { uploadImage, StorageError } = freshStorage();
-      await assert.rejects(uploadImage(JPEG, {}), (err) => err instanceof StorageError && err.status === 502);
+      await assert.rejects(uploadImage(JPEG), (err) => err instanceof StorageError && err.status === 502);
     });
 
     test('un error de red se convierte en StorageError', async () => {
       fetchImpl = async () => { throw new Error('ECONNRESET'); };
       const { uploadImage, StorageError } = freshStorage();
-      await assert.rejects(uploadImage(JPEG, {}), (err) => err instanceof StorageError && /ECONNRESET/.test(err.message));
+      await assert.rejects(uploadImage(JPEG), (err) => err instanceof StorageError && /ECONNRESET/.test(err.message));
     });
 
     test('si faltan credenciales no intenta nada', async () => {
       delete process.env.CLOUDINARY_API_SECRET;
       const { uploadImage, StorageError } = freshStorage();
-      await assert.rejects(uploadImage(JPEG, {}), (err) => err instanceof StorageError && err.code === 'not_configured');
+      await assert.rejects(uploadImage(JPEG), (err) => err instanceof StorageError && err.code === 'not_configured');
       assert.equal(calls.length, 0);
     });
 
     test('una respuesta "ok" sin URL o sin public_id se trata como error (no se guarda una foto rota)', async () => {
       fetchImpl = async () => ({ ok: true, status: 200, json: async () => ({ width: 10 }) });
-      await assert.rejects(freshStorage().uploadImage(JPEG, {}), /respuesta inesperada/i);
+      await assert.rejects(freshStorage().uploadImage(JPEG), /respuesta inesperada/i);
     });
   });
 

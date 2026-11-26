@@ -223,7 +223,7 @@ router.post('/', requireAuth, requireRole('volunteer', 'ngo'), requireStorage, p
     }
 
     // Subida en paralelo. Si alguna falla se borran las que sí se subieron (no quedan huérfanas).
-    const settled = await Promise.allSettled(files.map((f) => storage.uploadImage(f.buffer)));
+    const settled = await Promise.allSettled(files.map((f) => storage.uploadImage(f.buffer, 'momentos')));
     const uploaded = settled.filter((s) => s.status === 'fulfilled').map((s) => s.value);
     const failed = settled.find((s) => s.status === 'rejected');
     if (failed) {

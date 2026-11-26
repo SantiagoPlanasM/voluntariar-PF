@@ -145,7 +145,8 @@ Los tres se usan por REST con `fetch`, sin SDK. Se llaman **por propiedad** (`st
 
 ### Cloudinary (`lib/storage.js`)
 - **Firma:** parámetros ordenados por código de carácter + `api_secret`, en SHA-256. Un test la verifica contra el vector oficial.
-- **Configuración:** sin `CLOUDINARY_CLOUD_NAME` / `_API_KEY` / `_API_SECRET`, las subidas responden 503 y el resto de la API anda. `CLOUDINARY_FOLDER` es opcional.
+- **Configuración:** sin `CLOUDINARY_CLOUD_NAME` / `_API_KEY` / `_API_SECRET`, las subidas responden 503 y el resto de la API anda. `CLOUDINARY_FOLDER` es opcional: es la carpeta base.
+- **Carpetas por tipo (§351):** `uploadImage(buffer, kind)` con `perfiles`, `momentos` o `voluntariados`, y `uploadPdf(buffer, kind)` con `cv` o `validaciones`. Van a `<base>/<kind>` (sin base, `<kind>`), y la carpeta se manda y se firma. Lista cerrada: otro valor es `StorageError` `bad_folder` sin llamar a Cloudinary. Lo subido antes queda donde estaba: los borrados usan el `public_id` guardado, que ya incluye la carpeta.
 - **Imágenes:** `uploadImage`, `deleteImage`, tipo real por la cabecera y URLs optimizadas (`thumbUrl`). `multer` con `memoryStorage`, hasta 8 MB por foto (Momentos: hasta 5).
 - **CV privado (PDF):** `detectPdf` (cabecera `%PDF-`), `uploadPdf` (`type=private`, sin URL pública), `pdfDownloadUrl` (link firmado, 10 minutos) y `deletePdf`.
 - Reglas de subida: AI_RULES regla 24.

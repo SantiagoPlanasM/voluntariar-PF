@@ -92,6 +92,8 @@ describe('CV del voluntario', () => {
       const r = await upload(lucia);
       assert.equal(r.status, 200, JSON.stringify(r.body));
       assert.deepEqual(r.body, { has_cv: true });
+      // §351: cada tipo de archivo va a su subcarpeta de Cloudinary.
+      assert.deepEqual(storage.uploadPdf.mock.calls.at(-1).arguments.slice(1), ['cv']);
       assert.equal(uploaded.length, 1);
       assert.equal(uploaded[0].bytes, PDF.length);
       assert.equal(await cvOf(lucia.id), uploaded[0].publicId);

@@ -46,7 +46,7 @@ router.put('/:id/photo', requireAuth, requireRole('ngo'), (req, res, next) => {
     PROJECT_PHOTOS_PER_USER.hit(req.user.id);
     let uploaded;
     try {
-      uploaded = await storage.uploadImage(req.file.buffer);
+      uploaded = await storage.uploadImage(req.file.buffer, 'voluntariados');
     } catch (err) {
       console.error('PUT /projects/:id/photo: falló la subida a Cloudinary:', forLog(err.message));
       return res.status(502).json({ error: 'No pudimos subir la foto. Probá de nuevo en un momento.' });

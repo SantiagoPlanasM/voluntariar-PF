@@ -8,9 +8,10 @@
 //   CLOUDINARY_CLOUD_NAME   — nombre de la nube (aparece en el Dashboard de Cloudinary).
 //   CLOUDINARY_API_KEY      — API key.
 //   CLOUDINARY_API_SECRET   — API secret. NUNCA se manda en un request ni se loguea; solo firma.
-//   CLOUDINARY_FOLDER       — (opcional) carpeta donde se guardan las fotos. Vacío = sin carpeta, que es la
-//                             subida mínima documentada y la más robusta frente a los modos de carpetas
-//                             de Cloudinary.
+//   CLOUDINARY_FOLDER       — (opcional) carpeta base. Cada subida va a la subcarpeta de su tipo (§351):
+//                             <base>/perfiles, /momentos, /voluntariados (imágenes), /cv y /validaciones (PDF).
+//                             Sin base, la subcarpeta sola. Lo subido antes queda donde estaba: los borrados usan
+//                             el public_id guardado, que ya incluye la carpeta.
 //
 // Firma: https://cloudinary.com/documentation/authentication_signatures — se ordenan alfabéticamente los
 // parámetros que se mandan (excepto file, cloud_name, resource_type y api_key), se unen como k=v con "&",
@@ -44,6 +45,20 @@ function getConfig() {
     apiSecret: clean(process.env.CLOUDINARY_API_SECRET),
     folder: clean(process.env.CLOUDINARY_FOLDER),
   };
+}
+
+// Subcarpetas por tipo de archivo (§351). Lista cerrada: el nombre viaja firmado a Cloudinary, así que ninguna ruta
+// puede armar uno a mano. Sin tipo (los tests viejos y cualquier llamada sin él), va a la carpeta base como antes.
+const IMAGE_FOLDERS = new Set(['perfiles', 'momentos', 'voluntariados']);
+const PDF_FOLDERS = new Set(['cv', 'validaciones']);
+
+/** Carpeta final: la base sin barras en los bordes, más la subcarpeta del tipo. '' = sin carpeta. */
+function folderFor(cfg, kind, allowed) {
+  if (kind !== undefined && !allowed.has(kind)) {
+    throw new StorageError(`Subcarpeta inválida: ${String(kind)}`, { code: 'bad_folder' });
+  }
+  const base = cfg.folder.replace(/^\/+|\/+$/g, '');
+  return [base, kind].filter(Boolean).join('/');
 }
 
 function isConfigured() {
@@ -113,20 +128,24 @@ async function post(path, form, cfg) {
   return data;
 }
 
-/** Sube una imagen. Devuelve { url, publicId, width, height, bytes } o lanza StorageError. */
-async function uploadImage(buffer) {
+/**
+ * Sube una imagen a la subcarpeta de `kind` ('perfiles', 'momentos' o 'voluntariados'; §351).
+ * Devuelve { url, publicId, width, height, bytes } o lanza StorageError.
+ */
+async function uploadImage(buffer, kind) {
   const cfg = getConfig();
   if (!isConfigured()) throw new StorageError('Cloudinary no está configurado', { code: 'not_configured' });
+  const folder = folderFor(cfg, kind, IMAGE_FOLDERS);
 
   const timestamp = Math.floor(Date.now() / 1000);
-  const signed = { timestamp, folder: cfg.folder || undefined };
+  const signed = { timestamp, folder: folder || undefined };
   const type = detectImageType(buffer);
 
   const form = new FormData();
   form.append('file', new Blob([buffer], { type: type ? `image/${type}` : 'application/octet-stream' }), 'photo');
   form.append('api_key', cfg.apiKey);
   form.append('timestamp', String(timestamp));
-  if (cfg.folder) form.append('folder', cfg.folder);
+  if (folder) form.append('folder', folder);
   form.append('signature', signParams(signed, cfg.apiSecret));
 
   const data = await post('/image/upload', form, cfg);
@@ -167,10 +186,11 @@ function detectPdf(buf) {
   return Buffer.isBuffer(buf) && buf.length >= 5 && buf.toString('latin1', 0, 5) === '%PDF-';
 }
 
-/** Sube un PDF privado. Devuelve { publicId } (no hay URL pública) o lanza StorageError. */
-async function uploadPdf(buffer) {
+/** Sube un PDF privado a la subcarpeta de `kind` ('cv' o 'validaciones'; §351). Devuelve { publicId } o lanza StorageError. */
+async function uploadPdf(buffer, kind) {
   const cfg = getConfig();
   if (!isConfigured()) throw new StorageError('Cloudinary no está configurado', { code: 'not_configured' });
+  const folder = folderFor(cfg, kind, PDF_FOLDERS);
 
   const timestamp = Math.floor(Date.now() / 1000);
   const form = new FormData();
@@ -178,8 +198,8 @@ async function uploadPdf(buffer) {
   form.append('api_key', cfg.apiKey);
   form.append('timestamp', String(timestamp));
   form.append('type', PDF_TYPE);
-  if (cfg.folder) form.append('folder', cfg.folder);
-  form.append('signature', signParams({ timestamp, type: PDF_TYPE, folder: cfg.folder || undefined }, cfg.apiSecret));
+  if (folder) form.append('folder', folder);
+  form.append('signature', signParams({ timestamp, type: PDF_TYPE, folder: folder || undefined }, cfg.apiSecret));
 
   const data = await post('/raw/upload', form, cfg);
   if (!data?.public_id) {

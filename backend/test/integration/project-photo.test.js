@@ -57,6 +57,8 @@ describe('PUT /api/projects/:id/photo: foto del voluntariado', () => {
   test('la ONG dueña la sube: se guarda la versión ancha y responde el proyecto con image', async () => {
     const r = await upload(owner);
     assert.equal(r.status, 200, JSON.stringify(r.body));
+    // §351: cada tipo de archivo va a su subcarpeta de Cloudinary.
+    assert.deepEqual(storage.uploadImage.mock.calls.at(-1).arguments.slice(1), ['voluntariados']);
     assert.equal(uploaded.length, 1);
     const url = 'https://res.cloudinary.com/demo/image/upload/f_auto,q_auto,w_1080,c_limit/v1/test/proyecto-' + n + '.jpg';
     assert.equal(r.body.project.image, url);

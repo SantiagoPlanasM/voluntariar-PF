@@ -66,7 +66,7 @@ router.put('/me/cv', requireAuth, requireRole('volunteer'), (req, res, next) => 
     CV_UPLOADS_PER_USER.hit(req.user.id);
     let publicId;
     try {
-      ({ publicId } = await storage.uploadPdf(req.file.buffer));
+      ({ publicId } = await storage.uploadPdf(req.file.buffer, 'cv'));
     } catch (err) {
       console.error('PUT /voluntarios/me/cv: falló la subida a Cloudinary:', forLog(err.message));
       return res.status(502).json({ error: 'No pudimos subir el CV. Probá de nuevo en un momento.' });

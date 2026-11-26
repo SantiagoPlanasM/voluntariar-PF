@@ -74,6 +74,8 @@ describe('PUT /api/auth/me/photo: foto de perfil', () => {
       const volBefore = await db.get('SELECT foto_perfil FROM voluntarios WHERE user_id=$1', [maria.id]);
       const r = await upload(maria);
       assert.equal(r.status, 200, JSON.stringify(r.body));
+      // §351: cada tipo de archivo va a su subcarpeta de Cloudinary.
+      assert.deepEqual(storage.uploadImage.mock.calls.at(-1).arguments.slice(1), ['perfiles']);
       assert.deepEqual(Object.keys(r.body).sort(), ['user']);
       assert.deepEqual(Object.keys(r.body.user).sort(), USER_KEYS);
       assert.equal(uploaded.length, 1);

@@ -344,7 +344,7 @@ En este orden, salvo que el usuario diga otra cosa (orden propuesto, sin confirm
 ## Etapa 4. Orden y deuda chica
 
 - [x] Sacar `NGOEmpleados` (§349, 26/11): pantalla, ruta, `api.ngos.empleados` y los dos endpoints. Decidido por el usuario: la tabla `empleados` queda en la base sin uso.
-- [ ] Cloudinary por carpetas: antes revisar `CLOUDINARY_FOLDER` en Render y probar una subida real.
+- [x] Cloudinary por carpetas (§351, 26/11): `<base>/perfiles`, `/momentos`, `/voluntariados`, `/cv` y `/validaciones`. Probado solo con dobles: **falta** que el usuario revise `CLOUDINARY_FOLDER` en Render y haga una subida real de cada tipo.
 - [ ] `NGOProjectDetail.tsx`: `toLocaleString()` sin idioma; usar `es-AR`.
 - [ ] Ver por qué `node --watch` se reinicia solo en Windows (§308).
 - [ ] Reescribir `GUION_DEFENSA.md` para la presentación final y sumar la línea de la muestra.
@@ -354,6 +354,7 @@ En este orden, salvo que el usuario diga otra cosa (orden propuesto, sin confirm
 
 ## Te toca a vos
 
+- [ ] Cloudinary por carpetas (§351, cuando se despliegue): mirar en Render si `CLOUDINARY_FOLDER` tiene valor; después subir en prod una foto de perfil, un Momento, la foto de un voluntariado, un CV y la validación de una ONG, y confirmar en Cloudinary que cada uno quedó en su subcarpeta y que se ve o se descarga.
 - [ ] Cargar `ADMIN_EMAILS` en el panel de Render (servicio del backend; varios, separados por coma) con el mail de una cuenta tuya que ya exista en prod.
 - [ ] Probar en la interfaz la validación de ONG (pedirla con una ONG, aprobar o rechazar como admin) y la pantalla de postulaciones (filtros, lote, cupos).
 

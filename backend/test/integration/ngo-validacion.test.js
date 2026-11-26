@@ -98,6 +98,8 @@ describe('Validación de ONG', () => {
       assert.equal(typeof r.body.validation.submitted_at, 'string');
       assert.equal(uploads.length, 2);
       assert.ok(!JSON.stringify(r.body).includes('pdf-'), 'los public_id no salen');
+      // §351: cada tipo de archivo va a su subcarpeta de Cloudinary.
+      assert.deepEqual(storage.uploadPdf.mock.calls.slice(-2).map((c) => c.arguments.slice(1)), [['validaciones'], ['validaciones']]);
       const row = await rowOf();
       assert.equal(row.estado, 'en_revision');
       assert.equal(row.personeria, 'asociacion_civil');

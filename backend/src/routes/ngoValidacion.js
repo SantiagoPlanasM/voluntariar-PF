@@ -99,7 +99,7 @@ router.post('/', (req, res, next) => {
     SUBMITS_PER_NGO.hit(req.user.id);
     const uploaded = {};
     try {
-      for (const field of Object.keys(DOCS)) uploaded[field] = (await storage.uploadPdf(files[field])).publicId;
+      for (const field of Object.keys(DOCS)) uploaded[field] = (await storage.uploadPdf(files[field], 'validaciones')).publicId;
     } catch (err) {
       console.error(`${where}: falló la subida a Cloudinary:`, forLog(err.message));
       for (const id of Object.values(uploaded)) await dropPdf(id, where);
