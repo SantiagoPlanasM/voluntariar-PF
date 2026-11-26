@@ -1369,3 +1369,25 @@ Tanda T12 de la revisión contra `DESIGN.md` (hallazgo I3 de `PLAN_FEBRERO.md`, 
 - Un coordinador del equipo que escribe por la ONG chatea con su usuario de voluntario: no lleva insignia.
 - **Sin hacer** (el backend no manda el dato): el autor de una publicación cuando es una ONG (`GET /api/posts`), las participaciones del perfil público del voluntario (`GET /api/voluntarios/:userId`) y `GET /api/projects/recommended`. Tampoco se revisaron los nombres de ONG en las pantallas de empresa, patrocinio, equipo, mapa y certificado.
 - SonarCloud y el CI: no hay push.
+
+## 348. Las pantallas nuevas en `DESIGN.md` (T13)
+
+Tanda T13 de la revisión contra `DESIGN.md` (paso e de `PLAN_FEBRERO.md`, hallazgo I2): las pantallas hechas después del diseño no tenían sección propia. Solo documentación: no se tocó código.
+
+### Qué se hizo
+- `DESIGN.md`, sección nueva "Pantallas de gestión agregadas después": la forma común (la de los paneles) y cómo es hoy cada una: postulaciones de la ONG con la barra de elegidas, entrevista, acuerdo de patrocinio y su formulario de puntos, historial de versiones, acceso del equipo, panel del equipo, invitaciones y equipos del voluntario, datos de transparencia y certificado. Al final, las diferencias con el sistema que siguen (clase `btn` propia en cuatro pantallas, acciones de 36 y 32 px, "Marcar realizada" en verde, casillas nativas, la línea de tiempo de la validación).
+- "Validación de ONGs" pasó a estado actual: se sacó "hoy ninguna ONG está validada" y la tabla del admin, que son tarjetas; se sumaron la pantalla ya enviada y el panel de revisión con sus botones.
+- "Registro e ingreso": el ingreso con Google (botón de Google, pantalla de tipo de cuenta la primera vez) y la pantalla de contraseña nueva.
+- `PLAN_FEBRERO.md`: I2 y el punto 14 al día.
+
+### Verificación
+- Cada dato salió de leer el código de las 15 pantallas (clases, textos, rutas y dónde se usa cada pieza). Al releer contra el código corregí seis detalles antes de cerrar (ver errores propios).
+- No se corrieron tests: no cambió código.
+
+### Errores propios
+- En la primera redacción puse que todos los paneles tienen "Volver" como botón de ícono (en el acuerdo y el historial es texto con flecha), que las acciones de la entrevista eran de 36 px (son de 32), mal los nombres del filtro del admin ("pendientes" en vez de "En revisión") y los campos del formulario de entrevista, y que cada punto del acuerdo dice solo quién lo cargó (dice también quién lo editó). Los vi al cotejar con el código.
+
+### ⚠️ NO verificado
+- Nada se miró en el navegador para esta tanda: lo descripto es lo que dice el código. Las medidas en píxeles salen de las clases de Tailwind, no de medir.
+- `AdminValidations` no tiene "Volver"; no lo anoté como diferencia.
+- SonarCloud y el CI: no hay push.

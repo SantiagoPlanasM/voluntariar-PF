@@ -114,7 +114,8 @@ En este orden:
          - `NGOValidation`: coincide con "Validación de ONGs" salvo la línea de tiempo (son tres bloques sueltos).
          - `AdminValidations`: tarjetas en vez de la tabla que dice el diseño (en celular se lee mejor así).
          - `CertificatePage`: papel blanco fijo en los dos temas y un rótulo en mayúsculas; es para imprimir.
-         - **Falta agregar a `DESIGN.md`** una sección para cada una (paso e).
+         - [x] **Agregadas a `DESIGN.md`** (T13, §348, 26/11): sección "Pantallas de gestión agregadas después",
+           más "Validación de ONGs" y "Registro e ingreso" al día.
        - **I3. Insignia de verificada (cierra B11). Hecho en §347 (T12), salvo lo que dice el punto 13.** El dato llega solo en las listas y el detalle de voluntariados
          (`ngo_verified`) y en el perfil de la ONG (`verified`). **Falta, y necesita backend**: "ONGs para seguir"
          (`FeedSidebar`), bandeja y conversación de mensajes, notificaciones, listas de seguidos
@@ -277,8 +278,10 @@ En este orden:
     vínculo de `PostCard` y mosaico (solo cuando nombra a la ONG). Visto en Chrome local a 390 px (claro y oscuro) y
     1340 px. Falta (necesita backend): el autor de una publicación cuando es ONG, las participaciones del perfil
     público del voluntario y `/projects/recommended`. Sin revisar: empresa, patrocinio, equipo, mapa y certificado.
-14. **Después** (elige el usuario): T13 (sumar pantallas a `DESIGN.md`), o la Etapa 3: reputación (antes, que el
-    usuario defina qué se mide) o empleados de empresa con cupos reservados.
+14. [x] **T13: las pantallas nuevas en `DESIGN.md`** (§348, 26/11). Solo documentación, sacada del código; nada visto
+    en el navegador. Con esto, las tandas T1–T13 están hechas.
+15. **Después** (elige el usuario): la Etapa 3, reputación (antes, que el usuario defina qué se mide) o empleados de
+    empresa con cupos reservados; o la deuda chica de la Etapa 4.
 
 ## Devolución de los directores (5/11)
 

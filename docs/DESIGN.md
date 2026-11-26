@@ -1077,6 +1077,15 @@ Al construir una pantalla con este archivo:
   - Empresa: va a su perfil con un aviso "Completá tu perfil para patrocinar".
 - **Ingreso:** email, contraseña, "Ingresar" (primario), "¿Olvidaste tu contraseña?" (texto) y
   "Crear cuenta" (texto).
+- **Con Google:** debajo del formulario, un separador y el botón que dibuja Google (su diseño, no el
+  nuestro). Si el script de Google no carga, no se muestra ni el botón ni el separador. La primera
+  vez, sin cuenta, el modal pasa a una pantalla con el mismo selector de tipo de cuenta y el nombre
+  (arranca con el de Google); el mail es el de Google y no se edita.
+- **Contraseña nueva** (`ResetPasswordPage`, el link del mail): página sobre `canvas`, columna de
+  448px, un bloque centrado con ícono y título `title-md`. Dos campos ("Contraseña nueva" y
+  "Repetí la contraseña nueva"), los requisitos en `ink-muted` y el botón primario. Al terminar o si
+  el link venció, el mismo bloque con el resultado y los botones "Iniciar sesión", "Pedir un link
+  nuevo" o "Ir al inicio".
 
 ### Notificaciones
 
@@ -1117,10 +1126,9 @@ Al construir una pantalla con este archivo:
 
 ### Validación de ONGs
 
-- **Por qué:** la insignia azul es la forma de mostrar confianza (73% de la encuesta). Hoy ninguna
-  ONG está validada porque no hay dónde guardarlo.
-- **Pasos para la ONG** (pantalla "Validar la ONG", desde el Panel y Configuración), como una lista
-  con línea de tiempo:
+- **Por qué:** la insignia azul es la forma de mostrar confianza (73% de la encuesta).
+- **Pasos para la ONG** (pantalla "Validar la ONG", `/ngo/validacion`, desde el acceso "Validación"
+  del Panel), columna de 560px con los tres pasos como lista numerada (`ol`) de bloques `surface`:
   1. Datos de la organización: CUIT y tipo de personería.
   2. Documentación: estatuto y constancia de inscripción (PDF, misma validación de cabecera que el
      CV).
@@ -1130,8 +1138,14 @@ Al construir una pantalla con este archivo:
   (gris), "Validada" (insignia azul), "Rechazada" (gris, con el motivo y "Volver a enviar").
 - Mientras no está validada, la ONG puede publicar voluntariados y recibir postulaciones; las
   donaciones dependen de Mercado Pago, que es un paso aparte (se aclara en la pantalla).
-- **Revisión:** un panel de administración mínimo (una tabla con las solicitudes, el PDF y
-  "Aprobar"/"Rechazar"). Es el primer uso del rol administrador, que hoy no existe.
+- Una vez enviada, la pantalla muestra el chip, el CUIT y la personería (lista de dos columnas) y un
+  botón secundario por PDF para verlo. Si fue rechazada, el motivo y el formulario de nuevo.
+- **Revisión** ("Validaciones de ONG", `/admin/validaciones`): columna de 720px, un selector de dos
+  opciones ("En revisión" / "Todas") y una tarjeta por solicitud con la ONG, los datos, un botón
+  secundario por PDF, "Aprobar" (primario) y "Rechazar" (texto). Rechazar abre en la misma tarjeta
+  el campo "Motivo del rechazo" y "Confirmar rechazo" (`danger`). Tarjetas y no tabla: en el
+  celular se leen mejor. La entra cualquier cuenta; la API solo responde a los mails de
+  `ADMIN_EMAILS`.
 
 ### Reportes de impacto
 
@@ -1188,6 +1202,80 @@ Al construir una pantalla con este archivo:
   resumen de lo que la tarjeta no muestra (lugar marcado, fecha, roles, costo, meta). Al editar,
   "Guardar cambios" está en todos los pasos. **Falta, porque necesita backend:** cupos por rol y "a
   qué se destina" el dinero.
+
+### Pantallas de gestión agregadas después
+
+Siguen las reglas de "Paneles de gestión": fondo `canvas-soft`, bloques `surface` con borde
+`hairline` y sin sombra, título de 22px en peso 700 y "Volver" como botón de ícono de 44px a la
+izquierda del título (en el acuerdo y el historial, "Volver" es texto con flecha, arriba del título). Los errores van en `critical` con `role="alert"`; los avisos de algo hecho, en
+`people-text` con `role="status"`. Confirmaciones con `useConfirm`, nunca `window.confirm`.
+
+- **Postulaciones de la ONG** (`/ngo/postulaciones`, y `/equipo/:ngoId/postulaciones` para la
+  coordinación): columna de 880px.
+  - Pestañas por estado arriba (`tablist` con línea inferior), y debajo los filtros en una grilla
+    (una columna en el celular, dos desde 640px, cuatro desde 1024px): voluntariado, entrevista,
+    orden y "Solo con CV".
+  - Una tarjeta por postulación: casilla, avatar de 40px, nombre (enlace al perfil) con el estado,
+    voluntariado y hace cuánto, mensaje en dos renglones como máximo, teléfono y entrevista si la
+    hay. Abajo, acciones chicas de 36px: "Aprobar" (primario), "Rechazar", "Ver CV" y "Entrevista"
+    (texto). La elegida lleva borde `ink`.
+  - "Elegir todas" y "Mostrando N de M" encima de la lista; de a 50, con "Mostrar más".
+  - Con alguna elegida aparece una barra flotante abajo (sobre la barra inferior en el celular,
+    centrada de 640px en escritorio) con "N elegidas", "Aprobar N", "Rechazar N" (`danger`) y
+    "Quitar selección". Es lo único de los paneles que lleva sombra, porque flota sobre la lista.
+  - Sin resultados: el texto y "Limpiar filtros" (secundario).
+- **Entrevista** (`InterviewPanel`, dentro de cada postulación en el detalle del voluntariado):
+  bloque `surface-soft` con la fecha y la hora, los enlaces "Agregar a Google Calendar" y "Descargar
+  .ics" (en `ink`, subrayados) y acciones chicas de 32px: "Reprogramar", "Cancelar entrevista" (texto
+  `critical`) y "Marcar realizada". El formulario (fecha, hora, link de la videollamada o lugar, y
+  una nota) va en una grilla de dos columnas.
+- **Acuerdo de patrocinio** (`/ngo/patrocinios/:empresaId/:projectId`, igual para la empresa):
+  hasta 1100px. Desde 1024px, dos columnas: los puntos a la izquierda y una de 360px con la
+  aceptación y la charla.
+  - Si cambió algo desde que aceptaste, arriba un bloque con el resumen y "Ver qué cambió".
+  - "Puntos del acuerdo" con el dinero comprometido en `brand-text` y chips para filtrar por parte
+    (`aria-pressed`). Cada punto con su tipo, detalle, monto, quién lo agregó y quién lo editó; editar y borrar son
+    botones de ícono de 44px. Los cambios sin guardar llevan un rótulo con borde punteado
+    `border-strong` ("Sin guardar", "Se va a quitar") y "Deshacer".
+  - Con cambios pendientes aparece una franja pegada abajo del bloque con "Descartar" (secundario)
+    y "Guardar cambios" (primario): todos los cambios juntos son una versión.
+  - Aceptación: una línea que explica que se cierra cuando las dos partes aceptan la misma versión,
+    "Estoy de acuerdo" (primario, deshabilitado con cambios sin guardar) o "Ya aceptaste esta
+    versión" en `people-text`, y "Rechazar acuerdo" (texto `critical`).
+  - Charla: lista de mensajes, un campo de dos renglones y "Enviar".
+  - Formulario de un punto (`SponsorshipPointForm`, también en "Proponer" del perfil de la empresa):
+    tipo, detalle y monto si es dinero; "Listo" (primario) y "Cancelar".
+- **Historial de versiones** (`…/historial`): desde 1024px, la lista de versiones en una columna de
+  320px y el detalle a la derecha; en el celular, una debajo de la otra y al elegir baja al detalle.
+  La versión vigente lleva un chip `ink` "Vigente". Cada cambio muestra "Antes:" en `ink-muted` y
+  "Ahora:" en `ink`.
+- **Acceso del equipo** (`NGOTeam`): columna de 640px. Bloque "Invitar a alguien" con el email y el
+  botón primario; debajo "Tu equipo" como lista en un bloque: avatar de 36px, nombre, mail en
+  `ink-muted`, "Invitación enviada" si no aceptó, el rol como select de 36px y "Sacar del equipo"
+  como botón de ícono de 44px. Sin nadie, una línea que explica para qué sirve.
+- **Panel del equipo** (`TeamPanel`, lo que ve un voluntario que ayuda a una ONG): columna de 640px.
+  Cabecera con el logo de la ONG (avatar cuadrado de 40px), su nombre en 20px y el rol; debajo, qué
+  puede hacer ese rol. "Publicar un Momento" como botón primario a todo el ancho. La coordinación ve
+  además "Postulaciones sin responder" (lista con avatar de 32px, nombre, voluntariado y flecha) y
+  "Ver todas las postulaciones". Al final, sus voluntariados. Carga con esqueleto.
+- **Invitaciones y equipos del voluntario**: en el inicio (`TeamInvites`), una tarjeta por invitación
+  con "Aceptar" (primario) y "Rechazar" (secundario) a medio ancho cada uno. En el perfil y en
+  Configuración (`TeamSection`), la sección "Equipos": invitaciones con "Aceptar"/"Rechazar" y
+  equipos con "Panel" (primario) y "Salir" (texto `critical`), todos de 36px.
+- **Datos de transparencia** (`NGOTransparency`, en los perfiles de la ONG): bloque con el CUIT y el
+  enlace "Ver balances y documentos" con ícono de enlace externo, y la aclaración en `ink-muted`
+  "Los carga la organización; VoluntariAR no los verifica". Sin datos, no aparece.
+- **Certificado de participación** (`/certificado/:enrollmentId`): una hoja de hasta 720px con
+  fondo blanco fijo y texto gris oscuro en los dos temas (es para imprimir), borde doble, todo
+  centrado: "Certificado de participación", el nombre en 30px, el voluntariado, la ONG, las horas
+  verificadas si hay y la fecha de emisión. Debajo, fuera de la impresión, "Imprimir o guardar como
+  PDF" (primario) y "Volver". Es la única pantalla que usa colores fuera de los tokens.
+
+**Diferencias con el sistema que siguen:** el acuerdo, el historial, el formulario de puntos y la
+contraseña nueva usan una clase `btn` propia en vez de `ui/Button` (se ven igual); las acciones de
+las postulaciones y de "Equipos" miden 36px, y las de la entrevista 32px; "Marcar realizada" va en verde; las casillas de
+Postulaciones son las nativas de 16px; la línea de tiempo de "Validar la ONG" son tres bloques
+sueltos numerados.
 
 ### Pendientes que quedan
 
