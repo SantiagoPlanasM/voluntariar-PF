@@ -1491,7 +1491,7 @@ Deuda chica de la Etapa 4 (hallazgo de §308): en Windows, `node --watch` reinic
 
 ## 353. El aviso de SonarCloud en el recorte de barras de §351
 
-Después del push de §348–§352 (CI #?, Deploy OK en `98c3696`), SonarCloud dejó el gate Sonar way en OK pero con 1 issue abierto: S8786 (mayor) en `lib/storage.js`, la expresión `/^\/+|\/+$/g` que saca las barras de los bordes de `CLOUDINARY_FOLDER` es de tiempo súper lineal con muchas barras seguidas. Era código mío de §351. El valor sale de una variable de entorno (no del usuario), así que el riesgo es bajo, pero el issue quedaba abierto.
+Después del push de §348–§352 (CI #103 y Deploy #99 en verde, en `98c3696`), SonarCloud dejó el gate Sonar way en OK pero con 1 issue abierto: S8786 (mayor) en `lib/storage.js`, la expresión `/^\/+|\/+$/g` que saca las barras de los bordes de `CLOUDINARY_FOLDER` es de tiempo súper lineal con muchas barras seguidas. Era código mío de §351. El valor sale de una variable de entorno (no del usuario), así que el riesgo es bajo, pero el issue quedaba abierto.
 
 ### Qué se hizo
 - `trimSlashes(s)`: recorre una vez desde cada borde, sin expresión regular. Mismo resultado.
