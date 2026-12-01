@@ -7,6 +7,8 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { api, ApiError } from '../../lib/api';
+const auth = { replaceToken: vi.fn() };
+vi.mock('../../lib/AuthContext', () => ({ useAuth: () => auth }));
 import { PasswordSection } from './PasswordSection';
 
 const fill = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -15,11 +17,30 @@ const completar = (actual: string, nueva: string, repetir: string) => {
   fill('Contraseña actual', actual); fill('Contraseña nueva', nueva); fill('Repetí la contraseña nueva', repetir);
 };
 
-beforeEach(() => { vi.restoreAllMocks(); });
+beforeEach(() => { vi.restoreAllMocks(); auth.replaceToken = vi.fn(); });
 
 describe('Configuración: cambiar la contraseña', () => {
+  // §358: el backend cierra las demás sesiones y manda un token nuevo; sin guardarlo, esta sesión también se cerraría.
+  test('sale bien: guarda el token nuevo que manda el backend', async () => {
+    vi.spyOn(api.auth, 'changePassword').mockResolvedValue({ message: 'Contraseña actualizada', token: 'tok-nuevo' });
+    abrir();
+    completar('Password1', 'NuevaClave2', 'NuevaClave2');
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar contraseña' }));
+    await screen.findByRole('status');
+    expect(auth.replaceToken).toHaveBeenCalledWith('tok-nuevo');
+  });
+
+  test('si falla, no toca el token', async () => {
+    vi.spyOn(api.auth, 'changePassword').mockRejectedValue(new ApiError('La contraseña actual no es correcta', 400));
+    abrir();
+    completar('Mal12345', 'NuevaClave2', 'NuevaClave2');
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar contraseña' }));
+    await screen.findByText('La contraseña actual no es correcta');
+    expect(auth.replaceToken).not.toHaveBeenCalled();
+  });
+
   test('sale bien: manda actual y nueva, avisa y cierra el formulario', async () => {
-    const change = vi.spyOn(api.auth, 'changePassword').mockResolvedValue({ message: 'Contraseña actualizada' });
+    const change = vi.spyOn(api.auth, 'changePassword').mockResolvedValue({ message: 'Contraseña actualizada', token: 't' });
     abrir();
     completar('Password1', 'NuevaClave2', 'NuevaClave2');
     fireEvent.click(screen.getByRole('button', { name: 'Guardar contraseña' }));
@@ -87,7 +108,7 @@ describe('Configuración: cambiar la contraseña', () => {
   });
 
   test('mostrar la contraseña no borra lo escrito ni la manda: lo que se guarda es lo mismo', async () => {
-    const change = vi.spyOn(api.auth, 'changePassword').mockResolvedValue({ message: 'Contraseña actualizada' });
+    const change = vi.spyOn(api.auth, 'changePassword').mockResolvedValue({ message: 'Contraseña actualizada', token: 't' });
     abrir();
     completar('Password1', 'NuevaClave2', 'NuevaClave2');
     fireEvent.click(screen.getByRole('button', { name: 'Mostrar contraseña actual' }));

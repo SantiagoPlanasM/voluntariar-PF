@@ -1596,3 +1596,33 @@ El CI de §356 (`64c6458`) falló solo en el job `npm audit`. Hubo un aviso nuev
 
 ### ⚠️ NO verificado
 - En el navegador: nada. Es un cambio de parche de react-router y los tests de rutas pasan.
+
+## 358. Cuenta compartida: vincular Google anula la contraseña y cierra las sesiones
+
+Lo que quedó abierto en §356, pedido por el usuario el 01/12: el registro con contraseña no verifica el mail. Si alguien registraba primero el mail de otra persona y el dueño después entraba con Google, `POST /auth/google` vinculaba esa cuenta por mail (§314) y los dos la compartían: el intruso, con su contraseña y con su sesión abierta. El usuario eligió cerrar también las sesiones, no solo la contraseña (opciones: cerrar sesiones o dejar que el token venza, hasta 7 días).
+
+### Qué se hizo
+- **Al vincular por mail** (`authGoogle.js`), en el mismo UPDATE con compare-and-swap: la contraseña pasa a un hash inservible (`unusablePassword`, el mismo de `/google/register`) y `sesiones_desde` = ahora. Para tener contraseña otra vez: "¿Olvidaste tu contraseña?", que llega al mail del dueño.
+- **Cerrar sesiones** (`lib/sessions.js`): columna `users.sesiones_desde` (BIGINT, ms; `migrate.js`, aditiva). `signToken` agrega `iat_ms`; `isSessionClosed` compara con eso (o con `iat` × 1000 en los tokens de antes). `requireAuth` (ahora async, una consulta por pedido) da 401 "Tu sesión se cerró. Volvé a entrar."; `optionalAuth` lo trata como sin sesión; el WebSocket no acepta la conexión (4001) y `closeUserSockets` corta las que ya estaban abiertas.
+- **También cierran sesiones:** `PUT /auth/me/password` (devuelve un `token` nuevo, que conserva `via: 'google'`) y `POST /auth/reset-password`. Antes, cambiar la contraseña no cerraba ninguna.
+- **Frontend:** `replaceToken` en `AuthContext`; `PasswordSection` guarda el token nuevo (sin eso, la sesión desde la que se cambió también se cerraría).
+- Docs: `API_CONTEXT.md`, `BACKEND_CONTEXT.md`, `DATABASE_CONTEXT.md`, `FRONTEND_CONTEXT.md`, `PLAN_FEBRERO.md`, `CLAUDE.md` (conteos).
+
+### Verificación
+- Rojo → verde, en las aserciones: 2 tests en `auth-google.test.js` (la contraseña deja de servir; una cuenta ya vinculada no se toca), `sessions-revoke.test.js` (10: Google, cambio y recuperación de contraseña, `optionalAuth`, WebSocket al conectar y abierto, tokens sin `iat_ms`, `via` conservado) y 3 en el frontend (`AuthContext`, `PasswordSection`). Dos tests de §356 cambiaron con razón: el admin de `ngo-validacion.test.js` ya no entra con contraseña después de vincular Google, y el token viejo del intruso da 401 (antes 403).
+- Backend: SQLite **1335**/1335, Postgres 18 **1337**/1337 y con `TZ=America/Argentina/Cordoba` (SQLite) 1335. 0 cancelados. Frontend **1741**/1741, `typecheck` en 0. `npm audit` en 0 en los dos.
+- **Mutación**, con control en verde: 27 mutantes en tres pasadas (22 de backend y 5 de frontend).
+  - Hallazgos: `optionalAuth` no se distinguía con `/api/faqs` (se pasó a seguir una ONG), `via` al cambiar la contraseña no se probaba y la recuperación no probaba los sockets abiertos. Se agregaron los tests y esos mutantes murieron.
+  - Equivalentes: `if (!desde) return false` (se sacó la línea), `Number(sesiones_desde)` contra el valor crudo (JS convierte el string al comparar; queda por la regla de CLAUDE.md) y `<` contra `<=` en `isSessionClosed`, que solo difiere si el token se emite en el mismo milisegundo del cierre.
+  - Vivo sin test: la guarda `readyState` del WebSocket, que cubre una carrera (el cliente cierra mientras se consulta la base). No se puede reproducir sin cambiar cómo se importa `isSessionClosed`.
+
+### Errores propios
+- Dos scripts de edición fallaron sin escribir nada: uno por las barras invertidas de una regex dentro del heredoc (la trampa ya anotada) y otro porque `AuthContext.tsx` es CRLF. Los rehice con `Edit` y con un script que respeta los finales de línea.
+- Al documentar escribí que los sockets abiertos no se cortaban, y era un hueco: el intruso seguía recibiendo mensajes y notificaciones. Se agregó `closeUserSockets` con su test antes del commit.
+
+### ⚠️ NO verificado
+- En el navegador: nada (cambiar la contraseña y seguir con la sesión, el chat reconectándose con el token nuevo, qué ve una sesión cerrada).
+- El frontend no cierra la sesión solo ante un 401 a mitad de uso: la persona ve el error ("Tu sesión se cerró. Volvé a entrar.") hasta recargar, y al recargar `/auth/me` da 401 y se cierra. Es lo que ya pasaba con un token vencido.
+- Costo: una consulta más por pedido con sesión (por clave primaria). No se midió con k6.
+- Un usuario real que se registró con contraseña y después entra con Google pierde la contraseña sin aviso en la pantalla. Lo dice la documentación, no la interfaz.
+- SonarCloud y el CI: no hay push.

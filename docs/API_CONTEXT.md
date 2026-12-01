@@ -77,6 +77,8 @@
 
 ## Auth (`routes/auth.js` y `routes/authPassword.js`)
 
+**Sesiones cerradas** (`lib/sessions.js`, §358): `users.sesiones_desde` marca desde cuándo valen los tokens de la cuenta (el token lleva `iat_ms`). Uno anterior da 401 "Tu sesión se cerró. Volvé a entrar." en todo endpoint con sesión; con `optionalAuth`, cuenta como sin sesión; en el WebSocket, cierre `4001`. Se cierran al vincular Google a una cuenta con contraseña, al cambiar la contraseña y al recuperarla.
+
 **Validaciones comunes** (`lib/authCommon.js`, iguales en `AuthModal.tsx`):
 - `validateName`: letras y espacios, de 2 a 50.
 - `validateEmail`: hasta 254 caracteres, con un regex lineal.
@@ -119,7 +121,7 @@
   - 400 "La contraseña actual no es correcta": es 400 y no 401, para que el frontend no cierre la sesión.
   - 400 si la nueva no cumple las reglas, o "La nueva contraseña tiene que ser distinta de la actual".
   - 429 tras 5 intentos fallidos en 15 minutos por usuario.
-- **200:** `{ message: "Contraseña actualizada" }`. Después avisa por mail ("Tu contraseña de VoluntariAR cambió").
+- **200:** `{ message: "Contraseña actualizada", token }`. Cierra las demás sesiones (§358): esta sigue con el `token` nuevo, que conserva `via: 'google'` si la sesión era de Google. Después avisa por mail ("Tu contraseña de VoluntariAR cambió").
 - Los JWT ya emitidos siguen valiendo: no hay revocación.
 
 ### Borrar la cuenta
@@ -137,7 +139,7 @@
 - **Comunes:** 503 "El inicio de sesión con Google no está disponible" sin `GOOGLE_CLIENT_ID` · 401 "No pudimos verificar tu cuenta de Google. Probá de nuevo." · 403 "Tu mail de Google no está verificado" · 429 con más de 60 pedidos por IP en 15 minutos.
 - **`POST /google`** `{ credential }`:
   - Cuenta con ese `google_sub` → 200 `{ message, token, user }` (igual que `/login`).
-  - Si no, cuenta con ese mail → se vincula con compare-and-swap (`WHERE google_sub IS NULL`) y entra. Si ya estaba vinculada a otra cuenta de Google → 409 "Esa cuenta ya está vinculada a otra cuenta de Google".
+  - Si no, cuenta con ese mail → se vincula con compare-and-swap (`WHERE google_sub IS NULL`) y entra. Al vincularse, la contraseña anterior deja de servir y se cierran las sesiones abiertas (§358): el registro con contraseña no verifica el mail y podía haberlo hecho otra persona. Para tener contraseña otra vez: "¿Olvidaste tu contraseña?". Si ya estaba vinculada a otra cuenta de Google → 409 "Esa cuenta ya está vinculada a otra cuenta de Google".
   - Sin cuenta → 200 `{ needs_registration: true, profile: { email, name, given_name, family_name } }`. No crea nada.
 - **`POST /google/register`** `{ credential, role, name, apellido? }`: las validaciones del registro (`lib/accounts.js`, compartido con `/register`).
   - **201** `{ message, token, user }`. La cuenta queda con `google_sub` y una contraseña no usable (hash de 32 bytes al azar). Si quiere una, usa "¿Olvidaste tu contraseña?".
@@ -151,7 +153,7 @@
 - **`POST /reset-password`** `{ token, new_password }`:
   - Valida la contraseña **antes** de gastar el código.
   - Consume el código con compare-and-swap y borra los demás del usuario: varios pedidos a la vez cambian la contraseña una sola vez.
-  - **200:** `{ message: "Contraseña actualizada" }`. No inicia sesión, y avisa por mail.
+  - **200:** `{ message: "Contraseña actualizada" }`. No inicia sesión, cierra las abiertas (§358) y avisa por mail.
   - **Errores:** 400 por link inválido, usado o vencido, o por las reglas de la contraseña.
 
 ---
@@ -564,7 +566,7 @@ Solo cuentan los activos. Editar voluntariados, KPIs, Mercado Pago, patrocinios 
   - Guarda y empuja por WebSocket. **201:** `{ message }`.
 - **`PATCH /thread/:userId/read`** → `{ success: true }`.
 - **WebSocket** `ws://host/ws?token=<jwt>`:
-  - Con un token inválido cierra con `4001`. Al conectar manda `{ type: 'connected' }`; después, `{ type: 'message', message }` por cada mensaje del chat y `{ type: 'notification', kind }` por cada notificación nueva.
+  - Con un token inválido o de una sesión cerrada (§358) cierra con `4001`. Al cerrar las sesiones también se cortan (`4001`) las conexiones ya abiertas de la cuenta (`closeUserSockets`). Al conectar manda `{ type: 'connected' }`; después, `{ type: 'message', message }` por cada mensaje del chat y `{ type: 'notification', kind }` por cada notificación nueva.
   - El aviso de notificación lleva **solo el tipo** (`kind`, el `type` de la notificación): ni el texto ni los ids. El cliente vuelve a pedir `GET /api/notifications` y sus contadores.
   - **Solo recibe:** lo que manda el cliente se ignora, y se envía por REST.
   - `maxPayload` es de 64 KB (cierra con `1009`). Admite varias conexiones por usuario.

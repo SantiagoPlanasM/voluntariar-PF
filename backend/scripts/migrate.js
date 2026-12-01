@@ -509,6 +509,9 @@ async function migrate() {
   // Agregada 2026-11-09 (login con Google, PROJECT_ANALYSIS.md §314): el `sub` de la cuenta de Google vinculada (su id
   // estable; el mail puede cambiar). NULL = sin Google. Único: una cuenta de Google entra a una sola cuenta.
   await addColumnIfNotExists('users', 'google_sub', 'TEXT');
+  // Agregada 2026-12-01 (cerrar sesiones, PROJECT_ANALYSIS.md §358): desde cuándo valen los tokens de la cuenta, en ms
+  // (BIGINT: en Postgres llega como string). NULL = nunca se cerraron. Lo usa lib/sessions.js.
+  await addColumnIfNotExists('users', 'sesiones_desde', 'BIGINT');
   // Agregadas 2026-11-09 (cuándo es un voluntariado, PROJECT_ANALYSIS.md §315): hora de inicio y de fin ("HH:MM", hora
   // de Argentina), opcionales. Van con projects.fecha_inicio / fecha_fin, que existían desde el principio sin uso.
   await addColumnIfNotExists('projects', 'hora_inicio', 'TEXT');

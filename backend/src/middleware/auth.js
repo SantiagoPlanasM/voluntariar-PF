@@ -2,6 +2,9 @@
 const jwt = require('jsonwebtoken');
 
 const { resolveJwtSecret } = require('../lib/jwtSecret');
+const { isSessionClosed } = require('../lib/sessions');
+
+const SESSION_CLOSED = 'Tu sesión se cerró. Volvé a entrar.';
 
 // Obligatoria en producción: si falta, el servidor no arranca (§94). Antes tenía un default inseguro.
 const JWT_SECRET = resolveJwtSecret();
@@ -10,31 +13,39 @@ const JWT_SECRET = resolveJwtSecret();
  * Middleware de autenticación obligatoria.
  * Coloca req.user con { id, email, role, name } si el token es válido.
  */
-function requireAuth(req, res, next) {
+async function requireAuth(req, res, next) {
   const header = req.headers.authorization;
   if (!header || !header.startsWith('Bearer ')) {
     return res.status(401).json({ error: 'Token requerido' });
   }
 
-  const token = header.slice(7);
+  let payload;
   try {
-    const payload = jwt.verify(token, JWT_SECRET);
-    req.user = payload;
-    next();
+    payload = jwt.verify(header.slice(7), JWT_SECRET);
   } catch (err) {
     return res.status(401).json({ error: 'Token inválido o expirado' });
   }
+  try {
+    // §358: un token de antes del último cierre de sesiones de la cuenta no sirve más.
+    if (await isSessionClosed(payload)) return res.status(401).json({ error: SESSION_CLOSED });
+  } catch (err) {
+    console.error('requireAuth error:', err.message);
+    return res.status(500).json({ error: 'Error interno' });
+  }
+  req.user = payload;
+  next();
 }
 
 /**
  * Middleware de autenticación opcional.
- * Si hay token válido lo verifica, si no, sigue sin req.user.
+ * Si hay token válido (y su sesión no se cerró, §358) pone req.user; si no, sigue sin req.user.
  */
-function optionalAuth(req, res, next) {
+async function optionalAuth(req, res, next) {
   const header = req.headers.authorization;
   if (header && header.startsWith('Bearer ')) {
     try {
-      req.user = jwt.verify(header.slice(7), JWT_SECRET);
+      const payload = jwt.verify(header.slice(7), JWT_SECRET);
+      if (!(await isSessionClosed(payload))) req.user = payload;
     } catch (_) {}
   }
   next();
@@ -61,7 +72,8 @@ function requireRole(...roles) {
  */
 function signToken(user, { via } = {}) {
   return jwt.sign(
-    { id: user.id, email: user.email, role: user.role, name: user.name, ...(via === 'google' ? { via } : {}) },
+    // iat_ms: cuándo se emitió, en ms, para compararlo con users.sesiones_desde (§358; iat es en segundos).
+    { id: user.id, email: user.email, role: user.role, name: user.name, iat_ms: Date.now(), ...(via === 'google' ? { via } : {}) },
     JWT_SECRET,
     { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
   );

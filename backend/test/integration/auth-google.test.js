@@ -12,7 +12,7 @@ const { setupTestServer } = require('./helpers');
 
 describe('Login con Google', () => {
   let server, baseUrl, db, googleAuth;
-  let verified, credentials, saved;
+  let verified, credentials, saved, mariaPassword;
 
   before(async () => {
     saved = process.env.GOOGLE_CLIENT_ID;
@@ -21,6 +21,7 @@ describe('Login con Google', () => {
     baseUrl = server.baseUrl;
     db = require('../../src/db');
     googleAuth = require('../../src/lib/googleAuth');
+    mariaPassword = (await db.get(`SELECT password FROM users WHERE email='maria@example.com'`)).password;
     mock.method(googleAuth, 'verifyCredential', async (credential) => {
       credentials.push(credential);
       if (typeof verified === 'function') return verified(credential);
@@ -38,7 +39,7 @@ describe('Login con Google', () => {
     credentials = [];
     seq += 1;
     verified = { sub: `sub-${seq}`, email: `nueva${seq}@gmail.com`, emailVerified: true, name: 'Lucía Gómez', givenName: 'Lucía', familyName: 'Gómez' };
-    await db.run(`UPDATE users SET google_sub=NULL WHERE email='maria@example.com'`);
+    await db.run(`UPDATE users SET google_sub=NULL, password=$1 WHERE email='maria@example.com'`, [mariaPassword]);
   });
 
   const post = (path, body) => fetch(`${baseUrl}/api/auth${path}`, {
@@ -86,11 +87,32 @@ describe('Login con Google', () => {
 
     // La carrera exacta, determinística: entre el SELECT por mail y el UPDATE, otro pedido con la MISMA cuenta de
     // Google la vincula. El compare-and-swap no cambia nada, se relee y, como es la misma cuenta, entra (no es un 409).
+    // §358: el registro con contraseña no verifica el mail. Si lo registró otro antes que el dueño, al vincular Google la
+    // contraseña deja de servir (como en /google/register); el dueño puede crear una nueva con "Olvidé mi contraseña".
+    test('al vincular por mail, la contraseña anterior deja de servir', async () => {
+      assert.equal((await post('/login', { email: 'maria@example.com', password: 'Password1' })).status, 200, 'control');
+      verified = { ...verified, sub: 'sub-maria', email: 'maria@example.com' };
+      assert.equal((await post('/google', { credential: 'c' })).status, 200);
+      const u = await userByEmail('maria@example.com');
+      assert.notEqual(u.password, mariaPassword);
+      assert.ok(u.password.startsWith('$2'), 'un hash de bcrypt (NOT NULL)');
+      assert.equal((await post('/login', { email: 'maria@example.com', password: 'Password1' })).status, 401);
+      assert.equal((await post('/google', { credential: 'c' })).status, 200, 'con Google sigue entrando');
+    });
+
+    test('ya vinculada: entrar con Google no vuelve a tocar la contraseña', async () => {
+      verified = { ...verified, sub: 'sub-maria', email: 'maria@example.com' };
+      await post('/google', { credential: 'c' });
+      const antes = (await userByEmail('maria@example.com')).password;
+      await post('/google', { credential: 'c' });
+      assert.equal((await userByEmail('maria@example.com')).password, antes);
+    });
+
     test('si otro pedido con la misma cuenta de Google la vinculó justo antes del UPDATE → entra igual', async () => {
       verified = { ...verified, sub: 'sub-maria', email: 'maria@example.com' };
       const realRun = db.run;
       const spy = mock.method(db, 'run', async (sql, params) => {
-        if (/SET google_sub=\$1 WHERE id=\$2 AND google_sub IS NULL/.test(sql)) {
+        if (/SET google_sub=\$1, password=\$3, sesiones_desde=\$4 WHERE id=\$2 AND google_sub IS NULL/.test(sql)) {
           await realRun(`UPDATE users SET google_sub='sub-maria' WHERE email='maria@example.com'`);
         }
         return realRun(sql, params);

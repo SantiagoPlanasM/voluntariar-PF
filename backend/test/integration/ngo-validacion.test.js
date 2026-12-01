@@ -232,8 +232,13 @@ describe('Validación de ONG', () => {
     });
 
     test('el mail de ADMIN_EMAILS con sesión de contraseña no es admin: hay que entrar con Google', async () => {
-      const conClave = await login('juan@example.com');
-      assert.equal(conClave.id, admin.id, 'es la misma cuenta');
+      // Una cuenta con contraseña que nunca entró con Google (juan ya la vinculó en el before: su clave no sirve, §358).
+      const reg = await call(null, '/api/auth/register', {
+        method: 'POST', body: { name: 'Con clave', email: 'clave@admin.org', password: 'Password1', role: 'volunteer' },
+      });
+      assert.equal(reg.status, 201, JSON.stringify(reg.body));
+      process.env.ADMIN_EMAILS += ',clave@admin.org';
+      const conClave = await login('clave@admin.org');
       assert.equal((await call(conClave, '/api/auth/me')).body.is_admin, false);
       const r = await list(conClave);
       assert.equal(r.status, 403);
@@ -256,9 +261,12 @@ describe('Validación de ONG', () => {
       const dueno = await loginGoogle('otro@admin.org');
       assert.equal(dueno.id, intruso.id);
       assert.equal((await list(dueno)).status, 200);
-      // El intruso, con el token viejo o con uno nuevo por contraseña, sigue sin serlo.
-      assert.equal((await list(intruso)).status, 403);
-      assert.equal((await list(await login('otro@admin.org'))).status, 403);
+      // El intruso: su sesión se cerró al vincular (401) y su contraseña ya no sirve (§358).
+      assert.equal((await list(intruso)).status, 401);
+      const relogin = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'otro@admin.org', password: 'Password1' }),
+      });
+      assert.equal(relogin.status, 401);
     });
 
     test('lista las pendientes con la ONG, el CUIT y la personería, sin los ids de los archivos', async () => {

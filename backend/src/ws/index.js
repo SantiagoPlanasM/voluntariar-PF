@@ -17,6 +17,7 @@ const { WebSocketServer } = require('ws');
 const jwt = require('jsonwebtoken');
 
 const { resolveJwtSecret } = require('../lib/jwtSecret');
+const { isSessionClosed } = require('../lib/sessions');
 
 // El mismo secreto que el REST (un solo lugar lo define, §94; antes esta era una copia aparte del default).
 const JWT_SECRET = resolveJwtSecret();
@@ -42,6 +43,11 @@ function removeClient(userId, ws) {
   if (set.size === 0) clients.delete(userId);
 }
 
+/** §358: al cerrar las sesiones de `userId`, cierra (4001) sus conexiones abiertas: todas son de un token de antes. */
+function closeUserSockets(userId) {
+  for (const ws of clients.get(userId) ?? []) ws.close(4001, 'Sesión cerrada');
+}
+
 /** Manda `payload` (se serializa a JSON) a todas las conexiones abiertas de `userId`. */
 function sendToUser(userId, payload) {
   const set = clients.get(userId);
@@ -61,17 +67,19 @@ function isUserOnline(userId) {
 function initWebSocket(server) {
   const wss = new WebSocketServer({ server, path: '/ws', maxPayload: MAX_PAYLOAD });
 
-  wss.on('connection', (ws, req) => {
+  wss.on('connection', async (ws, req) => {
     let userId = null;
     try {
       const url = new URL(req.url, 'http://localhost');
       const token = url.searchParams.get('token');
       const payload = jwt.verify(token, JWT_SECRET);
+      if (await isSessionClosed(payload)) throw new Error('sesión cerrada');   // §358
       userId = payload.id;
     } catch {
       ws.close(4001, 'No autorizado');
       return;
     }
+    if (ws.readyState !== ws.OPEN) return;   // se cerró mientras se consultaba la base
 
     addClient(userId, ws);
     ws.send(JSON.stringify({ type: 'connected' }));
@@ -86,4 +94,4 @@ function initWebSocket(server) {
   return wss;
 }
 
-module.exports = { initWebSocket, sendToUser, isUserOnline };
+module.exports = { initWebSocket, sendToUser, isUserOnline, closeUserSockets };

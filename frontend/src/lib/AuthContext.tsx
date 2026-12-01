@@ -31,6 +31,9 @@ interface Ctx {
   logout(): void;
   /** Reemplaza el usuario de la sesión (p. ej. después de cambiar la foto), en memoria y en localStorage. */
   updateUser(u: User): void;
+  /** §358: cambia el token de la sesión (en memoria y en localStorage) sin tocar el usuario. Lo usa el cambio de
+   *  contraseña: el backend cierra las demás sesiones y manda uno nuevo para seguir con esta. */
+  replaceToken(t: string): void;
   token: string | null;
   user: User | null;
   /** §317: el mail está en ADMIN_EMAILS (is_admin de /auth/me). Solo muestra el panel; la API lo vuelve a controlar. */
@@ -157,8 +160,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAccount((a) => (a ? { ...a, avatar: u.avatar ?? null } : a));
   };
 
+  const replaceToken = (t: string) => { setToken(t); setT(t); };
+
   return (
-    <AuthContext.Provider value={{ user, token, loading, initializing, showAuthModal, authModalIntent, authModalTab, setAuthModalTab, openAuthModal, closeAuthModal, login, register, googleLogin, googleRegister, logout, updateUser, isAdmin, account }}>
+    <AuthContext.Provider value={{ user, token, loading, initializing, showAuthModal, authModalIntent, authModalTab, setAuthModalTab, openAuthModal, closeAuthModal, login, register, googleLogin, googleRegister, logout, updateUser, replaceToken, isAdmin, account }}>
       {children}
     </AuthContext.Provider>
   );

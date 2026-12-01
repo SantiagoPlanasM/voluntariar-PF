@@ -159,7 +159,7 @@ describe('AuthProvider: isAdmin (§317)', () => {
 // avatar de la cuenta en las barras. `user` es la persona que se registró: en una ONG o una empresa, sus iniciales
 // no son las de la organización (hallazgo C9 del 12/11). Un voluntario no tiene `account`.
 function AccountProbe() {
-  const { user, account, initializing, login, logout, updateUser } = useAuth();
+  const { user, account, initializing, login, logout, updateUser, token, replaceToken } = useAuth();
   if (initializing) return <p>verificando</p>;
   return (
     <>
@@ -167,6 +167,8 @@ function AccountProbe() {
       <button onClick={() => { void login('ana@example.com', 'x').catch(() => {}); }}>entrar</button>
       <button onClick={logout}>salir</button>
       <button onClick={() => updateUser({ ...user!, avatar: 'https://img.test/nueva.png' })}>foto</button>
+      <p>token: {token ?? 'ninguno'}</p>
+      <button onClick={() => replaceToken('tok-nuevo')}>token nuevo</button>
     </>
   );
 }
@@ -250,6 +252,19 @@ describe('AuthProvider: account, la organización de la cuenta (§335)', () => {
     await screen.findByText('Ana Suárez | Sustentando · https://img.test/logo.png');
     fireEvent.click(screen.getByRole('button', { name: 'foto' }));
     expect(screen.getByText('Ana Suárez | Sustentando · https://img.test/nueva.png')).toBeInTheDocument();
+  });
+
+  // §358: al cambiar la contraseña el backend cierra las demás sesiones y manda un token nuevo para seguir con esta.
+  test('replaceToken cambia el token (en memoria y en localStorage) sin tocar el usuario ni la organización', async () => {
+    reload({ user: ana, profile: ngoProfile });
+    await screen.findByText('Ana Suárez | Sustentando · https://img.test/logo.png');
+    expect(screen.getByText('token: tok-123')).toBeInTheDocument();
+    const calls = fetchMock.mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: 'token nuevo' }));
+    expect(screen.getByText('token: tok-nuevo')).toBeInTheDocument();
+    expect(localStorage.getItem('v_token')).toBe('tok-nuevo');
+    expect(screen.getByText('Ana Suárez | Sustentando · https://img.test/logo.png')).toBeInTheDocument();
+    expect(fetchMock.mock.calls.length).toBe(calls);
   });
 
   test('cambiar la foto de un voluntario no le inventa una organización', async () => {

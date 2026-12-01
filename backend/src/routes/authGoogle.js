@@ -7,7 +7,8 @@
 //   - Sin cuenta: el frontend muestra la pantalla de rol y manda /google/register con la MISMA credencial (dura una
 //     hora). No hay estado en el servidor entre los dos pasos: cada uno vuelve a verificar el token con Google.
 //   - Un mail que ya tiene cuenta (creada con contraseña) se vincula solo, si Google dice que el mail está verificado.
-//     Después se entra por `google_sub`, aunque el mail de Google cambie.
+//     Después se entra por `google_sub`, aunque el mail de Google cambie. Al vincularse, la contraseña anterior deja de
+//     servir (§358): el registro con contraseña no verifica el mail y podía haberlo hecho otra persona.
 //   - La cuenta creada con Google no tiene contraseña usable (la columna es NOT NULL: se guarda el hash de 32 bytes
 //     al azar que no se muestra). Si después quiere una, usa "¿Olvidaste tu contraseña?".
 // `googleAuth.verifyCredential` se llama por propiedad, para reemplazarla en los tests.
@@ -18,10 +19,14 @@ const { randomBytes } = require('node:crypto');
 const db = require('../db');
 const googleAuth = require('../lib/googleAuth');
 const { signToken } = require('../middleware/auth');
+const { closeOpenSockets } = require('../lib/sessions');
 const { isUniqueViolation } = require('../lib/dbErrors');
 const { createLimiter } = require('../lib/rateLimit');
 const { tooMany } = require('../lib/authCommon');
 const { validateSignup, createAccount } = require('../lib/accounts');
+
+/** Hash de 32 bytes al azar que nadie conoce: la columna es NOT NULL, pero con esto no se puede entrar con contraseña. */
+const unusablePassword = () => bcrypt.hash(randomBytes(32).toString('hex'), 10);
 
 const router = express.Router();
 
@@ -73,8 +78,15 @@ router.post('/google', async (req, res) => {
       // Compare-and-swap (regla 21): solo si sigue sin vincular. Si no cambió nada, se relee: vinculada a ESTA cuenta
       // de Google (otro pedido igual, a la vez) → entra; a otra → 409.
       try {
-        const upd = await db.run('UPDATE users SET google_sub=$1 WHERE id=$2 AND google_sub IS NULL', [google.sub, byEmail.id]);
-        if (upd.changes !== 1) {
+        // §358: la contraseña anterior deja de servir. El registro con contraseña no verifica el mail: si lo hizo otra
+        // persona antes que el dueño, sin esto los dos compartirían la cuenta. El dueño puede crear una nueva con
+        // "Olvidé mi contraseña" (llega a su mail). Mismo hash inservible que /google/register.
+        // También se cierran sus sesiones abiertas (lib/sessions.js): la del intruso no puede seguir hasta que venza.
+        const desde = Date.now();
+        const upd = await db.run('UPDATE users SET google_sub=$1, password=$3, sesiones_desde=$4 WHERE id=$2 AND google_sub IS NULL',
+          [google.sub, byEmail.id, await unusablePassword(), desde]);
+        if (upd.changes === 1) closeOpenSockets(byEmail.id);
+        else {
           const now = await db.get('SELECT google_sub FROM users WHERE id=$1', [byEmail.id]);
           if (now?.google_sub !== google.sub) return res.status(409).json({ error: ALREADY_LINKED });
         }
@@ -108,10 +120,9 @@ router.post('/google/register', async (req, res) => {
     const taken = await db.get('SELECT email, google_sub FROM users WHERE email=$1 OR google_sub=$2', [google.email, google.sub]);
     if (taken) return res.status(409).json({ error: taken.google_sub === google.sub ? ALREADY_LINKED : EMAIL_TAKEN });
 
-    const unusable = await bcrypt.hash(randomBytes(32).toString('hex'), 10);
     let user;
     try {
-      user = await createAccount({ name, email: google.email, passwordHash: unusable, role, apellido, googleSub: google.sub });
+      user = await createAccount({ name, email: google.email, passwordHash: await unusablePassword(), role, apellido, googleSub: google.sub });
     } catch (err) {
       // Dos registros a la vez pasan los dos el SELECT: el UNIQUE (email o google_sub) deja entrar a uno.
       if (isUniqueViolation(err)) return res.status(409).json({ error: EMAIL_TAKEN });

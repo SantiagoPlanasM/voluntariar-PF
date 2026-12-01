@@ -341,6 +341,7 @@ En este orden, salvo que el usuario diga otra cosa (orden propuesto, sin confirm
 
 1. [x] **Validación de ONG con panel de administración** (§317 backend, §318 frontend): pantalla "Validar la ONG", panel de admin e insignia azul. Falta que el usuario cargue `ADMIN_EMAILS` en Render (con un mail que ya tenga cuenta) y la pruebe en la interfaz.
    - [x] Hecho el 01/12 (§356): exigirle al admin haber entrado con Google (mail verificado). El registro con contraseña no verifica el mail: antes, un mail de `ADMIN_EMAILS` sin cuenta lo podía registrar cualquiera y quedaba como admin.
+   - [x] Hecho el 01/12 (§358): para cualquier cuenta, vincular Google por mail anula la contraseña anterior y cierra las sesiones abiertas (también al cambiar o recuperar la contraseña).
    - [x] **Pantalla de postulaciones** (§319; pedido del 11/11, fuera del orden): todas las de la ONG juntas, filtros, de a 50 y decisión en lote con tope de cupos, también para la coordinación. Falta la prueba del usuario en la interfaz.
 2. [x] **Iniciar sesión con Google** (§314): pantalla de rol la primera vez; un mail con cuenta se vincula solo si Google lo da por verificado. Con el Client ID cargado y probado por el usuario en producción el 10/11.
    - [x] **Fechas de los voluntariados y Calendar** (§315): inicio y fin opcionales, con hora opcional; Google Calendar y .ics en el detalle y en "Próximos". Las entrevistas ya lo tenían (§268).

@@ -4,6 +4,7 @@
 // (PUT /api/auth/me/password) y su mensaje se muestra tal cual; acá solo se chequea que la nueva esté repetida bien.
 import { useState } from 'react';
 import { api } from '../../lib/api';
+import { useAuth } from '../../lib/AuthContext';
 import { userMessage } from '../../lib/format';
 import { PasswordInput } from '../ui/PasswordInput';
 
@@ -16,6 +17,7 @@ export function PasswordSection() {
   const [form, setForm] = useState<typeof EMPTY | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const { replaceToken } = useAuth();
   const [done, setDone] = useState(false);
 
   const set = (k: keyof typeof EMPTY) => (e: React.ChangeEvent<HTMLInputElement>) => setForm(f => (f ? { ...f, [k]: e.target.value } : f));
@@ -26,7 +28,9 @@ export function PasswordSection() {
     setSaving(true);
     setError('');
     try {
-      await api.auth.changePassword(form.current, form.next);
+      // §358: el backend cierra las demás sesiones; esta sigue con el token nuevo.
+      const { token } = await api.auth.changePassword(form.current, form.next);
+      replaceToken(token);
       setForm(null);
       setDone(true);
     } catch (e) {

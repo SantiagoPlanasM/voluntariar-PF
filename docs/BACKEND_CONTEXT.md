@@ -106,8 +106,9 @@ const outcome = await db.transaction(async (tx) => {
 
 | Función (`middleware/auth.js`) | Comportamiento |
 |---|---|
-| `requireAuth` | Exige `Authorization: Bearer <token>`; si no verifica, 401. Deja el payload en `req.user` (`{ id, email, role, name }`) |
-| `optionalAuth` | Igual, pero nunca bloquea (endpoints públicos que personalizan si hay sesión) |
+| `requireAuth` | Exige `Authorization: Bearer <token>`; si no verifica, 401. Si el token es de antes de `users.sesiones_desde` (`lib/sessions.js`, una consulta por pedido), 401 "Tu sesión se cerró…". Deja el payload en `req.user` (`{ id, email, role, name, iat_ms, via? }`) |
+| `optionalAuth` | Igual, pero nunca bloquea (endpoints públicos que personalizan si hay sesión); una sesión cerrada cuenta como sin sesión |
+| `signToken(user, { via })` | Firma el JWT con `iat_ms` (§358) y `via: 'google'` si la sesión empezó con Google (lo exige el admin, §356) |
 | `requireRole(...roles)` | Después de `requireAuth`: 401 sin usuario, 403 con otro rol |
 | `signToken(user)` | JWT con `JWT_EXPIRES_IN` (7 días por defecto) y el secreto de `jwtSecret.js` |
 

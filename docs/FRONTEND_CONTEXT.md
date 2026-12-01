@@ -215,7 +215,8 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
 
 ## 4. Contextos y cliente HTTP
 
-- **`AuthContext`** (`useAuth`): `user`, `token`, `initializing`, `isAdmin`, `account`, `login`, `register`, `googleLogin`, `googleRegister`, `logout`, `updateUser`, `openAuthModal(mode)`, `closeAuthModal`.
+- **`AuthContext`** (`useAuth`): `user`, `token`, `initializing`, `isAdmin`, `account`, `login`, `register`, `googleLogin`, `googleRegister`, `logout`, `updateUser`, `replaceToken`, `openAuthModal(mode)`, `closeAuthModal`.
+  - `replaceToken(t)` (§358): cambia el token sin tocar el usuario. Lo usa `PasswordSection`: al cambiar la contraseña el backend cierra las demás sesiones y manda uno nuevo.
   - `isAdmin` sale de `is_admin` de `GET /auth/me`: al montar y, después de entrar (el login no lo trae), con un pedido aparte que no se espera. Una respuesta que llega después de `logout` no cuenta. Es cosmético: solo muestra el link al panel.
   - `account` es la organización de una ONG o una empresa: `{ name, avatar }`, de `profile.nombre` y `profile.foto_perfil` de `GET /auth/me`. Llega junto con `isAdmin` (mismo pedido, mismas reglas). Es `null` para un voluntario, hasta que responde `/auth/me` y si falla. `updateUser` (cambio de foto) le cambia el `avatar`; cambiar el nombre de la organización no lo actualiza hasta recargar. No se guarda en `localStorage`.
   - Al montar, revalida con `GET /auth/me`. Cierra la sesión **solo** ante un 401 o 404; con otros errores (por ejemplo, un 502 de Render dormido) conserva `v_user`.
