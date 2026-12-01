@@ -1,6 +1,6 @@
 // La lógica del formulario de alta y edición de voluntariados (CreateVoluntariado.tsx), sin la pantalla. Sacada en
 // §298 para bajar la complejidad del componente (PLAN_CIERRE §2) y poder probarla aislada; el comportamiento es el mismo.
-import type { MoneyUse, Project, ProjectDetail } from '../../lib/api';
+import type { MoneyUse, ProjectDetail, ProjectInput } from '../../lib/api';
 
 export const CATEGORIES = ['Medio Ambiente', 'Educación', 'Salud', 'Animales', 'Alimentación', 'Tecnología', 'Arte y Cultura', 'Deportes'];
 const ROLE_RE = /^[a-zA-ZáéíóúÁÉÍÓÚñÑüÜ\s\-/]{2,40}$/;
@@ -12,7 +12,13 @@ export type Form = {
   duration: string; hours_per_week: string; volunteers_needed: string; funding_goal: string; cost_per_person: string;
   /** §315: "AAAA-MM-DD" y "HH:MM" de los <input type="date|time">; "" = sin dato. */
   start_date: string; end_date: string; start_time: string; end_time: string;
+  /** §360: "Recibir postulaciones aunque esté completo". */
+  accepts_when_full: boolean;
 };
+/** Un rol del formulario (§360): los lugares como texto, tal cual el campo. */
+export type RoleDraft = { name: string; slots: string };
+/** El tope de cupos del backend (MAX_CUPOS de routes/projects.js). */
+export const MAX_SLOTS = 100000;
 export type Coords = { lat: number; lng: number } | null;
 
 export const EMPTY_FORM: Form = {
@@ -22,13 +28,17 @@ export const EMPTY_FORM: Form = {
   duration: '', hours_per_week: '',
   volunteers_needed: '', funding_goal: '', cost_per_person: '',
   start_date: '', end_date: '', start_time: '', end_time: '',
+  accepts_when_full: false,
 };
+
+/** La suma de los lugares de los roles (lo que no es número cuenta 0). Con roles, es el total (§360). */
+export const totalSlots = (roles: RoleDraft[]) => roles.reduce((s, r) => s + (Number.parseInt(r.slots) || 0), 0);
 
 // Lo que se manda al backend, igual para crear y para editar. Al editar, "sin valor" es null (el PUT es parcial:
 // un campo que no viene se conserva, así que para borrar la descripción completa o el lugar hay que mandar null).
 // `moneyUses` (§359) va siempre entero: el backend reemplaza la lista con la que llega.
-export function toBody(form: Form, roles: string[], requirements: string[], coords: Coords, editing: boolean,
-  moneyUses: MoneyUse[] = []): Partial<Project> {
+export function toBody(form: Form, roles: RoleDraft[], requirements: string[], coords: Coords, editing: boolean,
+  moneyUses: MoneyUse[] = []): ProjectInput {
   const none = editing ? null : undefined;
   return {
     title: form.title.trim(),
@@ -43,10 +53,12 @@ export function toBody(form: Form, roles: string[], requirements: string[], coor
     type: form.type,
     duration: form.type === 'fugaz' ? form.duration.trim() : undefined,
     hours_per_week: form.type === 'sostenido' ? Number.parseInt(form.hours_per_week) : undefined,
-    volunteers_needed: Number.parseInt(form.volunteers_needed),
+    // §360: con roles, el total es la suma de sus lugares (el backend la calcula igual).
+    volunteers_needed: roles.length ? totalSlots(roles) : Number.parseInt(form.volunteers_needed),
     funding_goal: Number.parseFloat(form.funding_goal) || 0,
     cost_per_person: Number.parseFloat(form.cost_per_person) || 0,
-    roles_needed: roles,
+    roles_needed: roles.map((r) => ({ name: r.name, slots: Number.parseInt(r.slots) })),
+    accepts_when_full: form.accepts_when_full,
     requirements,
     money_uses: moneyUses,
     // §315: cuándo. Lo vacío no se manda al crear y va null al editar (para poder borrarlo).
@@ -58,7 +70,7 @@ export function toBody(form: Form, roles: string[], requirements: string[], coor
 }
 
 // El formulario precargado con un voluntariado ya publicado (editar, §255).
-export function fromProject(p: ProjectDetail): { form: Form; roles: string[]; requirements: string[]; coords: Coords; moneyUses: MoneyUse[] } {
+export function fromProject(p: ProjectDetail): { form: Form; roles: RoleDraft[]; requirements: string[]; coords: Coords; moneyUses: MoneyUse[] } {
   const num = (n: number | null | undefined) => (n ? String(n) : '');
   return {
     form: {
@@ -68,8 +80,11 @@ export function fromProject(p: ProjectDetail): { form: Form; roles: string[]; re
       duration: p.duration ?? '', hours_per_week: num(p.hours_per_week),
       volunteers_needed: num(p.volunteers_needed), funding_goal: num(p.funding_goal), cost_per_person: num(p.cost_per_person),
       start_date: p.start_date ?? '', end_date: p.end_date ?? '', start_time: p.start_time ?? '', end_time: p.end_time ?? '',
+      accepts_when_full: p.accepts_when_full ?? false,
     },
-    roles: p.roles_needed ?? [],
+    // §360: los lugares de cada rol; si no vinieran (solo los nombres), 1 lugar cada uno.
+    roles: p.roles?.map((r) => ({ name: r.name, slots: String(r.slots) }))
+      ?? (p.roles_needed ?? []).map((name) => ({ name, slots: '1' })),
     requirements: p.requirements ?? [],
     coords: p.latitude != null && p.longitude != null ? { lat: Number(p.latitude), lng: Number(p.longitude) } : null,
     moneyUses: p.money_uses ?? [],
@@ -77,10 +92,10 @@ export function fromProject(p: ProjectDetail): { form: Form; roles: string[]; re
 }
 
 // Solo los campos que cambiaron respecto de lo que se cargó (para no reescribir lo que la ONG no tocó).
-export function changedFields(body: Partial<Project>, initial: Partial<Project>): Partial<Project> {
+export function changedFields(body: ProjectInput, initial: ProjectInput): ProjectInput {
   return Object.fromEntries(
-    Object.entries(body).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(initial[k as keyof Project])),
-  ) as Partial<Project>;
+    Object.entries(body).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(initial[k as keyof ProjectInput])),
+  ) as ProjectInput;
 }
 
 function validateBasics(form: Form, e: Record<string, string>) {
@@ -108,9 +123,14 @@ function validateDetails(form: Form, coords: Coords, e: Record<string, string>) 
   validateSchedule(form, e);
 }
 
-function validatePeople(form: Form, e: Record<string, string>) {
-  if (!isPositiveInt(form.volunteers_needed))
+function validatePeople(form: Form, roles: RoleDraft[], e: Record<string, string>) {
+  // §360: con roles, el total es la suma de sus lugares: se valida cada rol y no el total.
+  if (roles.length) {
+    if (roles.some((r) => !isPositiveInt(r.slots) || Number.parseInt(r.slots) > MAX_SLOTS))
+      e.role_slots = `Cada rol necesita de 1 a ${MAX_SLOTS} lugares`;
+  } else if (!isPositiveInt(form.volunteers_needed)) {
     e.volunteers_needed = '¿Cuántos voluntarios necesitás?';
+  }
 }
 
 // §315: las mismas reglas que el backend (routes/projects.js, scheduleError). Las fechas "AAAA-MM-DD" y las horas
@@ -126,12 +146,12 @@ function validateSchedule({ start_date: sd, end_date: ed, start_time: st, end_ti
 /** Los pasos del alta (DESIGN.md → Crear un voluntariado, T8). */
 export const STEP_TITLES = ['Lo básico', 'Cuándo y dónde', 'Personas', 'Dinero', 'Revisar'] as const;
 
-/** Los errores del paso (1: lo básico; 2: cuándo y dónde; 3: personas; 4 y 5: nada), por campo. */
-export function validateStep(step: number, form: Form, coords: Coords): Record<string, string> {
+/** Los errores del paso (1: lo básico; 2: cuándo y dónde; 3: personas, con los roles; 4 y 5: nada), por campo. */
+export function validateStep(step: number, form: Form, coords: Coords, roles: RoleDraft[] = []): Record<string, string> {
   const e: Record<string, string> = {};
   if (step === 1) validateBasics(form, e);
   if (step === 2) validateDetails(form, coords, e);
-  if (step === 3) validatePeople(form, e);
+  if (step === 3) validatePeople(form, roles, e);
   return e;
 }
 

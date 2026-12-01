@@ -639,6 +639,24 @@ async function migrate() {
       orden       INTEGER NOT NULL DEFAULT 0,
       created_at  ${NOW}
     )`);
+  // §360 (2026-12-01): cupos por rol. `enrollments.rol_id` es el rol que eligió quien se postuló o que le asignó la ONG
+  // (null = "Donde haga falta"); cuenta solo si el rol sigue en `project_roles` del voluntariado. Y si el voluntariado
+  // recibe postulaciones aunque esté completo (quedan pendientes hasta que haya lugar).
+  await addColumnIfNotExists('enrollments', 'rol_id', 'TEXT REFERENCES roles(id) ON DELETE SET NULL');
+  await addColumnIfNotExists('projects', 'recibe_si_completo', `${BOOL} NOT NULL DEFAULT false`);
+  // Con roles, el total es la suma de sus lugares. Los voluntariados de antes tienen cada rol con cantidad 1 (el
+  // default): se emparejan una vez. Si la suma pasa el total, el total sube (nunca baja de los aprobados); si no llega,
+  // la diferencia va al primer rol por nombre. Ya parejos (todo lo que guarda la API desde §360), no cambia nada.
+  const sumaRoles = 'SELECT SUM(x.cantidad) FROM project_roles x WHERE x.project_id';
+  await db.query(`UPDATE projects SET cupos = (${sumaRoles} = projects.id)
+                  WHERE (${sumaRoles} = projects.id) > cupos`);
+  await db.query(`UPDATE project_roles SET cantidad = cantidad
+                    + (SELECT p.cupos FROM projects p WHERE p.id = project_roles.project_id)
+                    - (${sumaRoles} = project_roles.project_id)
+                  WHERE (${sumaRoles} = project_roles.project_id)
+                        < (SELECT p.cupos FROM projects p WHERE p.id = project_roles.project_id)
+                    AND rol_id = (SELECT pr.rol_id FROM project_roles pr JOIN roles r ON r.id = pr.rol_id
+                                  WHERE pr.project_id = project_roles.project_id ORDER BY r.nombre LIMIT 1)`);
 
   // ── Índices ───────────────────────────────────────────────────────────────
   console.log('\n🔍 Creando índices...');

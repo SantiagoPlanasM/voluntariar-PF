@@ -2,7 +2,7 @@
 // complejidad de CreateVoluntariado.tsx). Son tests de caracterización: fijan lo que ya hacía el componente.
 import { describe, test, expect } from 'vitest';
 import type { ProjectDetail } from '../../lib/api';
-import { EMPTY_FORM, toBody, fromProject, changedFields, validateStep, roleError, reqError, type Form } from './projectForm';
+import { EMPTY_FORM, toBody, fromProject, changedFields, validateStep, roleError, reqError, totalSlots, type Form } from './projectForm';
 
 const form = (over: Partial<Form> = {}): Form => ({
   ...EMPTY_FORM, title: 'Limpieza del río', description: 'Juntamos residuos en la costanera', location: 'Córdoba',
@@ -67,8 +67,8 @@ describe('roleError y reqError', () => {
 
 describe('toBody, fromProject y changedFields', () => {
   test('alta: sin valor es undefined; remoto sin lugar es "Remoto" y sin coordenadas', () => {
-    const b = toBody(form({ modality: 'remoto', location: '', full_description: ' ' }), ['Guía'], ['Ropa'], { lat: 1, lng: 2 }, false);
-    expect(b).toMatchObject({ location: 'Remoto', latitude: undefined, longitude: undefined, full_description: undefined, roles_needed: ['Guía'], requirements: ['Ropa'] });
+    const b = toBody(form({ modality: 'remoto', location: '', full_description: ' ' }), [{ name: 'Guía', slots: '10' }], ['Ropa'], { lat: 1, lng: 2 }, false);
+    expect(b).toMatchObject({ location: 'Remoto', latitude: undefined, longitude: undefined, full_description: undefined, roles_needed: [{ name: 'Guía', slots: 10 }], requirements: ['Ropa'] });
     expect(b.volunteers_needed).toBe(10);
     expect(b.funding_goal).toBe(0);
   });
@@ -85,7 +85,7 @@ describe('toBody, fromProject y changedFields', () => {
     const r = fromProject(p);
     expect(r.form).toMatchObject({ title: 'T', modality: 'hibrido', hours_per_week: '4', funding_goal: '', cost_per_person: '500' });
     expect(r.coords).toEqual({ lat: -31.4, lng: -64.2 });
-    expect(r.roles).toEqual(['Guía']);
+    expect(r.roles).toEqual([{ name: 'Guía', slots: '1' }]);   // sin `roles` (lista vieja): 1 lugar
     expect(fromProject({ ...p, latitude: null } as unknown as ProjectDetail).coords).toBeNull();
   });
 
@@ -131,5 +131,47 @@ describe('fechas y horas del voluntariado', () => {
     expect([f.start_date, f.end_date, f.start_time, f.end_time]).toEqual(['2026-12-05', '', '09:00', '']);
     const full = fromProject({ ...p, end_date: '2026-12-06', end_time: '12:00' } as unknown as ProjectDetail).form;
     expect([full.end_date, full.end_time]).toEqual(['2026-12-06', '12:00']);
+  });
+});
+
+// §360: cupos por rol. Con roles, el total es la suma de sus lugares; el interruptor "Recibir postulaciones aunque esté
+// completo" va en el paso Personas.
+describe('cupos por rol (§360)', () => {
+  test('toBody: cada rol con sus lugares, el total es la suma y va el interruptor', () => {
+    const b = toBody(form({ volunteers_needed: '99', accepts_when_full: true }),
+      [{ name: 'Cocinero', slots: '2' }, { name: 'Chofer', slots: '3' }], [], null, false);
+    expect(b.roles_needed).toEqual([{ name: 'Cocinero', slots: 2 }, { name: 'Chofer', slots: 3 }]);
+    expect(b.volunteers_needed).toBe(5);
+    expect(b.accepts_when_full).toBe(true);
+    // Sin roles, el total del campo, como antes.
+    const none = toBody(form({ volunteers_needed: '7' }), [], [], null, false);
+    expect(none.volunteers_needed).toBe(7);
+    expect(none.roles_needed).toEqual([]);
+    expect(none.accepts_when_full).toBe(false);
+  });
+
+  test('fromProject: los lugares de cada rol y el interruptor', () => {
+    const p = { title: 'T', type: 'fugaz', volunteers_needed: 5, roles_needed: ['Chofer', 'Cocinero'], accepts_when_full: true,
+      roles: [{ id: 'r1', name: 'Chofer', slots: 3, filled: 1 }, { id: 'r2', name: 'Cocinero', slots: 2, filled: 0 }] } as unknown as ProjectDetail;
+    const r = fromProject(p);
+    expect(r.roles).toEqual([{ name: 'Chofer', slots: '3' }, { name: 'Cocinero', slots: '2' }]);
+    expect(r.form.accepts_when_full).toBe(true);
+    expect(fromProject({ ...p, accepts_when_full: undefined } as unknown as ProjectDetail).form.accepts_when_full).toBe(false);
+  });
+
+  test('paso 3 con roles: no pide el total, pero cada rol necesita de 1 a 100000 lugares', () => {
+    const roles = (slots: string) => [{ name: 'Cocinero', slots: '2' }, { name: 'Chofer', slots }];
+    expect(validateStep(3, form({ volunteers_needed: '' }), null, roles('1'))).toEqual({});
+    for (const v of ['', '0', 'x', '-1', '100001']) {
+      expect(validateStep(3, form({ volunteers_needed: '' }), null, roles(v))).toEqual({ role_slots: 'Cada rol necesita de 1 a 100000 lugares' });
+    }
+    expect(validateStep(3, form({ volunteers_needed: '' }), null, roles('100000'))).toEqual({});
+    expect(validateStep(3, form({ volunteers_needed: '' }), null, [])).toEqual({ volunteers_needed: '¿Cuántos voluntarios necesitás?' });
+  });
+
+  test('totalSlots: la suma de los lugares (lo que no es número cuenta 0)', () => {
+    expect(totalSlots([{ name: 'A', slots: '2' }, { name: 'B', slots: '3' }])).toBe(5);
+    expect(totalSlots([{ name: 'A', slots: '' }, { name: 'B', slots: '4' }])).toBe(4);
+    expect(totalSlots([])).toBe(0);
   });
 });

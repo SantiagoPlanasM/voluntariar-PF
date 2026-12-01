@@ -115,7 +115,8 @@ describe('Postulaciones de toda la ONG y decisión en lote (§319)', () => {
       assert.equal(e.cv_url, undefined, 'el public_id del CV no sale');
       assert.equal(r.body.enrollments.find((x) => x.id === rejected).phone, null, 'rechazada: sin teléfono');
       const p = r.body.projects.find((x) => x.id === mine);
-      assert.deepEqual(p, { id: mine, title: 'Huerta del lote', status: 'active', volunteers_needed: 5, current_volunteers: 0 });
+      assert.deepEqual(p, { id: mine, title: 'Huerta del lote', status: 'active', volunteers_needed: 5, current_volunteers: 0,
+        accepts_when_full: false, roles: [] });   // §360: el interruptor y los roles (sin roles: [])
       assert.ok(r.body.projects.every((x) => x.id !== foreign));
     });
 

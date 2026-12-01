@@ -12,6 +12,12 @@ const { checkText, firstError, parsePhone } = require('../lib/inputs');
 const { ngoAccess, projectAccess, canManageEnrollments, managedNgoOfEnrollment } = require('../lib/ngoAccess');
 const crypto = require('node:crypto');
 const { verifiedSql } = require('../lib/ngoValidation');   // T12 (§347): la insignia de la ONG
+const {
+  roleSlots, lockProject, roleOverflow, RoleFullError, ENROLLMENT_ROLE_COLS, ENROLLMENT_ROLE_JOIN,
+  MANAGED_PROJECT_COLS, managedProjects,
+} = require('../lib/roleSlots');   // §360: cupos por rol
+
+const ROLE_NOT_IN_PROJECT = 'Ese rol no es de este voluntariado';
 
 const APP_URL = process.env.APP_URL || 'http://localhost:5173';
 
@@ -54,19 +60,31 @@ const MAX_HORAS = 10000;
 // ── POST /api/enrollments ─────────────────────────────────────────────────
 router.post('/', requireAuth, requireRole('volunteer'), async (req, res) => {
   try {
-    const { project_id, message } = req.body;
+    const { project_id, message, role_id } = req.body;
     if (!project_id) return res.status(400).json({ error: 'project_id requerido' });
     const phone = parsePhone(req.body.phone);   // §291: opcional
     if (phone.error) return res.status(400).json({ error: phone.error });
 
     const project = await db.get(
-      'SELECT id, titulo, cupos, cupos_ocupados FROM projects WHERE id=$1 AND status=$2',
+      'SELECT id, titulo, cupos, cupos_ocupados, recibe_si_completo FROM projects WHERE id=$1 AND status=$2',
       [project_id, 'active']
     );
     if (!project) return res.status(404).json({ error: 'Proyecto no encontrado o inactivo' });
 
-    if (project.cupos_ocupados >= project.cupos)
-      return res.status(409).json({ error: 'El proyecto no tiene cupos disponibles' });
+    // §360: un rol del voluntariado, o ninguno ("Donde haga falta": role_id ausente o null).
+    let role = null;
+    if (role_id != null) {
+      role = typeof role_id === 'string' ? (await roleSlots(db, project_id)).find((r) => r.id === role_id) : null;
+      if (!role) return res.status(400).json({ error: ROLE_NOT_IN_PROJECT });
+    }
+    // Completo: no se puede postular, salvo que la ONG prendiera "Recibir postulaciones aunque esté completo" (queda
+    // pendiente; para aprobar hace falta lugar). Lo mismo con el rol elegido.
+    if (!project.recibe_si_completo) {
+      if (project.cupos_ocupados >= project.cupos)
+        return res.status(409).json({ error: 'El proyecto no tiene cupos disponibles' });
+      if (role && role.filled >= role.slots)
+        return res.status(409).json({ error: `El rol "${role.name}" está completo` });
+    }
 
     // Verificar duplicado antes de insertar (evita race condition parcial)
     const already = await db.get(
@@ -76,14 +94,14 @@ router.post('/', requireAuth, requireRole('volunteer'), async (req, res) => {
     if (already) return res.status(409).json({ error: 'Ya estás inscripto en este proyecto' });
 
     await db.run(
-      `INSERT INTO enrollments (user_id, project_id, status, mensaje, telefono)
-       VALUES ($1,$2,'pending',$3,$4)`,
-      [req.user.id, project_id, message || null, phone.value]
+      `INSERT INTO enrollments (user_id, project_id, status, mensaje, telefono, rol_id)
+       VALUES ($1,$2,'pending',$3,$4,$5)`,
+      [req.user.id, project_id, message || null, phone.value, role?.id ?? null]
     );
 
     const enrollment = await db.get(
       `SELECT id, user_id, project_id, status, mensaje AS message, telefono AS phone,
-              horas_realizadas, created_at, updated_at
+              horas_realizadas, created_at, updated_at, rol_id AS role_id
        FROM enrollments WHERE user_id=$1 AND project_id=$2`,
       [req.user.id, project_id]
     );
@@ -162,11 +180,12 @@ router.get('/project/:projectId', requireAuth, requireRole('ngo', 'volunteer'), 
              e.horas_realizadas AS hours_logged, e.created_at, e.updated_at,
              u.name AS volunteer_name, u.email AS volunteer_email,
              u.avatar AS volunteer_avatar, u.bio AS volunteer_bio,
-             v.cv_url, ${INTERVIEW_COLS}
+             v.cv_url, ${INTERVIEW_COLS}, ${ENROLLMENT_ROLE_COLS}
       FROM enrollments e
       JOIN users u ON u.id = e.user_id
       LEFT JOIN voluntarios v ON v.user_id = e.user_id
       ${INTERVIEW_JOIN}
+      ${ENROLLMENT_ROLE_JOIN}
       WHERE e.project_id = $1
     `;
     const params = [req.params.projectId];
@@ -222,22 +241,23 @@ router.get('/ngo', requireAuth, requireRole('ngo', 'volunteer'), async (req, res
               e.horas_realizadas AS hours_logged, e.created_at, e.updated_at,
               u.name AS volunteer_name, u.email AS volunteer_email,
               u.avatar AS volunteer_avatar, u.bio AS volunteer_bio,
-              v.cv_url, p.titulo AS project_title, ${INTERVIEW_COLS}
+              v.cv_url, p.titulo AS project_title, ${INTERVIEW_COLS}, ${ENROLLMENT_ROLE_COLS}
        FROM enrollments e
        JOIN projects p ON p.id = e.project_id
        JOIN users u ON u.id = e.user_id
        LEFT JOIN voluntarios v ON v.user_id = e.user_id
        ${INTERVIEW_JOIN}
+       ${ENROLLMENT_ROLE_JOIN}
        WHERE p.ngo_id = $1
        ORDER BY e.created_at DESC, e.id DESC
        LIMIT $2`,
       [ngoId, limit + 1]);
     const projects = await db.all(
-      `SELECT id, titulo, status, cupos, cupos_ocupados FROM projects WHERE ngo_id=$1 ORDER BY created_at DESC, id DESC`, [ngoId]);
+      `SELECT ${MANAGED_PROJECT_COLS} FROM projects WHERE ngo_id=$1 ORDER BY created_at DESC, id DESC`, [ngoId]);
     res.json({
       ngo: { id: ngo.id, name: ngo.nombre },
-      projects: projects.map((p) => ({ id: p.id, title: p.titulo, status: p.status,
-        volunteers_needed: Number(p.cupos) || 0, current_volunteers: Number(p.cupos_ocupados) || 0 })),
+      // Cada voluntariado con sus cupos, sus roles (lugares y aprobados) y el interruptor (§360).
+      projects: await managedProjects(db, projects),
       enrollments: rows.slice(0, limit).map(fmtManaged),
       truncated: rows.length > limit,
     });
@@ -283,6 +303,7 @@ router.post('/bulk', requireAuth, requireRole('ngo', 'volunteer'), async (req, r
       if (!managed(id)) { results.push({ id, outcome: 'not_found' }); continue; }
       const e = byId.get(id);
       let outcome = e.status === status ? 'unchanged' : await applyDecision(e, status);
+      if (outcome instanceof RoleFullError) outcome = 'full';   // §360: sin lugar en su rol, sigue pendiente
       if (outcome === 'stale') {
         const current = await db.get('SELECT status FROM enrollments WHERE id=$1', [id]);
         if (current?.status === status) outcome = 'unchanged';
@@ -328,7 +349,7 @@ function fmtManaged(row) {
  * esto, dos requests concurrentes (doble click, reintento) leen el mismo estado y suman/restan el cupo dos veces — bug
  * propio de Postgres (pool de conexiones). Notificaciones y emails van DESPUÉS del COMMIT: son "best effort" y una query
  * fallida dentro de una transacción de Postgres la aborta entera.
- * @returns {'applied' | 'full' | 'stale'}
+ * @returns {'applied' | 'full' | 'stale' | RoleFullError} el error cuando el rol de la postulación está completo (§360).
  */
 async function applyDecision(enrollment, status) {
   const oldStatus = enrollment.status;
@@ -349,6 +370,10 @@ async function applyDecision(enrollment, status) {
         [enrollment.project_id]
       );
       if (slot.changes === 0) throw new NoCapacityError(); // → ROLLBACK: la inscripción sigue como estaba
+      // §360: y el rol, si tiene, también tiene que tener lugar. El UPDATE de arriba tomó la fila del proyecto: otra
+      // aprobación del mismo rol espera y su conteo ve esta (lib/roleSlots.js).
+      const fullRole = await roleOverflow(tx, enrollment.id);
+      if (fullRole) throw new RoleFullError(fullRole);
     } else if (status === 'rejected' && oldStatus === 'approved') {
       await tx.run(RELEASE_SLOT_SQL, [enrollment.project_id]);
     }
@@ -360,6 +385,7 @@ async function applyDecision(enrollment, status) {
     return 'applied';
   }).catch((err) => {
     if (err instanceof NoCapacityError) return 'full';
+    if (err instanceof RoleFullError) return err;   // PATCH muestra el nombre del rol; el lote lo cuenta como 'full'
     throw err;
   });
 }
@@ -417,6 +443,7 @@ router.patch('/:id', requireAuth, requireRole('ngo', 'volunteer'), async (req, r
     if (outcome === 'full') {
       return res.status(409).json({ error: 'El proyecto no tiene cupos disponibles' });
     }
+    if (outcome instanceof RoleFullError) return res.status(409).json({ error: outcome.message });   // §360
 
     if (outcome === 'stale') {
       // Otro request cambió el estado entre mi lectura y mi UPDATE.
@@ -432,6 +459,53 @@ router.patch('/:id', requireAuth, requireRole('ngo', 'volunteer'), async (req, r
   } catch (err) {
     console.error('PATCH /enrollments/:id error:', err);
     res.status(500).json({ error: 'Error al actualizar inscripción' });
+  }
+});
+
+// ── PATCH /api/enrollments/:id/role { role_id } ───────────────────────────
+// §360: la ONG asigna, cambia o saca (role_id null = "Donde haga falta") el rol de una postulación pendiente o aprobada.
+// Mismo acceso que decidirla: la dueña o la coordinación (managedNgoOfEnrollment). A una aprobada no se la puede pasar a un
+// rol completo: el cambio es un compare-and-swap sobre el estado leído y, si está aprobada, después se toma la fila del
+// proyecto y se cuenta (el mismo orden que una aprobación: primero la postulación, después el proyecto).
+router.patch('/:id/role', requireAuth, requireRole('ngo', 'volunteer'), async (req, res) => {
+  try {
+    const ngoId = await managedNgoOfEnrollment(req.user.id, req.params.id);
+    const enrollment = ngoId && await db.get(
+      `SELECT e.id, e.project_id, e.status FROM enrollments e JOIN projects p ON p.id = e.project_id
+       WHERE e.id = $1 AND p.ngo_id = $2`, [req.params.id, ngoId]);
+    if (!enrollment) return res.status(404).json({ error: 'Inscripción no encontrada o sin permiso' });
+
+    const roleId = req.body?.role_id;
+    if (roleId === undefined) return res.status(400).json({ error: 'Falta el rol (role_id; null es "Donde haga falta")' });
+    let role = null;
+    if (roleId !== null) {
+      role = typeof roleId === 'string' ? (await roleSlots(db, enrollment.project_id)).find((r) => r.id === roleId) : null;
+      if (!role) return res.status(400).json({ error: ROLE_NOT_IN_PROJECT });
+    }
+    if (enrollment.status !== 'pending' && enrollment.status !== 'approved')
+      return res.status(409).json({ error: 'Solo se puede cambiar el rol de una postulación pendiente o aprobada' });
+
+    const outcome = await db.transaction(async (tx) => {
+      const swap = await tx.run('UPDATE enrollments SET rol_id=$1, updated_at=CURRENT_TIMESTAMP WHERE id=$2 AND status=$3',
+        [role?.id ?? null, enrollment.id, enrollment.status]);
+      if (swap.changes === 0) return 'stale';
+      if (enrollment.status === 'approved' && role) {
+        await lockProject(tx, enrollment.project_id);
+        const fullRole = await roleOverflow(tx, enrollment.id);
+        if (fullRole) throw new RoleFullError(fullRole);   // → ROLLBACK: sigue con el rol que tenía
+      }
+      return 'applied';
+    }).catch((err) => {
+      if (err instanceof RoleFullError) return err;
+      throw err;
+    });
+    if (outcome instanceof RoleFullError) return res.status(409).json({ error: outcome.message });
+    if (outcome === 'stale')
+      return res.status(409).json({ error: 'La postulación cambió mientras la editabas. Actualizá la pantalla e intentá de nuevo.' });
+    res.json({ enrollment: { id: enrollment.id, role_id: role?.id ?? null, role_name: role?.name ?? null } });
+  } catch (err) {
+    console.error('PATCH /enrollments/:id/role error:', err);
+    res.status(500).json({ error: 'Error al cambiar el rol' });
   }
 });
 

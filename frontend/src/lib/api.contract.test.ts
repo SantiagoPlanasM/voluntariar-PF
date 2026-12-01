@@ -56,6 +56,11 @@ const CASES: Case[] = [
   ['enrollments.manage (un coordinador)', () => api.enrollments.manage('ngo/1'), 'GET', '/enrollments/ngo?ngo_id=ngo%2F1'],
   ['enrollments.bulk (campos "ids" y "status")', () => api.enrollments.bulk(['e1', 'e2'], 'approved'), 'POST', '/enrollments/bulk',
     { ids: ['e1', 'e2'], status: 'approved' }],
+  // cupos por rol (§360)
+  ['enrollments.setRole (campo "role_id")', () => api.enrollments.setRole('e1', 'r1'), 'PATCH', '/enrollments/e1/role', { role_id: 'r1' }],
+  ['enrollments.setRole ("Donde haga falta" = null)', () => api.enrollments.setRole('e1', null), 'PATCH', '/enrollments/e1/role', { role_id: null }],
+  ['projects.addSlot (a un rol)', () => api.projects.addSlot('p1', 'r1'), 'POST', '/projects/p1/slots', { role_id: 'r1' }],
+  ['projects.addSlot (sin roles)', () => api.projects.addSlot('p1'), 'POST', '/projects/p1/slots', {}],
   // equipo de la ONG (§294–§296)
   ['team.members', () => api.team.members(), 'GET', '/equipo/miembros'],
   ['team.invite', () => api.team.invite('a@b.com', 'coordinator'), 'POST', '/equipo/miembros', { email: 'a@b.com', role: 'coordinator' }],

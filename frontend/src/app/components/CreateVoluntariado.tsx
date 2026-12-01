@@ -6,7 +6,7 @@
 import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { ArrowLeft, Plus, X, AlertCircle, Zap, Sprout, MapPin, Laptop, Globe } from 'lucide-react';
-import { api, type FeedProject, type ImagePosition, type MoneyUse, type Project } from '../../lib/api';
+import { api, type FeedProject, type ImagePosition, type MoneyUse, type Project, type ProjectInput } from '../../lib/api';
 import { useAuth } from '../../lib/AuthContext';
 import { LocationPicker } from './LocationPicker';
 import { LoadError, describeLoadError } from './LoadError';
@@ -19,7 +19,7 @@ import { Button, IconButton } from '../ui/Button';
 import { PROFILE_FIELD } from '../ui/fieldStyles';
 import {
   CATEGORIES, EMPTY_FORM, STEP_TITLES, toBody, fromProject, changedFields, validateStep as validate,
-  roleError as checkRole, reqError as checkReq, moneyUseError, MAX_MONEY_USES, type Coords, type Form,
+  roleError as checkRole, reqError as checkReq, moneyUseError, MAX_MONEY_USES, MAX_SLOTS, totalSlots, type Coords, type Form, type RoleDraft,
 } from '../volunteering/projectForm';
 import { loadDraft, saveDraft, clearDraft } from '../volunteering/projectDraft';
 
@@ -59,7 +59,7 @@ export function CreateVoluntariado() {
   const [draft] = useState(() => (!editing && userId ? loadDraft(userId) : null));
   const [restored, setRestored] = useState(!!draft);
 
-  const initialBody = useRef<Partial<Project>>({});
+  const initialBody = useRef<ProjectInput>({});
   const loaded = useRef<Partial<Project>>({});
   const scrollTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(scrollTimer.current), []);
@@ -71,7 +71,7 @@ export function CreateVoluntariado() {
   const [form, setForm] = useState<Form>(draft?.form ?? EMPTY_FORM);
   // Lugar en el mapa (opcional). Antes no se mandaba nunca: el mapa ponía el voluntariado en un punto inventado.
   const [coords, setCoords]       = useState<Coords>(draft?.coords ?? null);
-  const [roles, setRoles]         = useState<string[]>(draft?.roles ?? []);
+  const [roles, setRoles]         = useState<RoleDraft[]>(draft?.roles ?? []);
   const [requirements, setReqs]   = useState<string[]>(draft?.requirements ?? []);
   const [moneyUses, setMoneyUses] = useState<MoneyUse[]>(draft?.moneyUses ?? []);   // §359: a qué se destina el dinero
   // §282: la foto elegida (se sube después de guardar) y la actual, al editar.
@@ -122,7 +122,7 @@ export function CreateVoluntariado() {
   const [roleError, setRoleError]   = useState('');
   const [reqError, setReqError]     = useState('');
 
-  const set = (k: keyof Form, v: string) => {
+  const set = (k: keyof Form, v: string | boolean) => {
     setForm(f => ({ ...f, [k]: v }));
     setErrors(e => ({ ...e, [k]: '' }));
   };
@@ -135,9 +135,9 @@ export function CreateVoluntariado() {
 
   const addRole = (value?: string) => {
     const val = (value ?? newRole).trim();
-    const error = checkRole(val, roles);
+    const error = checkRole(val, roles.map(r => r.name));
     if (error) { setRoleError(error); return; }
-    setRoles(r => [...r, val]); setNewRole(''); setRoleError('');
+    setRoles(r => [...r, { name: val, slots: '1' }]); setNewRole(''); setRoleError('');
   };
 
   const addReq = (value?: string) => {
@@ -149,7 +149,7 @@ export function CreateVoluntariado() {
   };
 
   // Los errores de un paso (volunteering/projectForm, §298).
-  const validateStep = (s: number) => validate(s, form, coords);
+  const validateStep = (s: number) => validate(s, form, coords, roles);
 
   const showErrors = (errs: Record<string, string>) => {
     setErrors(errs);
@@ -431,11 +431,28 @@ export function CreateVoluntariado() {
         {step === 3 && (
           <>
             <section aria-label="Cupos y costo" className={BLOCK}>
-              <div id="field-volunteers_needed">
-                <label htmlFor="crear-voluntarios" className={LABEL}>Voluntarios necesarios</label>
-                <input id="crear-voluntarios" className={field('volunteers_needed')} type="number" min="1" placeholder="Ej: 20"
-                  aria-label="Voluntarios necesarios" value={form.volunteers_needed} onChange={e => set('volunteers_needed', e.target.value)} />
-                {err('volunteers_needed')}
+              {roles.length > 0 ? (
+                // §360: con roles, el total es la suma de los lugares de cada rol (se cargan en "Roles", abajo).
+                <div>
+                  <p className={LABEL}>Voluntarios necesarios</p>
+                  <p className="text-[15px] text-ink"><span className="font-semibold">{totalSlots(roles)}</span> · la suma de los lugares de cada rol</p>
+                </div>
+              ) : (
+                <div id="field-volunteers_needed">
+                  <label htmlFor="crear-voluntarios" className={LABEL}>Voluntarios necesarios</label>
+                  <input id="crear-voluntarios" className={field('volunteers_needed')} type="number" min="1" placeholder="Ej: 20"
+                    aria-label="Voluntarios necesarios" value={form.volunteers_needed} onChange={e => set('volunteers_needed', e.target.value)} />
+                  {err('volunteers_needed')}
+                </div>
+              )}
+              <div className="flex items-start gap-3">
+                <input id="crear-recibe-completo" type="checkbox" checked={form.accepts_when_full}
+                  onChange={e => set('accepts_when_full', e.target.checked)} aria-describedby="crear-recibe-completo-ayuda"
+                  className="w-5 h-5 mt-0.5 flex-shrink-0" />
+                <div>
+                  <label htmlFor="crear-recibe-completo" className="block text-[15px] text-ink cursor-pointer">Recibir postulaciones aunque esté completo</label>
+                  <p id="crear-recibe-completo-ayuda" className="text-[13px] text-ink-muted">Quedan pendientes. Para aprobarlas, sumá un cupo desde Postulaciones.</p>
+                </div>
               </div>
               <div>
                 <label htmlFor="crear-costo" className={LABEL}>Costo por persona{OPTIONAL}</label>
@@ -446,9 +463,13 @@ export function CreateVoluntariado() {
             </section>
 
             <ListBlock title="Roles" question="¿Qué tareas específicas necesitás cubrir?" kind="rol"
-              suggestions={SUGGESTED_ROLES} items={roles} value={newRole} error={roleError}
-              onValue={v => { setNewRole(v); setRoleError(''); }} onAdd={addRole} onRemove={r => setRoles(roles.filter(x => x !== r))}
+              suggestions={SUGGESTED_ROLES} items={roles.map(r => r.name)} value={newRole} error={roleError}
+              onValue={v => { setNewRole(v); setRoleError(''); }} onAdd={addRole} onRemove={n => setRoles(roles.filter(x => x.name !== n))}
               inputLabel="Rol personalizado" addLabel="Agregar rol" />
+            {roles.length > 0 && (
+              <RoleSlotsBlock roles={roles} error={errors.role_slots}
+                onChange={(i, v) => { setRoles(rs => rs.map((r, j) => (j === i ? { ...r, slots: v } : r))); setErrors(e => ({ ...e, role_slots: '' })); }} />
+            )}
             <ListBlock title="Requisitos" question="¿Qué deben saber o tener los voluntarios?" kind="requisito"
               suggestions={SUGGESTED_REQS} items={requirements} value={newReq} error={reqError}
               onValue={v => { setNewReq(v); setReqError(''); }} onAdd={addReq} onRemove={r => setReqs(requirements.filter(x => x !== r))}
@@ -564,6 +585,30 @@ function ListBlock({ title, question, kind, suggestions, items, value, error, on
 }
 
 const SMALL_LABEL = 'block text-[13px] font-semibold text-ink-soft mb-1';
+
+/** Paso 3 (§360): cuántos lugares tiene cada rol. Con roles, el total del voluntariado es la suma. */
+function RoleSlotsBlock({ roles, error, onChange }: { roles: RoleDraft[]; error?: string; onChange: (i: number, v: string) => void }) {
+  return (
+    <section id="field-role_slots" aria-label="Lugares por rol" className={BLOCK}>
+      <div>
+        <p className={LABEL}>Lugares por rol</p>
+        <p className="text-[13px] text-ink-muted">Cuántas personas necesitás en cada rol. Quien se postula puede elegir uno o anotarse donde haga falta.</p>
+      </div>
+      <ul className="flex flex-col gap-2">
+        {roles.map((r, i) => (
+          <li key={r.name} className="flex items-center gap-3">
+            <label htmlFor={`crear-lugares-${i}`} className="flex-1 min-w-0 text-[15px] text-ink break-words">{r.name}</label>
+            <input id={`crear-lugares-${i}`} type="number" min="1" max={MAX_SLOTS} inputMode="numeric"
+              aria-label={`Lugares para ${r.name}`} value={r.slots} onChange={e => onChange(i, e.target.value)}
+              className={`${PROFILE_FIELD} !w-24 flex-shrink-0 ${error ? '!border-critical' : ''}`} />
+          </li>
+        ))}
+      </ul>
+      <p className="text-[13px] font-semibold text-ink-soft">Total: {totalSlots(roles)}</p>
+      {error && <p className="text-[13px] text-critical">{error}</p>}
+    </section>
+  );
+}
 const moneyTotal = (uses: MoneyUse[]) => uses.reduce((s, u) => s + u.amount, 0);
 
 /** Paso 4 (§359): a qué se destina el dinero. Lista opcional de destinos (concepto + monto), hasta 10. */
@@ -632,7 +677,7 @@ function MoneyUsesBlock({ uses, onChange }: { uses: MoneyUse[]; onChange: (uses:
 
 /** Paso 5: la tarjeta del feed armada con lo cargado (no se puede tocar) y, debajo, lo que la tarjeta no muestra. */
 function Review({ form, roles, requirements, moneyUses, coords, imagePosition, photo, currentImage, base, editing, ngoName, ngoLogo }: {
-  form: Form; roles: string[]; requirements: string[]; moneyUses: MoneyUse[]; coords: Coords; imagePosition: ImagePosition; photo: File | null;
+  form: Form; roles: RoleDraft[]; requirements: string[]; moneyUses: MoneyUse[]; coords: Coords; imagePosition: ImagePosition; photo: File | null;
   currentImage: string | null; base: Partial<Project>; editing: boolean; ngoName: string; ngoLogo?: string;
 }) {
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
@@ -648,7 +693,7 @@ function Review({ form, roles, requirements, moneyUses, coords, imagePosition, p
     current_volunteers: 0, current_funding: 0, followers: 0, ...base,
     ...body,
     id: base.id ?? 'vista-previa', ngo_id: base.ngo_id ?? '', status: 'active',
-    volunteers_needed: body.volunteers_needed || 0, roles_needed: roles,
+    volunteers_needed: body.volunteers_needed || 0, roles_needed: roles.map(r => r.name),
     image: photoUrl ?? currentImage ?? undefined, image_position: imagePosition,
     ngo_name: base.ngo_name ?? ngoName, ngo_logo: base.ngo_logo ?? ngoLogo,
   } as FeedProject;
@@ -679,7 +724,7 @@ function Review({ form, roles, requirements, moneyUses, coords, imagePosition, p
           <dd className="text-ink">{when}</dd>
           <dt className="text-ink-muted">Personas</dt>
           <dd className="text-ink">
-            {form.volunteers_needed || '—'} voluntarios · {roles.length} {roles.length === 1 ? 'rol' : 'roles'} · {requirements.length} {requirements.length === 1 ? 'requisito' : 'requisitos'}
+            {body.volunteers_needed || '—'} voluntarios · {roles.length} {roles.length === 1 ? 'rol' : 'roles'} · {requirements.length} {requirements.length === 1 ? 'requisito' : 'requisitos'}
           </dd>
           <dt className="text-ink-muted">Costo</dt>
           <dd className="text-ink">{cost > 0 ? `${formatMoney(cost)} por persona` : 'Gratis'}</dd>

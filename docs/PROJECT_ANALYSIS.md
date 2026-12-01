@@ -1664,6 +1664,34 @@ DESIGN.md lo pedía en tres lugares (página del voluntariado, punto 8; Donació
 - Una ONG que carga destinos en producción: no hay push ni despliegue. La tabla se crea sola con `migrate.js` en el próximo deploy.
 - SonarCloud y el CI: no hay push.
 
+## 360. Cupos por rol
+
+Decidido por el usuario el 01/12, con opciones: el rol es **opcional** al postularse ("Donde haga falta") y la ONG lo asigna o lo cambia después; con roles, el cupo total es la **suma** de los lugares de cada rol; un rol lleno no se aprueba ni se asigna, y la ONG ve "Rol completo" con "Sumar un cupo"; y un interruptor por voluntariado, "Recibir postulaciones aunque esté completo" (apagado = como antes).
+
+### Qué se hizo
+- **Base** (`migrate.js`, aditiva): `enrollments.rol_id` (FK→roles, SET NULL) y `projects.recibe_si_completo` (BOOLEAN, default false). `project_roles.cantidad` (ya existía, default 1) pasa a ser los lugares del rol.
+- **Datos de antes:** los roles existentes tenían `cantidad = 1` aunque el voluntariado pidiera más. `migrate.js` los empareja una vez: si la suma no llega al total, la diferencia va al primer rol por nombre; si lo pasa, el total sube a la suma. Ya parejos, no cambia nada. El seed carga los roles parejos.
+- **Backend:** `lib/roleSlots.js` (lugares y aprobados de cada rol, sin contador: se cuentan después de tomar la fila del proyecto en la misma transacción). Alta y edición aceptan `roles_needed: [{ name, slots }]` y `accepts_when_full`; una edición no puede dejar un rol con menos lugares que aprobados. Al postularse, `role_id` opcional; aprobar o asignar un rol lleno da 409. Endpoints nuevos: `PATCH /api/enrollments/:id/role` y `POST /api/projects/:id/slots` ("Sumar un cupo", +1 al rol y al total). `GET /enrollments/ngo` trae los roles de cada voluntariado y el rol de cada postulación.
+- **Frontend:** `CreateVoluntariado`, paso 3: lugares por rol (`RoleSlotsBlock`; con roles, el total se calcula y no se escribe) y la casilla del interruptor. `ProjectDetails`: selector "Rol" al postularse (cada rol con los lugares que le quedan; uno completo deshabilitado salvo con el interruptor). `NGOApplications`: selector de rol por postulación y "Sumar un cupo" (`RoleControls`). `cardActions`: con el interruptor, "lleno" no frena la postulación.
+- Docs: `API_CONTEXT.md`, `DATABASE_CONTEXT.md`, `FRONTEND_CONTEXT.md`, `CLAUDE.md` (conteos).
+
+### Verificación
+- Backend: `role-slots.test.js` (del subagente, con casos simultáneos) y `role-slots-migration.test.js` (5: rojo por la razón correcta antes de la migración, verde después). SQLite **1405**/1405 y con `TZ=America/Argentina/Cordoba` 1405, 0 cancelados.
+- Frontend: `NGOApplicationsRoles` (9), `ProjectDetailsRole` (7), `CreateVoluntariadoRoles` (7) y `api.contract` (4 casos nuevos). Cambiaron con razón `CreateVoluntariadoEdit` (con roles, el total ya no es un campo), `CreateVoluntariadoLimits` (una etiqueta más) y `NGOApplications.test` (la forma nueva de `projects`). **1803**/1803, `typecheck` en 0.
+- **Mutación** del código nuevo del frontend y de la migración, con control en verde: 19 mutantes. Un vivo real (`open &&` en `RoleControls`: no se probaba que una rechazada no muestra el rol): se agregó el test y murió. Dos equivalentes en `migrate.js` (`>` contra `>=` y `<` contra `<=`: con la suma igual al total, el UPDATE asigna el mismo valor).
+
+### Errores propios
+- El subagente dejó el backend hecho y sin commitear, y el frontend sin pantallas; no hubo nota de en qué quedó. Lo retomé leyendo el diff.
+- La primera versión de las pantallas no tenía en cuenta los roles de antes (`cantidad = 1`): lo mostró el test de edición viejo, no una revisión. De ahí la migración.
+- Los tests de las pantallas se escribieron después del código (no hubo rojo); la mutación es la que muestra que prueban algo.
+
+### ⚠️ NO verificado
+- **`npm run test:pg`**: Docker Desktop estaba cerrado y abrirlo podía traer su ventana al frente (regla de la PC). La migración nueva (`UPDATE` con subconsultas, `SUM` bigint asignado a INTEGER) y los casos simultáneos de `role-slots.test.js` solo se probaron en SQLite. **Correrlo antes del push.**
+- Mutación del backend del subagente (`roleSlots.js`, rutas): no se corrió.
+- En el navegador: nada (paso 3 con roles a 375 px, el selector de rol en la barra del celular, Postulaciones con el selector y "Sumar un cupo").
+- En prod, la migración reparte los cupos de los voluntariados con roles de antes: el primer rol por nombre se queda con la diferencia. Son datos de prueba, pero cambia lo que se ve.
+- SonarCloud y el CI: no hay push.
+
 ## 361. Empleados de la empresa a 375 px: textos que se cortaban
 
 Visto en Chrome local el 01/12, al repasar §355: a 375 px las filas de `CompanyEmployees` y `CompanySection` cortaban el texto.

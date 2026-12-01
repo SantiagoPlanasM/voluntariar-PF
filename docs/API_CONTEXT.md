@@ -28,6 +28,7 @@
 | GET | `/api/projects/recommended` | Sí | volunteer |
 | POST | `/api/projects` | Sí | ngo |
 | PUT, DELETE | `/api/projects/:id` · PUT `/:id/photo` | Sí | ngo dueña |
+| POST | `/api/projects/:id/slots` ("Sumar un cupo") | Sí | ngo dueña o coordinación |
 | POST | `/api/projects/:id/comments`, `/:id/ratings` | Sí | cualquiera (ratings: con inscripción aprobada) |
 | GET | `/api/projects/:id/kpis` | No | — |
 | POST · PUT, DELETE | `/api/projects/:id/kpis` · `/:id/kpis/:kpiId` | Sí | ngo dueña |
@@ -36,7 +37,7 @@
 | GET | `/api/enrollments/project/:projectId` | Sí | ngo dueña o coordinación |
 | GET | `/api/enrollments/pending-count` | Sí | ngo |
 | GET · POST | `/api/enrollments/ngo[?ngo_id=]` · `/api/enrollments/bulk` | Sí | ngo dueña o coordinación |
-| PATCH | `/api/enrollments/:id`, `/:id/horas` · POST, PATCH `/:id/entrevista` | Sí | ngo dueña o coordinación |
+| PATCH | `/api/enrollments/:id`, `/:id/horas`, `/:id/role` · POST, PATCH `/:id/entrevista` | Sí | ngo dueña o coordinación |
 | DELETE | `/api/enrollments/:id` | Sí | el voluntario |
 | GET | `/api/ngos`, `/api/ngos/:id`, `/api/ngos/:id/projects` | No | — |
 | GET, PUT | `/api/ngos/me` | Sí | ngo |
@@ -190,7 +191,9 @@
   - `comments`: del más nuevo al más viejo.
   - `ratings`: `{ id, project_id, user_id, rating, comment, created_at, user_name, user_avatar }`, ordenadas `created_at DESC, id`.
   - `kpis` y el promedio.
-  - `my_enrollment`: con los nombres crudos (`status`, `mensaje`, `horas_realizadas`…), o `null`.
+  - `my_enrollment`: con los nombres crudos (`status`, `mensaje`, `horas_realizadas`…) más `role_id` y `role_name`, o `null`.
+  - `roles: [{ id, name, slots, filled }]` (§360): cada rol con sus lugares y sus aprobados. También en el alta y la edición; las listas no lo traen (tienen `roles_needed`, solo los nombres).
+  - `accepts_when_full` (§360, también en las listas): si la ONG recibe postulaciones aunque esté completo.
   - `can_manage`: si quien pide es la ONG dueña.
   - `accepts_donations`: si la ONG tiene Mercado Pago activo. Solo sale acá.
   - `sponsors: [{ id, name, logo }]`: solo los acuerdos aceptados, sin puntos ni montos.
@@ -198,13 +201,14 @@
 - **Errores:** 404. Los cancelados se abren igual.
 
 ### `POST /api/projects` — ngo
-- **Body (en inglés):** `{ title, description, full_description?, image?, image_position?, category?, location, type?, duration?, hours_per_week?, volunteers_needed, funding_goal?, cost_per_person?, modality?|modalidad?, latitude?|latitud?, longitude?|longitud?, roles_needed?: string[], requirements?: string[], money_uses?: [{ concept, amount }], start_date?, end_date?, start_time?, end_time? }`.
+- **Body (en inglés):** `{ title, description, full_description?, image?, image_position?, category?, location, type?, duration?, hours_per_week?, volunteers_needed, funding_goal?, cost_per_person?, modality?|modalidad?, latitude?|latitud?, longitude?|longitud?, roles_needed?: (string | { name, slots })[], accepts_when_full?: boolean, requirements?: string[], money_uses?: [{ concept, amount }], start_date?, end_date?, start_time?, end_time? }`.
 - **Validación** (todo antes de crear nada → 400):
   - **Textos:** título de 3 a 80 · descripción de 10 a 1000 · `full_description` ≤ 5000 · `location` obligatoria, ≤ 150 · `duration` ≤ 100, obligatoria si es `fugaz` · `image` ≤ 1000.
   - **Tipo y modalidad:** `type` es `fugaz` (por defecto) o `sostenido`. `modality` es `presencial`, `remoto` o `hibrido`; si falta, se deduce de la ubicación.
   - **Números:** `volunteers_needed` de 1 a 100000 y `hours_per_week` de 1 a 168 (obligatorio si es `sostenido`), los dos **enteros estrictos** (`toStrictInt`). Los montos son finitos ≥ 0 (vacío = 0).
   - **Coordenadas:** latitud de −90 a 90 y longitud de −180 a 180 (vacío = sin coordenadas).
-  - **Listas:** `roles_needed` y `requirements` son arrays de strings, hasta 20 cada uno (rol de 2 a 40, requisito de 3 a 100), recortados y sin repetidos.
+  - **Listas:** `roles_needed` y `requirements` son arrays, hasta 20 cada uno (rol de 2 a 40, requisito de 3 a 100), recortados y sin repetidos.
+  - **Cupos por rol** (§360, `cleanRoleList`): cada rol es un texto (1 lugar) o `{ name, slots }` con `slots` entero de 1 a 100000 ("Los lugares de cada rol tienen que ser un número entero entre 1 y 100000"). Un nombre repetido cuenta una vez, con los lugares del primero. **Con roles, `cupos` es la suma de sus lugares** y `volunteers_needed` no se mira. `accepts_when_full` es `true` o `false` (por defecto `false`).
   - **A qué se destina el dinero** (§359, `parseMoneyUses`): `money_uses` es opcional (ausente o `null` = sin destinos); si viene, es una lista de hasta 10 `{ concept, amount }`. `concept` es texto de 2 a 80 caracteres (recortado); `amount` es un número, o texto de número, finito y **> 0**. Se permiten conceptos repetidos y no se compara con la meta. Errores: "A qué se destina el dinero: tiene que ser una lista", "… máximo 10 destinos", "Cada destino del dinero tiene que tener un concepto de entre 2 y 80 caracteres", "El monto de cada destino del dinero tiene que ser un número mayor a 0".
   - **Otros:** `category` ≤ 60; `image_position` es `top`, `center` (por defecto) o `bottom`.
   - **Cuándo** (§315), todo opcional (`null` o `''` = sin dato): `start_date`/`end_date` son fechas `AAAA-MM-DD` que existen; `start_time`/`end_time` son `HH:MM` (hora de Argentina). La fecha de fin y las horas necesitan fecha de inicio; la hora de fin, hora de inicio; el fin no es anterior al inicio; en un mismo día, la hora de fin es posterior.
@@ -216,10 +220,17 @@
 ### `PUT /api/projects/:id` — ngo dueña
 - **Parcial:** un campo que no viene conserva su valor. `null` o `''` borra los opcionales; en los montos, los deja en 0.
 - Valida el resultado combinado como el alta, también las fechas y horas (lo que viene + lo que ya estaba). `status` es `active`, `completed` o `cancelled`. `roles_needed`, `requirements`, `category` y `money_uses` (§359, con las reglas del alta; `null` o `[]` la vacían), si vienen, **reemplazan** a los actuales, en la misma transacción que el `UPDATE`: si la capacidad se rechaza, tampoco cambian.
+- **Roles (§360):** si vienen, reemplazan a los actuales y el total pasa a ser la suma de sus lugares. Ningún rol puede quedar con menos lugares que aprobados con ese rol → 400 "No podés bajar los lugares de "X" a N: ya hay M aprobados con ese rol." (ROLLBACK de todo). Las postulaciones de un rol que se sacó no se reescriben: se leen sin rol. Con roles guardados y sin `roles_needed` en el body, mandar `volunteers_needed` da 400 ("Con roles, el cupo total es la suma…"). `accepts_when_full`, si viene, `true` o `false`.
 - **Capacidad:** si `volunteers_needed` falta o es `null`, se conserva. No se puede bajar de los aprobados → 400 "No podés bajar la capacidad a N: ya hay M voluntarios aprobados.". La condición va en el propio `UPDATE` (`AND cupos_ocupados <= $n`).
 - **Quién lo usa:** la edición (`CreateVoluntariado`, que manda solo lo que cambió) y el estado del panel (`{ status }` para finalizar, cancelar o volver a activar).
 - **200:** `{ project }` releído.
 - **Errores:** 400 · 404 si no existe o no es suyo.
+
+### `POST /api/projects/:id/slots` — ngo dueña o coordinación (§360)
+- "Sumar un cupo" desde Postulaciones. **Body:** `{ role_id? }`. +1 a `cupos` y, con `role_id`, +1 a ese rol; si el voluntariado tiene roles, `role_id` es obligatorio (el total es la suma).
+- Los dos `UPDATE` son atómicos (`n = n + 1`), en una transacción, el del proyecto primero (toma su fila).
+- **200:** `{ project }` con la forma de `projects` de `GET /enrollments/ngo`.
+- **Errores:** 400 "Ese rol no es de este voluntariado" / "Elegí a qué rol sumarle el cupo" / "Los cupos pueden ser hasta 100000" · 404 sin permiso.
 
 ### `PUT /api/projects/:id/photo` — ngo dueña
 - Multipart, campo `photo` (`lib/photoUpload.js`).
@@ -261,9 +272,10 @@
 **Equipo:** las rutas de la ONG preguntan a `managedNgoOfEnrollment`, que responde por el dueño o la coordinación activa. Cualquier otro voluntario recibe 404; una empresa, 403 por rol.
 
 ### `POST /api/enrollments` — volunteer
-- **Body:** `{ project_id, message?, phone? }`.
+- **Body:** `{ project_id, message?, phone?, role_id? }`.
+  - `role_id` (§360) es un rol del voluntariado; ausente o `null` = "Donde haga falta". Otro → 400 "Ese rol no es de este voluntariado".
   - `phone` es opcional: dígitos, espacios, guiones, paréntesis y un `+` inicial, con 6 a 15 dígitos y hasta 25 caracteres (`parsePhone`). Si no cumple → 400 "Teléfono inválido: …".
-- El proyecto tiene que estar `active` y con cupo.
+- El proyecto tiene que estar `active` y con cupo, y el rol elegido con lugar (409 "El rol "X" está completo"). Si la ONG prendió `accepts_when_full`, no se mira ni el cupo ni el rol: la postulación queda pendiente y para aprobarla hace falta lugar.
 - Crea la postulación `pending`. Después avisa a la ONG en la app y por mail.
 - **201:** `{ enrollment, message }`.
 - **Errores:** 400 sin `project_id` · 404 "Proyecto no encontrado o inactivo" · 409 "El proyecto no tiene cupos disponibles" / "Ya estás inscripto en este proyecto" (también si llegan dos a la vez).
@@ -286,13 +298,14 @@
 - La pantalla de postulaciones: las de **todos** los voluntariados de la ONG. La dueña no manda `ngo_id` (sin él y sin ser dueña de una ONG → 400); un coordinador activo manda el de su ONG (`ngoAccess` → si no puede, 403). Un `ngo_id` repetido llega como lista y se ignora.
 - **200:** `{ ngo: { id, name }, projects, enrollments, truncated }`.
   - `enrollments`: de la más nueva a la más vieja, con la forma de `/project/:projectId` (`fmtManaged`: `has_cv` y `phone` solo pendiente o aprobada) más `project_title`. Todos los estados, también `cancelled`.
-  - `projects`: `{ id, title, status, volunteers_needed, current_volunteers }` de todos sus voluntariados (para el filtro).
+  - `projects`: `{ id, title, status, volunteers_needed, current_volunteers, accepts_when_full, roles: [{ id, name, slots, filled }] }` de todos sus voluntariados (`managedProjects`).
+  - Cada postulación trae `role_id` y `role_name` (§360; `null` si no tiene o si el rol ya no es del voluntariado). También `/project/:projectId`.
   - Tope de 2000 filas (`router.manageLimit`): si hay más, `truncated: true`.
 
 ### `POST /api/enrollments/bulk` — ngo dueña o coordinación
 - **Body:** `{ ids: string[] (1 a 500, se ignoran los repetidos), status: 'approved'|'rejected' }` → 400 si no.
 - Las decide **en el orden recibido** (la pantalla manda de la más vieja a la más nueva), cada una con la misma transacción que `PATCH /:id` (`applyDecision`). Al llenarse un voluntariado, las que siguen quedan como estaban.
-- **200:** `{ results: [{ id, outcome }], summary }`. `outcome`: `applied` · `unchanged` (ya estaba así; sin aviso) · `full` (sin cupo) · `stale` (cambió mientras tanto) · `not_found` (ajena o inexistente). `summary` cuenta cada uno.
+- **200:** `{ results: [{ id, outcome }], summary }`. `outcome`: `applied` · `unchanged` (ya estaba así; sin aviso) · `full` (sin cupo, también sin lugar en su rol) · `stale` (cambió mientras tanto) · `not_found` (ajena o inexistente). `summary` cuenta cada uno.
 - Si ninguna es gestionable → 404, sin cambiar nada.
 - Después de cada COMMIT, el aviso en la app. Los mails salen después de responder, de a uno y separados por `router.bulkEmailGapMs` (500 ms).
 
@@ -301,11 +314,17 @@
 - **Transacción:**
   - Compare-and-swap del estado y ajuste de `cupos_ocupados`: +1 al aprobar y −1 (sin bajar de 0) al pasar de aprobada a rechazada.
   - Aprobar exige `cupos_ocupados < cupos` en el `UPDATE`. Si no hay cupo, ROLLBACK y 409.
+  - Si tiene rol (§360), después cuenta los aprobados del rol (`roleOverflow`); si se pasa, ROLLBACK y 409 "El rol "X" está completo".
   - Cancela la entrevista programada.
 - Pedir el estado que ya tiene responde 200 sin cambiar nada ni volver a avisar.
 - Después del COMMIT, aviso en la app y mail al voluntario.
 - **200:** `{ message }` ("Inscripción aprobada" o "Inscripción rechazada").
 - **Errores:** 409 "La inscripción cambió mientras la revisabas…" / "El proyecto no tiene cupos disponibles".
+
+### `PATCH /api/enrollments/:id/role` — ngo dueña o coordinación (§360)
+- **Body:** `{ role_id }` (`null` = "Donde haga falta"; sin el campo → 400). Solo pendientes o aprobadas (409 si no).
+- Compare-and-swap sobre el estado leído. Si está aprobada y pasa a un rol, toma la fila del proyecto y cuenta: rol lleno → ROLLBACK y 409 "El rol "X" está completo".
+- **200:** `{ enrollment: { id, role_id, role_name } }` · 400 rol ajeno · 404 sin permiso · 409 si cambió mientras tanto.
 
 ### `DELETE /api/enrollments/:id` — el voluntario
 - Si estaba aprobada, devuelve el cupo. Es una transacción con compare-and-swap: entre varias cancelaciones a la vez, una da 200 y las demás 404.

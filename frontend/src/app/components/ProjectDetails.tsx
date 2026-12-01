@@ -51,6 +51,7 @@ export function ProjectDetails() {
   const [loadError, setLoadError] = useState<{ message: string; retry: boolean } | null>(null);
   const [enrolling, setEnrolling] = useState(false);
   const [enrollMsg, setEnrollMsg] = useState('');
+  const [roleId, setRoleId]       = useState('');   // §360: '' = "Donde haga falta"
   const [phone, setPhone]         = useState('');   // teléfono opcional de la postulación (§291)
   const [showDonate, setShowDonate] = useState(false);   // modal "Donar" (§172)
   const [comment, setComment]     = useState('');
@@ -137,7 +138,10 @@ export function ProjectDetails() {
     if (!user) { openAuthModal('Iniciá sesión para inscribirte'); return; }
     setEnrolling(true); setEnrollMsg('');
     const p = phone.trim();
-    try { await api.enrollments.enroll(id!, p ? { phone: p } : {}); setEnrollMsg('Inscripción enviada.'); setPhone(''); void load(id!); }
+    try {
+      await api.enrollments.enroll(id!, { ...(p ? { phone: p } : {}), ...(roleId ? { role_id: roleId } : {}) });
+      setEnrollMsg('Inscripción enviada.'); setPhone(''); setRoleId(''); void load(id!);
+    }
     catch (e: any) { setEnrollMsg(e.message); }
     finally { setEnrolling(false); }
   };
@@ -248,6 +252,26 @@ export function ProjectDetails() {
         value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Ej.: 351 555 1234"
         aria-describedby={`enroll-phone-${where}-hint`} className={`${PROFILE_FIELD} !h-11`} />
       <p id={`enroll-phone-${where}-hint`} className="text-[12px] text-ink-muted">Solo lo ve la ONG mientras tu postulación esté pendiente o aprobada.</p>
+    </div>
+  );
+
+  // §360: con roles, quien se postula elige uno o "Donde haga falta" (la ONG lo puede asignar después). Un rol completo no
+  // se puede elegir, salvo que la ONG reciba postulaciones aunque esté completo. Función, por lo mismo que phoneField.
+  const roleField = (where: 'escritorio' | 'movil') => user?.role === 'volunteer' && actions.join.kind === 'join'
+    && !!project.roles?.length && (
+    <div className="flex flex-col gap-1">
+      <label htmlFor={`enroll-role-${where}`} className="text-xs font-semibold text-ink-soft">Rol</label>
+      <select id={`enroll-role-${where}`} value={roleId} onChange={(e) => setRoleId(e.target.value)} className={`${PROFILE_FIELD} !h-11`}>
+        <option value="">Donde haga falta</option>
+        {project.roles.map((r) => {
+          const left = r.slots - r.filled;
+          return (
+            <option key={r.id} value={r.id} disabled={left <= 0 && !project.accepts_when_full}>
+              {r.name} · {left > 0 ? `${left} ${left === 1 ? 'lugar' : 'lugares'}` : 'completo'}
+            </option>
+          );
+        })}
+      </select>
     </div>
   );
 
@@ -561,6 +585,7 @@ export function ProjectDetails() {
               <span className="text-[15px] font-bold">{(project.cost_per_person || 0) === 0 ? 'Sin costo' : formatMoney(project.cost_per_person)}</span>
             </div>
             {enrollNotice}
+            {roleField('escritorio')}
             {phoneField('escritorio')}
             <ActionButtons />
             {noDonations}
@@ -571,6 +596,7 @@ export function ProjectDetails() {
       {/* ── Barra fija (celular) ──────────────────────────────────── */}
       <div className="md:hidden fixed inset-x-0 bottom-[calc(56px+env(safe-area-inset-bottom,0px))] z-20 bg-surface border-t border-hairline px-4 py-3 flex flex-col gap-2">
         {enrollNotice}
+        {roleField('movil')}
         {phoneField('movil')}
         <ActionButtons />
       </div>

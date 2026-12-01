@@ -61,7 +61,8 @@ Notación: `FK→tabla` con su `ON DELETE` (CASCADE si no se dice otra cosa). To
 ### Voluntariados
 - **`projects`** (upd): id · ngo_id FK→ngos · titulo, descripcion, ubicacion NOT NULL · descripcion_full · foto_perfil · banner · alias UNIQUE · fechas `fecha_inicio`, `fecha_fin` (TEXT `YYYY-MM-DD`) y horas `hora_inicio`, `hora_fin` (TEXT `HH:MM`, hora de Argentina; §315), todas opcionales · followers.
   - **Tipo y estado:** `tipo` (`fugaz`/`sostenido`, default `fugaz`) · `status` (`active`/`completed`/`cancelled`).
-  - **Cupos:** `cupos` y `cupos_ocupados` (≥ 0). **No hay CHECK de `cupos_ocupados <= cupos`**: lo impone el código (regla 20).
+  - **Cupos:** `cupos` y `cupos_ocupados` (≥ 0). **No hay CHECK de `cupos_ocupados <= cupos`**: lo impone el código (regla 20). Con roles, `cupos` es la suma de `project_roles.cantidad` (§360).
+  - `recibe_si_completo` (BOOLEAN, default false; §360): se puede postular con el voluntariado o el rol completos. En la API, `accepts_when_full`.
   - **Fondos:** `meta_financiera`, `recaudado`, `costo` (REAL ≥ 0).
   - **Duración:** `horas_semanales` (> 0, para `sostenido`) y `duracion` (para `fugaz`). Las dos se validan en la app.
   - **Lugar:** `latitud` y `longitud` (REAL) · `modalidad` (`presencial`/`remoto`/`hibrido`, default `presencial`). El frontend lee `modality` tal cual, nunca la infiere del texto.
@@ -70,12 +71,13 @@ Notación: `FK→tabla` con su `ON DELETE` (CASCADE si no se dice otra cosa). To
     - `foto_posicion` (`arriba`/`centro`/`abajo`, default `centro`): en la API, `image_position` = `top`/`center`/`bottom`.
 - **`requisitos`**: id · project_id FK · descripcion NOT NULL · cantidad (> 0, default 1) · tipo (default `general`).
 - **`kpis`**: id · project_id FK · nombre NOT NULL · descripcion · valor REAL · tipo_valor (`numero`/`porcentaje`/`texto`/`booleano`; la API ya no acepta `texto`) · unidad · fecha.
-- **`project_roles`**: (project_id, rol_id) · cantidad (> 0). **`project_categorias`**: (project_id, categoria_id).
+- **`project_roles`**: (project_id, rol_id) · cantidad (> 0): los lugares del rol (§360). Los aprobados con el rol no tienen contador: se cuentan (`lib/roleSlots.js`), y nunca pasan de `cantidad`. **`project_categorias`**: (project_id, categoria_id).
 - **`project_destinos`** (§359): id · project_id FK→projects CASCADE · concepto NOT NULL · monto REAL NOT NULL (> 0) · orden INTEGER (default 0, desde 0 en el orden de carga). La lista se reemplaza entera al crear o editar el voluntariado; en la API es `money_uses: [{ concept, amount }]`.
 
 ### Participación
 - **`enrollments`** (upd): id · user_id FK→users · project_id FK→projects · status (`pending`/`approved`/`rejected`/`cancelled`) · mensaje (en la API, `message`) · horas_realizadas (≥ 0) · telefono · `UNIQUE(user_id, project_id)`.
   - `telefono` es opcional y sale como `phone`. La ONG lo ve solo con la postulación `pending` o `approved`.
+  - `rol_id` FK→roles SET NULL (§360): el rol que eligió o le asignó la ONG; `null` = "Donde haga falta". Cuenta solo si el rol sigue en `project_roles` del voluntariado.
 - **`reuniones`** (entrevistas): id · enrollment_id FK→enrollments · user_id, project_id FK (los llena el backend desde la postulación) · fecha (`YYYY-MM-DD`) · horario (`HH:MM`) · link · lugar · nota · estado (`programada`/`realizada`/`cancelada`) · empleado_id FK→empleados SET NULL (sin uso).
   - Índice único parcial: una sola `programada` por postulación.
 - **`comments`**: id · project_id FK · user_id FK · comment NOT NULL.

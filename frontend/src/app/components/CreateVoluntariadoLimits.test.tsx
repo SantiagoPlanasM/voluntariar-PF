@@ -86,7 +86,7 @@ describe('Crear voluntariado: cada etiqueta está asociada a su campo', () => {
     fill('Ubicación', 'Córdoba');
     fill('Horas por semana', '4');
     fireEvent.click(screen.getByRole('button', { name: /^Continuar/ }));
-    labelsPointTo(['crear-voluntarios', 'crear-costo']);
+    labelsPointTo(['crear-voluntarios', 'crear-costo', 'crear-recibe-completo']);   // §360: la casilla
     fill('Voluntarios necesarios', '10');
     fireEvent.click(screen.getByRole('button', { name: /^Continuar/ }));
     labelsPointTo(['crear-meta', 'crear-destino-concepto', 'crear-destino-monto']);   // §359: a qué se destina

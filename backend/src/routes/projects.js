@@ -10,6 +10,8 @@ const sellerAccounts = require('../lib/sellerAccounts');
 const storage = require('../lib/storage');   // por propiedad (storage.deleteImage), para poder reemplazarlo en tests
 const { verifiedSql } = require('../lib/ngoValidation');   // §317: la insignia de la ONG
 const { SKILL_TO_ROLE, compatibleRoles, scoreProject, rankRecommendations } = require('../lib/recommender');
+const { roleSlots, managedProjects, MANAGED_PROJECT_COLS, ENROLLMENT_ROLE_COLS, ENROLLMENT_ROLE_JOIN } = require('../lib/roleSlots');
+const { projectAccess, canManageEnrollments } = require('../lib/ngoAccess');
 
 const router = express.Router();
 
@@ -101,6 +103,10 @@ function fmt(p) {
     end_time:           p.hora_fin ?? null,
     duration:           p.duracion     || null,
     roles_needed:       parseJson(p.roles_json),
+    // §360: cada rol con sus lugares y aprobados. Solo en el detalle, el alta y la edición (las listas no lo piden).
+    ...(p.roles_detail ? { roles: p.roles_detail } : {}),
+    // §360: "Recibir postulaciones aunque esté completo" (0/1 en SQLite, boolean en Postgres).
+    accepts_when_full:  Boolean(p.recibe_si_completo),
     requirements:       parseJson(p.requisitos_json),
     followers:          p.followers != null ? Number(p.followers) : 0,
     ngo_followers:      p.ngo_followers != null ? Number(p.ngo_followers) : 0,
@@ -281,6 +287,48 @@ async function loadMoneyUses(q, projectId) {
   const rows = await q.all('SELECT concepto, monto FROM project_destinos WHERE project_id=$1 ORDER BY orden', [projectId]);
   return rows.map((r) => ({ concept: r.concepto, amount: Number(r.monto) || 0 }));
 }
+// Roles del body (alta y edición, §360): cada uno un texto (1 lugar) o { name, slots } con `slots` entero entre 1 y
+// MAX_CUPOS. Los nombres se validan como antes (cleanTextList: 2 a 40 caracteres, a lo sumo 20); un nombre repetido
+// cuenta una vez, con los lugares del primero. Devuelve { list: [{ name, slots }] } o { error }.
+function cleanRoleList(val) {
+  if (val === undefined || val === null) return { list: [] };
+  if (!Array.isArray(val)) return { error: 'Roles: tiene que ser una lista' };
+  const items = val.map((r) => (typeof r === 'string' ? { name: r, slots: 1 } : r));
+  const names = cleanTextList(items.map((r) => r?.name), { label: 'Roles', min: 2, max: 40, maxItems: 20 });
+  if (names.error) return names;
+  const list = [];
+  for (const r of items) {
+    const slots = toStrictInt(r.slots);
+    if (!(slots >= 1 && slots <= MAX_CUPOS))
+      return { error: `Los lugares de cada rol tienen que ser un número entero entre 1 y ${MAX_CUPOS}` };
+    const name = r.name.trim();
+    if (!list.some((x) => x.name === name)) list.push({ name, slots });
+  }
+  return { list };
+}
+const sumSlots = (list) => list.reduce((s, r) => s + r.slots, 0);
+
+// "Recibir postulaciones aunque esté completo" (§360): si no viene, `current`; si viene, true o false.
+function parseAcceptsWhenFull(b, current) {
+  if (b.accepts_when_full === undefined) return { value: current };
+  if (typeof b.accepts_when_full === 'boolean') return { value: b.accepts_when_full };
+  return { error: 'accepts_when_full tiene que ser true o false' };
+}
+// BOOLEAN como literal (regla 13): better-sqlite3 no acepta un boolean como parámetro.
+const boolSql = (v) => (v ? 'true' : 'false');
+
+// Los roles se crean en el catálogo si no existen (ON CONFLICT: otra alta concurrente pudo crearlos recién) y se
+// releen por nombre (es UNIQUE). Alta y edición.
+async function insertRoles(tx, projectId, list) {
+  for (const { name, slots } of list) {
+    await tx.run('INSERT INTO roles (nombre) VALUES ($1) ON CONFLICT (nombre) DO NOTHING', [name]);
+    const rol = await tx.get('SELECT id FROM roles WHERE nombre=$1', [name]);
+    await tx.run('INSERT INTO project_roles (project_id, rol_id, cantidad) VALUES ($1,$2,$3)', [projectId, rol.id, slots]);
+  }
+}
+
+// Se lanza dentro de la transacción del PUT para el ROLLBACK cuando un rol quedaría con menos lugares que aprobados.
+class RoleBelowApprovedError extends Error {}
 
 // Roles, requisitos y categoría de un proyecto, leídos de sus tablas, en la forma que espera fmt().
 // `q` es db o tx. Lo usan GET /:id y PUT /:id (antes el PUT respondía con lo que mandaba el body).
@@ -695,8 +743,9 @@ router.get('/:id', optionalAuth, async (req, res) => {
     );
     if (!project) return res.status(404).json({ error: 'Proyecto no encontrado' });
 
-    // Roles, requisitos y categoría
+    // Roles, requisitos y categoría; cada rol con sus lugares y aprobados (§360).
     Object.assign(project, await loadAssoc(db, req.params.id));
+    project.roles_detail = await roleSlots(db, req.params.id);
 
     const comments = await db.all(
       `SELECT c.id, c.project_id, c.user_id, c.comment, c.created_at, u.name AS user_name, u.avatar AS user_avatar,
@@ -717,8 +766,9 @@ router.get('/:id', optionalAuth, async (req, res) => {
     let myEnrollment = null;
     if (req.user) {
       myEnrollment = await db.get(
-        `SELECT id, user_id, project_id, status, mensaje, horas_realizadas, created_at, updated_at
-         FROM enrollments WHERE user_id=$1 AND project_id=$2`,
+        `SELECT e.id, e.user_id, e.project_id, e.status, e.mensaje, e.horas_realizadas, e.created_at, e.updated_at,
+                ${ENROLLMENT_ROLE_COLS}
+         FROM enrollments e ${ENROLLMENT_ROLE_JOIN} WHERE e.user_id=$1 AND e.project_id=$2`,
         [req.user.id, req.params.id]
       );
     }
@@ -781,10 +831,13 @@ router.post('/', requireAuth, requireRole('ngo'), async (req, res) => {
     // Sin type (o null) es un fugaz, y se valida como tal (antes se validaba sin tipo y se creaba un fugaz sin
     // duración). Los tipos de los textos, antes que nada: `.trim()`/`.toLowerCase()` de un no-texto daba 500 (A3).
     const tipo = type ?? 'fugaz';
+    // §360: con roles, el total es la suma de sus lugares (volunteers_needed no se mira).
+    const roles = cleanRoleList(roles_needed);
+    const cupos = roles.list?.length ? sumSlots(roles.list) : volunteers_needed;
     const err = projectTextError(req.body) || validateProject({
       title, description, location,
       tipo, duracion: duration,
-      horas_semanales: hours_per_week, volunteers_needed
+      horas_semanales: hours_per_week, volunteers_needed: cupos
     });
     if (err) return res.status(400).json({ error: err });
     const modErr = modalityError(req.body);
@@ -806,7 +859,6 @@ router.post('/', requireAuth, requireRole('ngo'), async (req, res) => {
 
     const mod = modality || modalidad || (location.toLowerCase().includes('remoto') || location.toLowerCase().includes('virtual') ? 'remoto' : 'presencial');
 
-    const roles = cleanTextList(roles_needed, { label: 'Roles', min: 2, max: 40, maxItems: 20 });
     if (roles.error) return res.status(400).json({ error: roles.error });
     const reqs = cleanTextList(requirements, { label: 'Requisitos', min: 3, max: 100, maxItems: 20 });
     if (reqs.error) return res.status(400).json({ error: reqs.error });
@@ -814,6 +866,8 @@ router.post('/', requireAuth, requireRole('ngo'), async (req, res) => {
     if (uses.error) return res.status(400).json({ error: uses.error });
     if (category != null && (typeof category !== 'string' || category.trim().length > 60))
       return res.status(400).json({ error: 'Categoría inválida' });
+    const accepts = parseAcceptsWhenFull(req.body, false);   // §360
+    if (accepts.error) return res.status(400).json({ error: accepts.error });
     const categoryName = category?.trim() || '';
 
     // El id se genera acá (UUID v4: mismo formato que el default de la base en ambos motores) y se
@@ -832,11 +886,11 @@ router.post('/', requireAuth, requireRole('ngo'), async (req, res) => {
         `INSERT INTO projects (id, ngo_id, titulo, descripcion, descripcion_full, foto_perfil,
           tipo, status, ubicacion, duracion, cupos, cupos_ocupados,
           meta_financiera, recaudado, costo, horas_semanales, latitud, longitud, modalidad, foto_posicion,
-          fecha_inicio, fecha_fin, hora_inicio, hora_fin)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,'active',$8,$9,$10,0,$11,0,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)`,
+          fecha_inicio, fecha_fin, hora_inicio, hora_fin, recibe_si_completo)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,'active',$8,$9,$10,0,$11,0,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,${boolSql(accepts.value)})`,
         [projectId, ngo.id, title.trim(), description.trim(), full_description?.trim() || null,
          image || null, tipo, location.trim(), duration?.trim() || null,
-         toStrictInt(volunteers_needed), meta.value,
+         toStrictInt(cupos), meta.value,
          costo.value,
          tipo === 'sostenido' ? toStrictInt(hours_per_week) : null,
          lat.value, lng.value, mod, pos.value,
@@ -850,11 +904,7 @@ router.post('/', requireAuth, requireRole('ngo'), async (req, res) => {
         const cat = await tx.get('SELECT id FROM categorias WHERE nombre=$1', [categoryName]);
         await tx.run('INSERT INTO project_categorias (project_id, categoria_id) VALUES ($1,$2)', [projectId, cat.id]);
       }
-      for (const rolNombre of roles.list) {
-        await tx.run('INSERT INTO roles (nombre) VALUES ($1) ON CONFLICT (nombre) DO NOTHING', [rolNombre]);
-        const rol = await tx.get('SELECT id FROM roles WHERE nombre=$1', [rolNombre]);
-        await tx.run('INSERT INTO project_roles (project_id, rol_id) VALUES ($1,$2)', [projectId, rol.id]);
-      }
+      await insertRoles(tx, projectId, roles.list);
       for (const desc of reqs.list) {
         await tx.run('INSERT INTO requisitos (project_id, descripcion) VALUES ($1,$2)', [projectId, desc]);
       }
@@ -864,7 +914,8 @@ router.post('/', requireAuth, requireRole('ngo'), async (req, res) => {
     });
 
     // Lo que se guardó (recortado y sin repetidos), no lo que vino en el body.
-    newProject.roles_json = JSON.stringify(roles.list);
+    newProject.roles_json = JSON.stringify(roles.list.map((r) => r.name));
+    newProject.roles_detail = await roleSlots(db, projectId);
     newProject.requisitos_json = JSON.stringify(reqs.list);
     newProject.category_name = categoryName;
 
@@ -895,6 +946,17 @@ router.put('/:id', requireAuth, requireRole('ngo'), async (req, res) => {
     if (b.status != null && !['active', 'completed', 'cancelled'].includes(b.status))
       return res.status(400).json({ error: 'Estado inválido: tiene que ser active, completed o cancelled' });
 
+    // Roles (§360): si vienen se validan como en el alta y REEMPLAZAN a los actuales, y con roles el total es la suma de
+    // sus lugares. Si no vienen, no se tocan; y si el voluntariado tiene roles, el total no se escribe suelto.
+    const roles = has('roles_needed') ? cleanRoleList(b.roles_needed) : null;
+    if (roles?.error) return res.status(400).json({ error: roles.error });
+    if (!roles && b.volunteers_needed != null
+      && await db.get('SELECT 1 AS x FROM project_roles WHERE project_id=$1 LIMIT 1', [project.id])) {
+      return res.status(400).json({ error: 'Con roles, el cupo total es la suma de los lugares de cada rol: cambiá los lugares de los roles' });
+    }
+    const accepts = parseAcceptsWhenFull(b, Boolean(project.recibe_si_completo));
+    if (accepts.error) return res.status(400).json({ error: accepts.error });
+
     // El resultado (lo que viene + lo que ya estaba) tiene que cumplir lo mismo que un alta.
     const m = {
       titulo:      has('title') ? b.title : project.titulo,
@@ -904,7 +966,8 @@ router.put('/:id', requireAuth, requireRole('ngo'), async (req, res) => {
       duracion:    has('duration') ? (b.duration?.trim() || null) : project.duracion,
       horas:       has('hours_per_week') ? b.hours_per_week : project.horas_semanales,
       // Capacidad: omitida o null se CONSERVA (antes `parseInt(undefined) || 0` la pisaba con 0).
-      cupos:       b.volunteers_needed != null ? b.volunteers_needed : project.cupos,
+      cupos:       roles?.list.length ? sumSlots(roles.list)
+        : b.volunteers_needed != null ? b.volunteers_needed : project.cupos,
     };
     const invalid = validateProject({ title: m.titulo, description: m.descripcion, location: m.ubicacion, tipo: m.tipo,
       duracion: m.duracion, horas_semanales: m.horas, volunteers_needed: m.cupos });
@@ -935,10 +998,8 @@ router.put('/:id', requireAuth, requireRole('ngo'), async (req, res) => {
     const pos = parseImagePosition(b, project.foto_posicion || 'centro');
     if (pos.error) return res.status(400).json({ error: pos.error });
 
-    // Roles, requisitos y categoría: si vienen se validan como en el alta (REVISION B5) y REEMPLAZAN a los
-    // actuales; si no vienen, no se tocan. Antes no se guardaban y la respuesta los inventaba del body.
-    const roles = has('roles_needed') ? cleanTextList(b.roles_needed, { label: 'Roles', min: 2, max: 40, maxItems: 20 }) : null;
-    if (roles?.error) return res.status(400).json({ error: roles.error });
+    // Requisitos y categoría: si vienen se validan como en el alta (REVISION B5) y REEMPLAZAN a los actuales; si no
+    // vienen, no se tocan. Antes no se guardaban y la respuesta los inventaba del body. Los roles, más arriba.
     const reqs = has('requirements') ? cleanTextList(b.requirements, { label: 'Requisitos', min: 3, max: 100, maxItems: 20 }) : null;
     if (reqs?.error) return res.status(400).json({ error: reqs.error });
     // §359: si viene, reemplaza la lista entera (null o [] la vacían); si no viene, no se toca.
@@ -958,7 +1019,8 @@ router.put('/:id', requireAuth, requireRole('ngo'), async (req, res) => {
         `UPDATE projects SET titulo=$1, descripcion=$2, descripcion_full=$3, foto_perfil=$4,
          ubicacion=$5, tipo=$6, status=$7, duracion=$8, cupos=$9, meta_financiera=$10,
          costo=$11, horas_semanales=$12, latitud=$13, longitud=$14, modalidad=$15, foto_posicion=$16,
-         fecha_inicio=$18, fecha_fin=$19, hora_inicio=$20, hora_fin=$21, updated_at=CURRENT_TIMESTAMP
+         fecha_inicio=$18, fecha_fin=$19, hora_inicio=$20, hora_fin=$21,
+         recibe_si_completo=${boolSql(accepts.value)}, updated_at=CURRENT_TIMESTAMP
          WHERE id=$17 AND cupos_ocupados <= $9`,
         [m.titulo.trim(), m.descripcion.trim(),
          has('full_description') ? (b.full_description?.trim() || null) : project.descripcion_full,
@@ -983,11 +1045,13 @@ router.put('/:id', requireAuth, requireRole('ngo'), async (req, res) => {
       }
       if (roles) {
         await tx.run('DELETE FROM project_roles WHERE project_id=$1', [req.params.id]);
-        for (const rolNombre of roles.list) {
-          await tx.run('INSERT INTO roles (nombre) VALUES ($1) ON CONFLICT (nombre) DO NOTHING', [rolNombre]);
-          const rol = await tx.get('SELECT id FROM roles WHERE nombre=$1', [rolNombre]);
-          await tx.run('INSERT INTO project_roles (project_id, rol_id) VALUES ($1,$2)', [req.params.id, rol.id]);
-        }
+        await insertRoles(tx, req.params.id, roles.list);
+        // Invariante por rol (§360): ningún rol con menos lugares que aprobados. El UPDATE de arriba ya tomó la fila del
+        // proyecto, así que una aprobación simultánea espera y este conteo la ve (lib/roleSlots.js). Las postulaciones de
+        // un rol que se sacó no se reescriben: se leen sin rol (tocarlas acá podía trabarse con una aprobación).
+        const below = (await roleSlots(tx, req.params.id)).find((r) => r.filled > r.slots);
+        if (below) throw new RoleBelowApprovedError(
+          `No podés bajar los lugares de "${below.name}" a ${below.slots}: ya hay ${below.filled} aprobados con ese rol.`);
       }
       if (reqs) {
         await tx.run('DELETE FROM requisitos WHERE project_id=$1', [req.params.id]);
@@ -996,8 +1060,12 @@ router.put('/:id', requireAuth, requireRole('ngo'), async (req, res) => {
       }
       if (uses) await saveMoneyUses(tx, req.params.id, uses.list);
       return { capacity: false };
+    }).catch((err) => {
+      if (err instanceof RoleBelowApprovedError) return { roleError: err.message };
+      throw err;
     });
 
+    if (result.roleError) return res.status(400).json({ error: result.roleError });
     if (result.capacity) {
       // O el proyecto desapareció, o la nueva capacidad quedaría por debajo de las aprobadas.
       const fresh = await db.get('SELECT cupos_ocupados FROM projects WHERE id=$1', [req.params.id]);
@@ -1010,10 +1078,48 @@ router.put('/:id', requireAuth, requireRole('ngo'), async (req, res) => {
     // La respuesta sale de la base (lo guardado), no del body.
     const updated = await db.get('SELECT * FROM projects WHERE id=$1', [req.params.id]);
     Object.assign(updated, await loadAssoc(db, req.params.id));
+    updated.roles_detail = await roleSlots(db, req.params.id);
     res.json({ project: fmt(updated) });
   } catch (err) {
     console.error('PUT /projects error:', err);
     res.status(500).json({ error: 'Error al actualizar proyecto' });
+  }
+});
+
+// ── POST /api/projects/:id/slots { role_id? } ────────────────────────────
+// §360, "Sumar un cupo" desde Postulaciones: +1 al total y, si el voluntariado tiene roles, +1 al rol elegido (con roles
+// hace falta el rol: el total es la suma). La dueña o la coordinación (lo mismo que gestiona las postulaciones). Los dos
+// UPDATE son atómicos (`n = n + 1`) y van en una transacción; el del proyecto primero, que toma su fila (lib/roleSlots.js).
+class SlotError extends Error {}
+router.post('/:id/slots', requireAuth, requireRole('ngo', 'volunteer'), async (req, res) => {
+  try {
+    const pa = await projectAccess(req.user.id, req.params.id);
+    if (!pa || !canManageEnrollments(pa.access)) return res.status(404).json({ error: 'Voluntariado no encontrado o sin permiso' });
+    const roleId = req.body?.role_id ?? null;
+    if (roleId !== null && typeof roleId !== 'string') return res.status(400).json({ error: 'Ese rol no es de este voluntariado' });
+
+    const result = await db.transaction(async (tx) => {
+      const up = await tx.run('UPDATE projects SET cupos = cupos + 1, updated_at=CURRENT_TIMESTAMP WHERE id=$1 AND cupos < $2',
+        [req.params.id, MAX_CUPOS]);
+      if (up.changes === 0) throw new SlotError(`Los cupos pueden ser hasta ${MAX_CUPOS}`);
+      if (roleId) {
+        const r = await tx.run('UPDATE project_roles SET cantidad = cantidad + 1 WHERE project_id=$1 AND rol_id=$2', [req.params.id, roleId]);
+        if (r.changes === 0) throw new SlotError('Ese rol no es de este voluntariado');
+      } else if (await tx.get('SELECT 1 AS x FROM project_roles WHERE project_id=$1 LIMIT 1', [req.params.id])) {
+        throw new SlotError('Elegí a qué rol sumarle el cupo');
+      }
+      return null;
+    }).catch((err) => {
+      if (err instanceof SlotError) return err.message;
+      throw err;
+    });
+    if (result) return res.status(400).json({ error: result });
+
+    const rows = await db.all(`SELECT ${MANAGED_PROJECT_COLS} FROM projects WHERE id=$1`, [req.params.id]);
+    res.json({ project: (await managedProjects(db, rows))[0] });
+  } catch (err) {
+    console.error('POST /projects/:id/slots error:', err);
+    res.status(500).json({ error: 'Error al sumar el cupo' });
   }
 });
 

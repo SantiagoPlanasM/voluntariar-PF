@@ -3,10 +3,10 @@
 // servidor. La foto no entra (un archivo no se puede guardar ahí). Lo que se lee se revisa campo por campo, porque
 // localStorage lo puede cambiar cualquiera; si el navegador no deja usarlo, no hay borrador y nada se rompe.
 import type { ImagePosition, MoneyUse } from '../../lib/api';
-import { EMPTY_FORM, MAX_MONEY_USES, STEP_TITLES, moneyUseError, type Coords, type Form } from './projectForm';
+import { EMPTY_FORM, MAX_MONEY_USES, STEP_TITLES, moneyUseError, type Coords, type Form, type RoleDraft } from './projectForm';
 
 export type Draft = {
-  form: Form; roles: string[]; requirements: string[]; coords: Coords; imagePosition: ImagePosition; step: number;
+  form: Form; roles: RoleDraft[]; requirements: string[]; coords: Coords; imagePosition: ImagePosition; step: number;
   /** §359: a qué se destina el dinero. */
   moneyUses: MoneyUse[];
 };
@@ -24,12 +24,24 @@ const pick = <T,>(v: unknown, allowed: readonly T[], fallback: T): T => (allowed
 function readForm(raw: Record<string, unknown>): Form {
   const form = { ...EMPTY_FORM };
   for (const k of Object.keys(EMPTY_FORM) as (keyof Form)[]) {
-    if (k === 'modality' || k === 'type') continue;
-    if (typeof raw[k] === 'string') (form as Record<string, string>)[k] = raw[k] as string;
+    if (k === 'modality' || k === 'type' || k === 'accepts_when_full') continue;
+    if (typeof raw[k] === 'string') (form as unknown as Record<string, string>)[k] = raw[k] as string;
   }
   form.modality = pick(raw.modality, MODALITIES, EMPTY_FORM.modality);
   form.type = pick(raw.type, TYPES, EMPTY_FORM.type);
+  form.accepts_when_full = raw.accepts_when_full === true;   // §360
   return form;
+}
+
+// §360: cada rol con sus lugares ({ name, slots } de texto). Un borrador de antes tenía solo los nombres: 1 lugar.
+function readRoles(v: unknown): RoleDraft[] {
+  if (!Array.isArray(v)) return [];
+  const out: RoleDraft[] = [];
+  for (const r of v) {
+    if (typeof r === 'string') out.push({ name: r, slots: '1' });
+    else if (isRecord(r) && typeof r.name === 'string' && typeof r.slots === 'string') out.push({ name: r.name, slots: r.slots });
+  }
+  return out;
 }
 
 function readCoords(v: unknown): Coords {
@@ -56,7 +68,7 @@ export function loadDraft(userId: string): Draft | null {
   const step = Number.isInteger(raw.step) && (raw.step as number) >= 1 && (raw.step as number) <= STEP_TITLES.length ? raw.step as number : 1;
   return {
     form: readForm(raw.form),
-    roles: strings(raw.roles),
+    roles: readRoles(raw.roles),
     requirements: strings(raw.requirements),
     coords: readCoords(raw.coords),
     imagePosition: pick(raw.imagePosition, POSITIONS, 'center'),

@@ -5,7 +5,7 @@ import { EMPTY_FORM } from './projectForm';
 import { loadDraft, saveDraft, clearDraft, draftKey, type Draft } from './projectDraft';
 
 const draft = (over: Partial<Draft> = {}): Draft => ({
-  form: { ...EMPTY_FORM, title: 'Limpieza del río' }, roles: ['Guía'], requirements: ['Ropa cómoda'],
+  form: { ...EMPTY_FORM, title: 'Limpieza del río' }, roles: [{ name: 'Guía', slots: '3' }], requirements: ['Ropa cómoda'],
   coords: { lat: -31.4, lng: -64.2 }, imagePosition: 'top', step: 3, moneyUses: [], ...over,
 });
 
@@ -27,8 +27,8 @@ describe('borrador del alta', () => {
 
   test('basta un rol, un requisito o el lugar para que haya borrador', () => {
     const empty = { form: EMPTY_FORM, roles: [], requirements: [], coords: null, imagePosition: 'center' as const, step: 1, moneyUses: [] };
-    saveDraft('u1', { ...empty, roles: ['Guía'] });
-    expect(loadDraft('u1')?.roles).toEqual(['Guía']);
+    saveDraft('u1', { ...empty, roles: [{ name: 'Guía', slots: '1' }] });
+    expect(loadDraft('u1')?.roles).toEqual([{ name: 'Guía', slots: '1' }]);
     saveDraft('u2', { ...empty, requirements: ['Ropa'] });
     expect(loadDraft('u2')?.requirements).toEqual(['Ropa']);
     saveDraft('u3', { ...empty, coords: { lat: 1, lng: 2 } });
@@ -55,11 +55,24 @@ describe('borrador del alta', () => {
     }));
     const d = loadDraft('u1')!;
     expect(d.form).toEqual({ ...EMPTY_FORM, title: 'Hola' });
-    expect(d.roles).toEqual(['Guía']);
+    expect(d.roles).toEqual([{ name: 'Guía', slots: '1' }]);   // un borrador de antes de §360: 1 lugar
     expect(d.requirements).toEqual([]);
     expect(d.coords).toBeNull();
     expect(d.imagePosition).toBe('center');
     expect(d.step).toBe(1);
+  });
+
+  // §360: los roles con sus lugares y el interruptor "Recibir postulaciones aunque esté completo".
+  test('roles con lugares: se leen los que tienen nombre y lugares de texto; el interruptor solo si es booleano', () => {
+    localStorage.setItem(draftKey('u1'), JSON.stringify({
+      form: { title: 'Hola', accepts_when_full: true },
+      roles: [{ name: 'Chofer', slots: '2' }, { name: 'Cocinero', slots: 3 }, { slots: '1' }, null, 'Guía'],
+    }));
+    const d = loadDraft('u1')!;
+    expect(d.roles).toEqual([{ name: 'Chofer', slots: '2' }, { name: 'Guía', slots: '1' }]);
+    expect(d.form.accepts_when_full).toBe(true);
+    localStorage.setItem(draftKey('u1'), JSON.stringify({ form: { title: 'Hola', accepts_when_full: 'true' } }));
+    expect(loadDraft('u1')!.form.accepts_when_full).toBe(false);
   });
 
   test('un lugar con la longitud rota no vale, y un paso 0 vuelve al 1', () => {

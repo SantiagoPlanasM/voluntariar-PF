@@ -3,10 +3,12 @@
 // (voluntariado con sus cupos, entrevista, solo con CV, búsqueda, orden), de a 50 con "Mostrar más", y decisión en lote.
 // El lote manda las elegidas de la más vieja a la más nueva (orden de llegada) en tandas de 500; el backend aprueba hasta
 // llenar los cupos de cada voluntariado (regla 20) y el resumen dice qué pasó con cada una. La lógica, en lib/applications.ts.
+// Cupos por rol (§360): cada postulación muestra su rol y la ONG lo cambia; si el rol o el voluntariado están completos,
+// "Sumar un cupo" agrega un lugar (al rol y al total).
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { ArrowLeft, CalendarClock, Check, FileText, Loader2, X } from 'lucide-react';
-import { api, BulkSummary, NgoEnrollment, NgoEnrollmentsPage } from '../../lib/api';
+import { ArrowLeft, CalendarClock, Check, FileText, Loader2, Plus, X } from 'lucide-react';
+import { api, BulkSummary, ManagedProject, NgoEnrollment, NgoEnrollmentsPage } from '../../lib/api';
 import { openCv } from '../../lib/cv';
 import { timeAgo, userMessage } from '../../lib/format';
 import {
@@ -101,6 +103,8 @@ export function NGOApplications({ team = false }: { team?: boolean }) {
           body: 'A cada persona le llega un aviso y un email. Si alguna estaba aprobada, libera su cupo.' });
     if (ok) await decide(ids, status);
   };
+
+  const projectOf = (id: string) => data?.projects.find((p) => p.id === id);
 
   const back = team ? `/equipo/${ngoId}` : '/ngo/dashboard';
   const detail = (e: NgoEnrollment) => `${team ? `/equipo/${ngoId}` : '/ngo/dashboard'}/project/${e.project_id}?postulacion=${e.id}`;
@@ -198,8 +202,8 @@ export function NGOApplications({ team = false }: { team?: boolean }) {
                 <div className="flex flex-col gap-2">
                   {shown.map((e) => (
                     <Row key={e.id} e={e} checked={selected.has(e.id)} onToggle={() => toggle(e.id)} busy={busy}
-                      showStatus={filters.status === 'all'} interviewHref={detail(e)}
-                      onDecide={(status) => void decide([e.id], status)} onError={setError} />
+                      showStatus={filters.status === 'all'} interviewHref={detail(e)} project={projectOf(e.project_id)}
+                      onDecide={(status) => void decide([e.id], status)} onError={setError} onChanged={() => load(true)} />
                   ))}
                 </div>
                 {shown.length < filtered.length && (
@@ -233,9 +237,10 @@ function Field({ id, label, children }: { id: string; label: string; children: R
   );
 }
 
-function Row({ e, checked, onToggle, busy, showStatus, interviewHref, onDecide, onError }: {
+function Row({ e, checked, onToggle, busy, showStatus, interviewHref, project, onDecide, onError, onChanged }: {
   e: NgoEnrollment; checked: boolean; onToggle: () => void; busy: boolean; showStatus: boolean; interviewHref: string;
-  onDecide: (status: 'approved' | 'rejected') => void; onError: (msg: string) => void;
+  project?: ManagedProject; onDecide: (status: 'approved' | 'rejected') => void; onError: (msg: string) => void;
+  onChanged: () => Promise<void>;
 }) {
   const name = e.volunteer_name;
   const open = e.status === 'pending' || e.status === 'approved';
@@ -254,6 +259,7 @@ function Row({ e, checked, onToggle, busy, showStatus, interviewHref, onDecide, 
         <p className="text-[13px] text-ink-soft truncate">{e.project_title} · {timeAgo(e.created_at)}</p>
         {e.message && <p className="text-[13px] text-ink-soft line-clamp-2 break-words">{e.message}</p>}
         <EnrollmentPhone phone={e.phone} name={name} />
+        {open && project && <RoleControls e={e} project={project} disabled={busy} onError={onError} onChanged={onChanged} />}
         {e.interview?.status === 'scheduled' && (
           <p className="text-xs font-semibold text-ink-soft">Entrevista: {interviewWhen(e.interview)}</p>
         )}
@@ -281,5 +287,57 @@ function Row({ e, checked, onToggle, busy, showStatus, interviewHref, onDecide, 
         </div>
       </div>
     </article>
+  );
+}
+
+/** §360: el rol de una postulación abierta (pendiente o aprobada) y, si no hay lugar, "Sumar un cupo". */
+function RoleControls({ e, project, disabled, onError, onChanged }: {
+  e: NgoEnrollment; project: ManagedProject; disabled: boolean; onError: (msg: string) => void; onChanged: () => Promise<void>;
+}) {
+  const [working, setWorking] = useState(false);
+  const run = async (action: () => Promise<unknown>) => {
+    setWorking(true);
+    onError('');
+    try { await action(); await onChanged(); }
+    catch (err) { onError(userMessage(err, NETWORK_ERROR)); }
+    finally { setWorking(false); }
+  };
+  const roles = project.roles;
+  const role = roles.find((r) => r.id === e.role_id);
+  const projectFull = project.current_volunteers >= project.volunteers_needed;
+  // Solo una pendiente necesita lugar: una aprobada ya lo tiene.
+  const pending = e.status === 'pending';
+  const roleFull = pending && !!role && role.filled >= role.slots;
+  const canAdd = pending && (roleFull || (projectFull && (!roles.length || !!role)));
+  const off = disabled || working;
+  const selectId = `ap-rol-${e.id}`;
+
+  return (
+    <div className="flex flex-col gap-1 mt-1">
+      {roles.length > 0 && (
+        <div className="flex items-center gap-2">
+          <label htmlFor={selectId} className="text-xs font-semibold text-ink-soft flex-shrink-0">Rol</label>
+          <select id={selectId} value={e.role_id ?? ''} disabled={off} className={`${PROFILE_FIELD} !h-9 !text-[13px] min-w-0 flex-1 sm:flex-none sm:w-64`}
+            onChange={(ev) => void run(() => api.enrollments.setRole(e.id, ev.target.value || null))}>
+            <option value="">Donde haga falta</option>
+            {roles.map((r) => <option key={r.id} value={r.id}>{r.name} · {r.filled}/{r.slots}</option>)}
+          </select>
+        </div>
+      )}
+      {pending && (roleFull || projectFull) && (
+        <div className="flex flex-wrap items-center gap-x-2">
+          <p className="text-xs font-semibold text-critical">
+            {roleFull ? 'Rol completo' : 'Voluntariado completo'}
+            {!canAdd && ': elegí un rol para sumarle un cupo'}
+          </p>
+          {canAdd && (
+            <Button variant="text" disabled={off} onClick={() => void run(() => api.projects.addSlot(project.id, role?.id))}
+              aria-label={`Sumar un cupo${role ? ` a ${role.name}` : ''} en ${project.title}`} className="!h-9 !px-2 !text-[13px]">
+              <Plus size={16} strokeWidth={2} aria-hidden="true" />Sumar un cupo
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

@@ -110,6 +110,19 @@ describe('Autorización por dueño entre ONGs', () => {
       assert.deepEqual(await project1(), before, 'el cupo no cambió');
     });
 
+    // §360: el rol de una postulación y "Sumar un cupo".
+    test('cambiar el rol de una postulación ajena ni sumar un cupo a un proyecto ajeno', async () => {
+      const foto = (await db.get(`SELECT id FROM roles WHERE nombre='Fotógrafo'`)).id;
+      const slots = () => db.get(`SELECT cantidad FROM project_roles WHERE project_id='proj-1' AND rol_id=$1`, [foto]);
+      const before = await project1();
+      const beforeSlots = await slots();
+      assert.equal((await api(`/api/enrollments/${pendingId}/role`, { token: other, method: 'PATCH', body: { role_id: foto } })).status, 404);
+      assert.equal((await db.get('SELECT rol_id FROM enrollments WHERE id=$1', [pendingId])).rol_id, null);
+      assert.equal((await api('/api/projects/proj-1/slots', { token: other, method: 'POST', body: { role_id: foto } })).status, 404);
+      assert.deepEqual(await project1(), before, 'el total no cambió');
+      assert.deepEqual(await slots(), beforeSlots, 'los lugares del rol no cambiaron');
+    });
+
     test('cargar horas en una inscripción de un proyecto ajeno', async () => {
       const before = (await enrollment(approvedId)).horas_realizadas;
       const r = await api(`/api/enrollments/${approvedId}/horas`, { token: other, method: 'PATCH', body: { horas: 99 } });
@@ -369,6 +382,18 @@ describe('Autorización por dueño entre ONGs', () => {
       const b = await api('/api/enrollments/bulk', { token: owner, method: 'POST', body: { ids: [approvedId], status: 'approved' } });
       assert.equal(b.status, 200);
       assert.deepEqual(b.body.results, [{ id: approvedId, outcome: 'unchanged' }]);
+    });
+
+    test('cambiar el rol de la postulación y sumar un cupo (§360)', async () => {
+      const foto = (await db.get(`SELECT id FROM roles WHERE nombre='Fotógrafo'`)).id;
+      const before = await project1();
+      const r = await api(`/api/enrollments/${pendingId}/role`, { token: owner, method: 'PATCH', body: { role_id: foto } });
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      assert.equal((await db.get('SELECT rol_id FROM enrollments WHERE id=$1', [pendingId])).rol_id, foto);
+      assert.equal((await api(`/api/enrollments/${pendingId}/role`, { token: owner, method: 'PATCH', body: { role_id: null } })).status, 200);
+      const s = await api('/api/projects/proj-1/slots', { token: owner, method: 'POST', body: { role_id: foto } });
+      assert.equal(s.status, 200, JSON.stringify(s.body));
+      assert.equal((await project1()).cupos, before.cupos + 1);
     });
 
     test('ver inscripciones, cargar horas y aprobar', async () => {

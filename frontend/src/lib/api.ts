@@ -103,10 +103,13 @@ export const api = {
     recommended: (limit = 10) =>
       req<{ recommendations: Project[]; based_on_history: boolean }>(`/projects/recommended?limit=${limit}`),
     get: (id: string) => req<{ project: ProjectDetail }>(`/projects/${id}`),
-    create: (b: Partial<Project>) =>
+    create: (b: ProjectInput) =>
       req<{ project: Project }>('/projects', { method: 'POST', body: JSON.stringify(b) }),
-    update: (id: string, b: Partial<Project>) =>
+    update: (id: string, b: ProjectInput) =>
       req<{ project: Project }>(`/projects/${id}`, { method: 'PUT', body: JSON.stringify(b) }),
+    /** §360, "Sumar un cupo" (Postulaciones; dueña o coordinación): +1 al total y, con roles, +1 a `roleId` (obligatorio). */
+    addSlot: (id: string, roleId?: string) =>
+      req<{ project: ManagedProject }>(`/projects/${id}/slots`, { method: 'POST', body: JSON.stringify(roleId ? { role_id: roleId } : {}) }),
     // La foto del voluntariado (multipart, campo `photo`; §282): solo la ONG dueña. Responde el proyecto con `image`.
     uploadPhoto: (id: string, form: FormData) => upload<{ project: Project }>(`/projects/${id}/photo`, form, 'PUT'),
     delete: (id: string) =>
@@ -127,7 +130,8 @@ export const api = {
   },
   enrollments: {
     /** `phone` (§291): opcional; el backend lo valida (6 a 15 dígitos) y lo guarda solo para esta postulación. */
-    enroll: (project_id: string, extra: { message?: string; phone?: string } = {}) =>
+    /** `role_id` (§360): un rol del voluntariado; sin él (o null), "Donde haga falta". */
+    enroll: (project_id: string, extra: { message?: string; phone?: string; role_id?: string | null } = {}) =>
       req<{ enrollment: Enrollment; message: string }>('/enrollments', { method: 'POST', body: JSON.stringify({ project_id, ...extra }) }),
     my: () => req<{ enrollments: EnrollmentWithProject[] }>('/enrollments/my'),
     /** §336: cuántas postulaciones sin responder tiene la ONG de la sesión (el contador de la barra lateral). */
@@ -149,6 +153,10 @@ export const api = {
     /** §319: aprobar o rechazar varias (1 a 500), en el orden dado; respeta los cupos de cada voluntariado. */
     bulk: (ids: string[], status: 'approved' | 'rejected') =>
       req<BulkDecision>('/enrollments/bulk', { method: 'POST', body: JSON.stringify({ ids, status }) }),
+    /** §360: la ONG asigna, cambia o saca (null) el rol de una postulación pendiente o aprobada. */
+    setRole: (id: string, roleId: string | null) =>
+      req<{ enrollment: { id: string; role_id: string | null; role_name: string | null } }>(
+        `/enrollments/${id}/role`, { method: 'PATCH', body: JSON.stringify({ role_id: roleId }) }),
   },
   ngos: {
     list: () => req<{ ngos: NGO[] }>('/ngos'),
@@ -357,6 +365,10 @@ export interface Project extends ProjectSchedule {
   current_volunteers: number; funding_goal: number; current_funding: number;
   cost_per_person: number; hours_per_week?: number;
   roles_needed: string[]; requirements?: string[];
+  /** §360: cada rol con sus lugares y aprobados. Solo GET /projects/:id, el alta y la edición. */
+  roles?: ProjectRole[];
+  /** §360: "Recibir postulaciones aunque esté completo" (se puede postular con el voluntariado o el rol completos). */
+  accepts_when_full?: boolean;
   followers: number; ngo_name?: string; ngo_logo?: string; ngo_followers?: number; created_at?: string;
   latitude?: number | null; longitude?: number | null;
   modality?: 'presencial' | 'remoto' | 'hibrido';
@@ -370,6 +382,13 @@ export interface Project extends ProjectSchedule {
 }
 /** Un destino del dinero de un voluntariado (§359): concepto de 2 a 80 caracteres y monto en pesos (> 0). */
 export interface MoneyUse { concept: string; amount: number }
+/** Un rol del voluntariado (§360): `slots` lugares y `filled` aprobados con ese rol. */
+export interface ProjectRole { id: string; name: string; slots: number; filled: number }
+/** Lo que mandan el alta y la edición (§360): cada rol como texto (1 lugar) o { name, slots }; con roles, el total es la
+ *  suma de sus lugares (volunteers_needed no se mira). */
+export type ProjectInput = Omit<Partial<Project>, 'roles_needed' | 'roles'> & {
+  roles_needed?: (string | { name: string; slots: number })[];
+};
 /** Cuándo es el voluntariado (§315): "AAAA-MM-DD" y "HH:MM" (hora de Argentina), o null. Todo opcional. */
 export interface ProjectSchedule {
   start_date?: string | null; end_date?: string | null; start_time?: string | null; end_time?: string | null;
@@ -439,6 +458,9 @@ export interface Enrollment {
   hours_logged?: number; created_at: string;
   /** GET /enrollments/my y /enrollments/project/:id (§261): la entrevista programada, si no la última; null si nunca hubo. */
   interview?: Interview | null;
+  /** §360: el rol de la postulación (null = "Donde haga falta"). El nombre, en las listas de la ONG y en `my_enrollment`. */
+  role_id?: string | null;
+  role_name?: string | null;
 }
 /** Entrevista de la ONG con quien se postuló (§261). `date` es AAAA-MM-DD y `time` HH:MM, hora de Argentina. */
 export interface Interview {
@@ -510,9 +532,14 @@ export interface NgoEnrollment extends Omit<EnrollmentWithVolunteer, 'status'> {
   status: Enrollment['status'] | 'cancelled';
   project_title: string;
 }
+/** Un voluntariado en Postulaciones (GET /enrollments/ngo y POST /projects/:id/slots, §360). */
+export interface ManagedProject {
+  id: string; title: string; status: Project['status']; volunteers_needed: number; current_volunteers: number;
+  accepts_when_full: boolean; roles: ProjectRole[];
+}
 export interface NgoEnrollmentsPage {
   ngo: { id: string; name: string };
-  projects: { id: string; title: string; status: Project['status']; volunteers_needed: number; current_volunteers: number }[];
+  projects: ManagedProject[];
   enrollments: NgoEnrollment[];
   /** Hay más postulaciones que el tope del backend (se ven las más nuevas). */
   truncated: boolean;

@@ -309,13 +309,16 @@ async function seed() {
         ).catch(() => {});
       }
 
-      // Roles
-      for (const rolNombre of (p.roles || [])) {
+      // Roles. §360: con roles, el cupo total es la suma de sus lugares: cada rol 1 lugar y "Voluntario general" (o el
+      // primero) el resto, para que la suma dé `cupos`.
+      const roles = p.roles || [];
+      const bigRole = roles.includes('Voluntario general') ? 'Voluntario general' : roles[0];
+      for (const rolNombre of roles) {
         const rolId = await getRol(rolNombre);
         if (rolId) {
           await db.run(
-            'INSERT INTO project_roles (project_id, rol_id) VALUES ($1,$2)',
-            [p.id, rolId]
+            'INSERT INTO project_roles (project_id, rol_id, cantidad) VALUES ($1,$2,$3)',
+            [p.id, rolId, rolNombre === bigRole ? p.cupos - (roles.length - 1) : 1]
           ).catch(() => {});
         }
       }

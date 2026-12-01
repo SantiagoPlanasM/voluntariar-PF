@@ -65,9 +65,9 @@ describe('Altas con id propio y edición de capacidad', () => {
       const proj1Before = await getProject('proj-1');   // proyecto del seed de la misma ONG, que NO debe tocarse
 
       const specs = [
-        { title: 'Alta uno',  volunteers_needed: 2, category: 'Educación', roles_needed: ['Docente'],    requirements: ['Ser mayor de 18'] },
-        { title: 'Alta dos',  volunteers_needed: 3, category: 'Salud',     roles_needed: ['Enfermero'],  requirements: ['Matrícula vigente'] },
-        { title: 'Alta tres', volunteers_needed: 4, category: 'Deportes',  roles_needed: ['Entrenador'], requirements: ['Apto físico'] },
+        { title: 'Alta uno',  volunteers_needed: 2, category: 'Educación', roles_needed: [{ name: 'Docente', slots: 2 }],    requirements: ['Ser mayor de 18'] },
+        { title: 'Alta dos',  volunteers_needed: 3, category: 'Salud',     roles_needed: [{ name: 'Enfermero', slots: 3 }],  requirements: ['Matrícula vigente'] },
+        { title: 'Alta tres', volunteers_needed: 4, category: 'Deportes',  roles_needed: [{ name: 'Entrenador', slots: 4 }], requirements: ['Apto físico'] },
       ];
 
       const created = [];
@@ -88,7 +88,7 @@ describe('Altas con id propio y edición de capacidad', () => {
         const p = await getProject(created[i].id);
         assert.equal(p.title, specs[i].title);
         assert.equal(p.category, specs[i].category, `categoría de "${specs[i].title}"`);
-        assert.deepEqual(p.roles_needed, specs[i].roles_needed, `roles de "${specs[i].title}"`);
+        assert.deepEqual(p.roles_needed, specs[i].roles_needed.map((r) => r.name), `roles de "${specs[i].title}"`);
         assert.deepEqual(p.requirements, specs[i].requirements, `requisitos de "${specs[i].title}"`);
       }
 
@@ -101,7 +101,7 @@ describe('Altas con id propio y edición de capacidad', () => {
     test('seis altas SIMULTÁNEAS: cada una devuelve su propio proyecto y los ids son distintos', async () => {
       const titles = Array.from({ length: 6 }, (_, i) => `Simultáneo ${i + 1}`);
       const rs = await Promise.all(titles.map((title, i) =>
-        createProject({ title, volunteers_needed: i + 1, roles_needed: [`Rol ${i + 1}`] })));
+        createProject({ title, volunteers_needed: i + 1, roles_needed: [{ name: `Rol ${i + 1}`, slots: i + 1 }] })));
 
       rs.forEach((r, i) => {
         assert.equal(r.status, 201, JSON.stringify(r.body));

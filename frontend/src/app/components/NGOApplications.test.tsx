@@ -35,8 +35,8 @@ const LIST = [
 const page = (enrollments = LIST, extra: Partial<NgoEnrollmentsPage> = {}): NgoEnrollmentsPage => ({
   ngo: { id: 'ngo-1', name: 'Sustentando' },
   projects: [
-    { id: 'p1', title: 'Huerta', status: 'active', volunteers_needed: 5, current_volunteers: 3 },
-    { id: 'p2', title: 'Comedor', status: 'active', volunteers_needed: 2, current_volunteers: 0 },
+    { id: 'p1', title: 'Huerta', status: 'active', volunteers_needed: 5, current_volunteers: 3, accepts_when_full: false, roles: [] },
+    { id: 'p2', title: 'Comedor', status: 'active', volunteers_needed: 2, current_volunteers: 0, accepts_when_full: false, roles: [] },
   ],
   enrollments, truncated: false, ...extra,
 });

@@ -37,6 +37,13 @@ describe('cardActions: inscribirse', () => {
     expect(cardActions(p({ current_volunteers: 9 }), null, null).join.kind).toBe('join');
   });
 
+  // §360: con "Recibir postulaciones aunque esté completo" se puede postular igual (queda pendiente).
+  test('lleno pero recibe postulaciones aunque esté completo: se ofrece postularse', () => {
+    expect(cardActions(p({ current_volunteers: 10, accepts_when_full: true }), null, 'volunteer').join.kind).toBe('join');
+    expect(cardActions(p({ current_volunteers: 10, accepts_when_full: false }), null, 'volunteer').join.kind).toBe('full');
+    expect(cardActions(p({ status: 'completed', current_volunteers: 10, accepts_when_full: true }), null, 'volunteer').join.kind).toBe('past');
+  });
+
   test('sin cupo pedido (0) nunca está lleno', () => {
     expect(cardActions(p({ volunteers_needed: 0, current_volunteers: 5 }), null, 'volunteer').join.kind).toBe('join');
   });

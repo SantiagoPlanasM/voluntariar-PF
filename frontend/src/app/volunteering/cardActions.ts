@@ -21,7 +21,7 @@ export type DonateAction =
   | { kind: 'hidden' };
 
 type ProjectLike = Pick<Project, 'status' | 'volunteers_needed' | 'current_volunteers' | 'funding_goal' | 'current_funding'>
-  & { accepts_donations?: boolean };
+  & { accepts_donations?: boolean; accepts_when_full?: boolean };
 
 export function cardActions(
   p: ProjectLike,
@@ -30,7 +30,8 @@ export function cardActions(
 ): { join: JoinAction; donate: DonateAction } {
   const past = p.status === 'completed';
   const cancelled = p.status === 'cancelled'; // §256: la ONG lo canceló desde el panel
-  const full = p.volunteers_needed > 0 && p.current_volunteers >= p.volunteers_needed;
+  // §360: con "Recibir postulaciones aunque esté completo", lleno no frena la postulación (queda pendiente).
+  const full = !p.accepts_when_full && p.volunteers_needed > 0 && p.current_volunteers >= p.volunteers_needed;
 
   let join: JoinAction;
   if (viewer === 'ngo' || viewer === 'company') join = { kind: 'hidden' };

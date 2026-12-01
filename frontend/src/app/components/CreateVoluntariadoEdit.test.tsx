@@ -33,6 +33,8 @@ const PROJECT = {
   full_description: 'Llevar guantes', category: 'Medio Ambiente', location: 'Mar Chiquita', modality: 'presencial',
   type: 'fugaz', duration: '1 jornada', hours_per_week: null, volunteers_needed: 10, current_volunteers: 2,
   funding_goal: 0, current_funding: 0, cost_per_person: 0, roles_needed: ['Logística'], requirements: ['Ropa cómoda'],
+  // §360: con roles, el total es la suma de sus lugares (migrate.js empareja los de antes).
+  roles: [{ id: 'r1', name: 'Logística', slots: 10, filled: 2 }],
   latitude: -30.921014, longitude: -62.687917, status: 'active', followers: 0, comments: [], ratings: [], kpis: [],
   avg_rating: 0, can_manage: true,
 };
@@ -80,7 +82,8 @@ describe('Editar voluntariado: precarga', () => {
     expect(screen.getByLabelText('Duración del evento')).toHaveValue('1 jornada');
     expect(screen.getByText(/Lugar marcado\. Arrastrá el pin/)).toBeInTheDocument();
     continuar();
-    expect(screen.getByLabelText('Voluntarios necesarios')).toHaveValue(10);
+    expect(screen.getByLabelText('Lugares para Logística')).toHaveValue(10);
+    expect(screen.queryByLabelText('Voluntarios necesarios')).toBeNull();   // con roles, el total es la suma
     expect(screen.getByRole('button', { name: 'Quitar rol Logística' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Quitar requisito Ropa cómoda' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Guardar cambios/ })).toBeInTheDocument();
@@ -178,10 +181,10 @@ describe('Editar voluntariado: guardar manda solo lo que cambió', () => {
     mount();
     await screen.findByRole('heading', { name: 'Editar voluntariado' });
     continuar(); continuar();
-    fill('Voluntarios necesarios', '1');
+    fill('Lugares para Logística', '1');
     click(/Guardar cambios/);
     expect(await screen.findByText('No podés bajar la capacidad a 1: ya hay 2 voluntarios aprobados.')).toBeInTheDocument();
-    expect(update).toHaveBeenCalledWith('p1', { volunteers_needed: 1 });
+    expect(update).toHaveBeenCalledWith('p1', { volunteers_needed: 1, roles_needed: [{ name: 'Logística', slots: 1 }] });
     expect(screen.queryByText('Detalle del voluntariado')).not.toBeInTheDocument();
   });
 
