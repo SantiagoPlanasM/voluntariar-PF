@@ -1663,3 +1663,22 @@ DESIGN.md lo pedía en tres lugares (página del voluntariado, punto 8; Donació
 - En el navegador: nada. Ni el paso 4 con los campos nuevos (a 375 px, la grilla concepto + monto de 8rem), ni la sección en la página del voluntariado, ni la línea en la hoja de donación.
 - Una ONG que carga destinos en producción: no hay push ni despliegue. La tabla se crea sola con `migrate.js` en el próximo deploy.
 - SonarCloud y el CI: no hay push.
+
+## 361. Empleados de la empresa a 375 px: textos que se cortaban
+
+Visto en Chrome local el 01/12, al repasar §355: a 375 px las filas de `CompanyEmployees` y `CompanySection` cortaban el texto.
+
+### Qué se hizo
+- **`CompanyEmployees`:** el campo del cargo baja a su propio renglón (debajo del nombre, alineado con el texto, `w-full sm:w-60`). En la misma fila le dejaba unos 65 px al nombre. El placeholder del email pasa a `nombre@ejemplo.com` y la aclaración "Tiene que tener una cuenta de voluntario" va al texto de ayuda (como placeholder no se leía entera).
+- **`CompanySection`:** en una invitación, los botones Aceptar/Rechazar bajan a su renglón (`flex-wrap`) y "Te sumó como empleado: <cargo>" no se trunca. Una empresa ya aceptada sigue en una fila.
+- Docs: nada que cambiar en `FRONTEND_CONTEXT.md` (describe qué hace cada pantalla, no su distribución).
+
+### Verificación
+- Frontend **1741**/1741 y `typecheck` en 0, antes de integrar §359 (los tests de diseño: `iconButtonSize`, `pageWidth`, `paletteContrast`, siguen en verde). No hay test nuevo: es distribución, y jsdom no mide anchos.
+- Sin mutación: no hay lógica nueva.
+
+### Errores propios
+- §355 se commiteó sin mirarlo a 375 px; el corte se vio recién en la pasada de Chrome.
+
+### ⚠️ NO verificado
+- El resultado del arreglo en el navegador: el cambio se hizo después de la captura y no se volvió a mirar.

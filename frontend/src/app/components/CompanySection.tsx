@@ -70,18 +70,19 @@ export function CompanySection({ className = '' }: { className?: string }) {
       {error && <p role="alert" className="px-1 text-[13px] text-critical">{error}</p>}
       <ul className="rounded-xl bg-surface border border-hairline overflow-hidden">
         {items.map((j) => (
-          <li key={j.company_id} className="px-4 py-3 border-t first:border-t-0 border-hairline flex items-center gap-3">
+          // Invitación: los botones bajan a su renglón y el texto no se corta (a 375 px se perdía el cargo, visto 01/12).
+          <li key={j.company_id} className="px-4 py-3 border-t first:border-t-0 border-hairline flex flex-wrap items-center gap-x-3 gap-y-2">
             <Avatar src={j.company_logo ?? undefined} name={j.company_name} kind="org" size={36} />
             <div className="flex-1 min-w-0">
               <p className="text-[15px] font-semibold truncate">{j.company_name}</p>
-              <p className="text-xs text-ink-soft truncate">
+              <p className={`text-xs text-ink-soft ${j.status === 'invited' ? '' : 'truncate'}`}>
                 {j.status === 'invited'
                   ? `Te sumó como empleado${j.position ? `: ${j.position}` : ''}`
                   : (j.position ?? 'Empleado')}
               </p>
             </div>
             {j.status === 'invited' ? (
-              <div className="flex gap-1.5 flex-shrink-0">
+              <div className="w-full pl-12 flex gap-1.5">
                 <button type="button" disabled={busy === j.company_id} onClick={() => void accept(j)} aria-label={`Aceptar invitación de ${j.company_name}`}
                   className="h-9 px-3 rounded-[10px] bg-ink text-on-ink text-[13px] font-bold disabled:opacity-50">Aceptar</button>
                 <button type="button" disabled={busy === j.company_id} onClick={() => void leave(j)} aria-label={`Rechazar invitación de ${j.company_name}`}

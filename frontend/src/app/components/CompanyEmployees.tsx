@@ -27,7 +27,7 @@ function PositionField({ employee, onSave }: { employee: CompanyEmployee; onSave
     <input aria-label={`Cargo de ${employee.name}`} value={value} maxLength={100} placeholder="Sin cargo"
       onChange={(e) => setValue(e.target.value)}
       onBlur={() => { if (value.trim() !== (employee.position ?? '')) onSave(value); }}
-      className="h-9 w-32 sm:w-40 px-2 rounded-lg bg-surface-soft border border-hairline text-[13px]" />
+      className="h-9 w-full sm:w-60 px-2 rounded-lg bg-surface-soft border border-hairline text-[13px]" />
   );
 }
 
@@ -107,14 +107,14 @@ export function CompanyEmployees() {
           <div className="flex flex-col gap-1">
             <label htmlFor={emailId} className="text-xs font-semibold text-ink-soft">Email de la persona</label>
             <input id={emailId} type="email" required autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)}
-              placeholder="Tiene que tener una cuenta de voluntario" className={PROFILE_FIELD} />
+              placeholder="nombre@ejemplo.com" className={PROFILE_FIELD} />
           </div>
           <div className="flex flex-col gap-1">
             <label htmlFor={positionId} className="text-xs font-semibold text-ink-soft">Cargo (opcional)</label>
             <input id={positionId} maxLength={100} autoComplete="off" value={position} onChange={(e) => setPosition(e.target.value)}
               placeholder="Ej.: Analista de datos" className={PROFILE_FIELD} />
           </div>
-          <p className="text-[12px] text-ink-muted">La persona acepta o rechaza desde su perfil. Si acepta, ves en qué voluntariados participa y sus horas.</p>
+          <p className="text-[12px] text-ink-muted">Tiene que tener una cuenta de voluntario. La persona acepta o rechaza desde su perfil. Si acepta, ves en qué voluntariados participa y sus horas.</p>
           {error && <p role="alert" className="text-[13px] text-critical">{error}</p>}
           <button type="submit" disabled={inviting || !email.trim()}
             className="h-11 rounded-[10px] bg-ink text-on-ink text-[15px] font-bold disabled:opacity-50">
@@ -137,18 +137,23 @@ export function CompanyEmployees() {
               {employees.map((e) => {
                 const summary = participationSummary(e);
                 return (
-                  <li key={e.user_id} className="px-4 py-3 border-t first:border-t-0 border-hairline flex items-center gap-3">
-                    <Avatar src={e.avatar ?? undefined} name={e.name} size={36} />
-                    <div className="flex-1 min-w-0">
-                      <p className="text-[15px] font-semibold truncate">{e.name}</p>
-                      <p className="text-xs text-ink-muted truncate">{e.email}</p>
-                      <p className="text-xs font-semibold text-ink-soft">{summary ?? 'Invitación enviada'}</p>
+                  // El cargo va en su propio renglón: en la misma fila, a 375 px dejaba 65 px para el nombre (visto 01/12).
+                  <li key={e.user_id} className="px-4 py-3 border-t first:border-t-0 border-hairline flex flex-col gap-2">
+                    <div className="flex items-center gap-3">
+                      <Avatar src={e.avatar ?? undefined} name={e.name} size={36} />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-[15px] font-semibold truncate">{e.name}</p>
+                        <p className="text-xs text-ink-muted truncate">{e.email}</p>
+                        <p className="text-xs font-semibold text-ink-soft">{summary ?? 'Invitación enviada'}</p>
+                      </div>
+                      <button type="button" onClick={() => void remove(e)} aria-label={`Sacar a ${e.name}`}
+                        className="w-11 h-11 flex-shrink-0 rounded-full flex items-center justify-center text-critical hover:bg-surface-soft">
+                        <Trash2 size={16} strokeWidth={1.75} aria-hidden="true" />
+                      </button>
                     </div>
-                    <PositionField employee={e} onSave={(v) => void savePosition(e, v)} />
-                    <button type="button" onClick={() => void remove(e)} aria-label={`Sacar a ${e.name}`}
-                      className="w-11 h-11 flex-shrink-0 rounded-full flex items-center justify-center text-critical hover:bg-surface-soft">
-                      <Trash2 size={16} strokeWidth={1.75} aria-hidden="true" />
-                    </button>
+                    <div className="pl-12">
+                      <PositionField employee={e} onSave={(v) => void savePosition(e, v)} />
+                    </div>
                   </li>
                 );
               })}
