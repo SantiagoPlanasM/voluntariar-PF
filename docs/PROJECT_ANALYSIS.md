@@ -1730,3 +1730,19 @@ Visto en Chrome el 01/12 y pedido por el usuario: una publicación hecha desde l
 ### ⚠️ NO verificado
 - En el navegador.
 - El logo vacío (`''`) como "sin logo" no tiene test.
+
+## 363. ws 8.23.1 por `npm audit`
+
+El CI de b16a1df (§359–§361) falló solo en `npm audit`: aviso nuevo high de `ws` (GHSA-37g9-w4hg-h9qr, agotar memoria con respuestas pong automáticas sin límite), en el backend (el WebSocket de notificaciones y mensajes) y en el frontend (por jsdom, solo tests). El Deploy se saltó: prod siguió en 263d6f4.
+
+### Qué se hizo
+- `npm audit fix` en los dos paquetes: `ws` 8.23.1, solo los `package-lock.json` (los `package.json` no cambian).
+
+### Verificación
+- `npm audit` en 0 en los dos. Backend SQLite 1408/1408 y Postgres 18 1410/1410; frontend 1803/1803.
+
+### Errores propios
+- Ninguno: el aviso apareció después del último audit local.
+
+### ⚠️ NO verificado
+- El WebSocket en prod con la versión nueva: lo prueba el E2E del Deploy, no un uso real.
