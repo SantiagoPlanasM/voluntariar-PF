@@ -1676,7 +1676,7 @@ Decidido por el usuario el 01/12, con opciones: el rol es **opcional** al postul
 - Docs: `API_CONTEXT.md`, `DATABASE_CONTEXT.md`, `FRONTEND_CONTEXT.md`, `CLAUDE.md` (conteos).
 
 ### Verificación
-- Backend: `role-slots.test.js` (del subagente, con casos simultáneos) y `role-slots-migration.test.js` (5: rojo por la razón correcta antes de la migración, verde después). SQLite **1405**/1405 y con `TZ=America/Argentina/Cordoba` 1405, 0 cancelados.
+- Backend: `role-slots.test.js` (del subagente, con casos simultáneos) y `role-slots-migration.test.js` (5: rojo por la razón correcta antes de la migración, verde después). SQLite **1405**/1405, con `TZ=America/Argentina/Cordoba` 1405 y Postgres 18 **1407**/1407 (corrido antes del push, con Docker abierto por el usuario), 0 cancelados.
 - Frontend: `NGOApplicationsRoles` (9), `ProjectDetailsRole` (7), `CreateVoluntariadoRoles` (7) y `api.contract` (4 casos nuevos). Cambiaron con razón `CreateVoluntariadoEdit` (con roles, el total ya no es un campo), `CreateVoluntariadoLimits` (una etiqueta más) y `NGOApplications.test` (la forma nueva de `projects`). **1803**/1803, `typecheck` en 0.
 - **Mutación** del código nuevo del frontend y de la migración, con control en verde: 19 mutantes. Un vivo real (`open &&` en `RoleControls`: no se probaba que una rechazada no muestra el rol): se agregó el test y murió. Dos equivalentes en `migrate.js` (`>` contra `>=` y `<` contra `<=`: con la suma igual al total, el UPDATE asigna el mismo valor).
 
@@ -1686,7 +1686,6 @@ Decidido por el usuario el 01/12, con opciones: el rol es **opcional** al postul
 - Los tests de las pantallas se escribieron después del código (no hubo rojo); la mutación es la que muestra que prueban algo.
 
 ### ⚠️ NO verificado
-- **`npm run test:pg`**: Docker Desktop estaba cerrado y abrirlo podía traer su ventana al frente (regla de la PC). La migración nueva (`UPDATE` con subconsultas, `SUM` bigint asignado a INTEGER) y los casos simultáneos de `role-slots.test.js` solo se probaron en SQLite. **Correrlo antes del push.**
 - Mutación del backend del subagente (`roleSlots.js`, rutas): no se corrió.
 - En el navegador: nada (paso 3 con roles a 375 px, el selector de rol en la barra del celular, Postulaciones con el selector y "Sumar un cupo").
 - En prod, la migración reparte los cupos de los voluntariados con roles de antes: el primer rol por nombre se queda con la diferencia. Son datos de prueba, pero cambia lo que se ve.
