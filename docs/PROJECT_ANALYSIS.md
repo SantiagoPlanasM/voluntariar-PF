@@ -1580,3 +1580,19 @@ Pendiente de seguridad de §317 (`PLAN_FEBRERO.md`, ofrecido el 11/11; el usuari
 - En producción: hace falta que `ADMIN_EMAILS` tenga un mail con el que entres con Google. Los tokens de admin emitidos antes del despliegue no traen `via`: hay que volver a entrar con Google.
 - Queda abierto y es aparte: para cualquier usuario, si alguien registra primero su mail con contraseña y el dueño después entra con Google, los dos comparten la cuenta. Arreglarlo cambia lo que ve el usuario (por ejemplo, anular la contraseña al vincular): es una decisión del usuario.
 - SonarCloud y el CI: no hay push.
+
+## 357. react-router 7.18.7 por `npm audit`
+
+El CI de §356 (`64c6458`) falló solo en el job `npm audit`. Hubo un aviso nuevo de severidad alta sobre `react-router` 7.0.0–7.18.4, con tres advisories: GHSA-2rq8-3rm6-2w8f, GHSA-qhgm-jj2j-75wj y GHSA-mjj8-rxh9-q8f5. Los tests, el build y SonarCloud dieron verde.
+
+### Qué se hizo
+- `npm audit fix` en `frontend/`: `react-router` pasó de 7.18.2 a 7.18.7. Solo cambia `package-lock.json`, porque `package.json` ya pedía `^7.13.0`. Ninguna otra versión cambió; el lockfile marca algunas dependencias como `devOptional` y suma `@types/react` como peer opcional.
+
+### Verificación
+- `npm audit` en 0 en los dos paquetes. Frontend **1738**/1738, `typecheck` en 0 y `npm run build` en verde.
+
+### Errores propios
+- Al cerrar §356 vi el aviso y no lo arreglé, sabiendo que el CI corre `npm audit`. Por eso falló ese CI y no se desplegó.
+
+### ⚠️ NO verificado
+- En el navegador: nada. Es un cambio de parche de react-router y los tests de rutas pasan.
