@@ -117,12 +117,14 @@ async function cleanupUploads(publicIds) {
 
 const POST_SELECT = `
   SELECT po.id, po.caption, po.created_at, po.user_id, po.project_id,
-         u.name AS author_name, u.avatar AS author_avatar, u.role AS author_role,
+         -- §362: una cuenta ONG publica como la ONG (nombre y logo; sin logo, el avatar de la cuenta).
+         COALESCE(autor_ngo.nombre, u.name) AS author_name, COALESCE(NULLIF(autor_ngo.foto_perfil, ''), u.avatar) AS author_avatar, u.role AS author_role,
          ${verifiedSql('(SELECT an.id FROM ngos an WHERE an.user_id = po.user_id)')} AS author_verified,
          p.titulo AS project_title, n.user_id AS owner_user_id,
          (SELECT COUNT(*) FROM post_likes pl WHERE pl.post_id = po.id) AS likes_count
   FROM posts po
   JOIN users u ON u.id = po.user_id
+  LEFT JOIN ngos autor_ngo ON autor_ngo.user_id = po.user_id AND u.role = 'ngo'
   JOIN projects p ON p.id = po.project_id
   JOIN ngos n ON n.id = p.ngo_id`;
 

@@ -1709,3 +1709,24 @@ Visto en Chrome local el 01/12, al repasar §355: a 375 px las filas de `Company
 
 ### ⚠️ NO verificado
 - El resultado del arreglo en el navegador: el cambio se hizo después de la captura y no se volvió a mirar.
+
+## 362. Una publicación de ONG muestra el nombre de la ONG
+
+Visto en Chrome el 01/12 y pedido por el usuario: una publicación hecha desde la cuenta de una ONG mostraba como autor el nombre de la cuenta ("Admin Sustentando", `users.name`), no el de la ONG.
+
+### Qué se hizo
+- `routes/posts.js` (`POST_SELECT`, que usan la lista, el detalle y el alta): `LEFT JOIN ngos` solo si el autor tiene rol `ngo`; `author.name` es `ngos.nombre` y `author.avatar` el logo de la ONG (`foto_perfil`; vacío o sin logo, el avatar de la cuenta). `author.id` sigue siendo el usuario: borrar y "mía" no cambian. Un voluntario, igual que antes.
+- El frontend no cambia: muestra lo que devuelve el backend.
+- Docs: `API_CONTEXT.md` (forma de una publicación) y `CLAUDE.md` (conteos).
+
+### Verificación
+- Rojo → verde: `posts-ngo-author.test.js` (3; dos fallaban con "Cuenta de la ONG 1"). `verified-badge.test.js` sigue verde.
+- Backend: SQLite **1408**/1408, con `TZ=America/Argentina/Cordoba` 1408 y Postgres 18 **1410**/1410, 0 cancelados.
+- Sin mutación aparte: el cambio es una consulta, y los tests cubren el nombre, el logo, el respaldo sin logo y el voluntario.
+
+### Errores propios
+- Ninguno nuevo; el nombre de la cuenta en las publicaciones venía de §354, que no lo miró.
+
+### ⚠️ NO verificado
+- En el navegador.
+- El logo vacío (`''`) como "sin logo" no tiene test.

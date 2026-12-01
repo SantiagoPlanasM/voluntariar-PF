@@ -559,6 +559,7 @@ Solo cuentan los activos. Editar voluntariados, KPIs, Mercado Pago, patrocinios 
 ## Momentos (`routes/posts.js`)
 
 **Forma:** `{ id, caption, created_at (ISO UTC), author: { id, name, avatar, role, verified? }, project: { id, title }, photos: [{ id, url, thumb_url, width, height }], likes_count, liked_by_me, can_delete }`.
+- Si el autor es una cuenta ONG, `author.name` y `author.avatar` son el nombre y el logo de la ONG (sin logo, el avatar de la cuenta; §362). `author.id` sigue siendo el id del usuario.
 - `url` va a 1080 px y `thumb_url` es un cuadrado de 480. El `public_id` nunca sale.
 - `can_delete` lo calcula el servidor: el autor o la ONG dueña.
 
