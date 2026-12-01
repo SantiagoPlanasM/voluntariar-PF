@@ -2,10 +2,14 @@
 // salir"). Vive en este navegador (localStorage), una por cuenta, y solo para el alta: la edición guarda en el
 // servidor. La foto no entra (un archivo no se puede guardar ahí). Lo que se lee se revisa campo por campo, porque
 // localStorage lo puede cambiar cualquiera; si el navegador no deja usarlo, no hay borrador y nada se rompe.
-import type { ImagePosition } from '../../lib/api';
-import { EMPTY_FORM, STEP_TITLES, type Coords, type Form } from './projectForm';
+import type { ImagePosition, MoneyUse } from '../../lib/api';
+import { EMPTY_FORM, MAX_MONEY_USES, STEP_TITLES, moneyUseError, type Coords, type Form } from './projectForm';
 
-export type Draft = { form: Form; roles: string[]; requirements: string[]; coords: Coords; imagePosition: ImagePosition; step: number };
+export type Draft = {
+  form: Form; roles: string[]; requirements: string[]; coords: Coords; imagePosition: ImagePosition; step: number;
+  /** §359: a qué se destina el dinero. */
+  moneyUses: MoneyUse[];
+};
 
 export const draftKey = (userId: string) => `v_draft_project_${userId}`;
 
@@ -33,6 +37,18 @@ function readCoords(v: unknown): Coords {
   return { lat: v.lat as number, lng: v.lng as number };
 }
 
+// Solo los destinos que se podrían haber agregado (moneyUseError) y a lo sumo 10.
+function readMoneyUses(v: unknown): MoneyUse[] {
+  if (!Array.isArray(v)) return [];
+  const out: MoneyUse[] = [];
+  for (const u of v) {
+    if (out.length === MAX_MONEY_USES) break;
+    if (!isRecord(u) || typeof u.concept !== 'string' || typeof u.amount !== 'number') continue;
+    if (moneyUseError(u.concept, String(u.amount), []) === '') out.push({ concept: u.concept, amount: u.amount });
+  }
+  return out;
+}
+
 export function loadDraft(userId: string): Draft | null {
   let raw: unknown;
   try { raw = JSON.parse(localStorage.getItem(draftKey(userId)) ?? 'null'); } catch { return null; }
@@ -45,11 +61,13 @@ export function loadDraft(userId: string): Draft | null {
     coords: readCoords(raw.coords),
     imagePosition: pick(raw.imagePosition, POSITIONS, 'center'),
     step,
+    moneyUses: readMoneyUses(raw.moneyUses),
   };
 }
 
 const isEmpty = (d: Draft) =>
-  JSON.stringify(d.form) === JSON.stringify(EMPTY_FORM) && !d.roles.length && !d.requirements.length && !d.coords;
+  JSON.stringify(d.form) === JSON.stringify(EMPTY_FORM) && !d.roles.length && !d.requirements.length && !d.coords
+  && !d.moneyUses.length;
 
 /** Guarda el borrador; si el formulario está como recién abierto, borra el que hubiera. */
 export function saveDraft(userId: string, d: Draft): void {

@@ -1,6 +1,6 @@
 // La lógica del formulario de alta y edición de voluntariados (CreateVoluntariado.tsx), sin la pantalla. Sacada en
 // §298 para bajar la complejidad del componente (PLAN_CIERRE §2) y poder probarla aislada; el comportamiento es el mismo.
-import type { Project, ProjectDetail } from '../../lib/api';
+import type { MoneyUse, Project, ProjectDetail } from '../../lib/api';
 
 export const CATEGORIES = ['Medio Ambiente', 'Educación', 'Salud', 'Animales', 'Alimentación', 'Tecnología', 'Arte y Cultura', 'Deportes'];
 const ROLE_RE = /^[a-zA-ZáéíóúÁÉÍÓÚñÑüÜ\s\-/]{2,40}$/;
@@ -26,7 +26,9 @@ export const EMPTY_FORM: Form = {
 
 // Lo que se manda al backend, igual para crear y para editar. Al editar, "sin valor" es null (el PUT es parcial:
 // un campo que no viene se conserva, así que para borrar la descripción completa o el lugar hay que mandar null).
-export function toBody(form: Form, roles: string[], requirements: string[], coords: Coords, editing: boolean): Partial<Project> {
+// `moneyUses` (§359) va siempre entero: el backend reemplaza la lista con la que llega.
+export function toBody(form: Form, roles: string[], requirements: string[], coords: Coords, editing: boolean,
+  moneyUses: MoneyUse[] = []): Partial<Project> {
   const none = editing ? null : undefined;
   return {
     title: form.title.trim(),
@@ -46,6 +48,7 @@ export function toBody(form: Form, roles: string[], requirements: string[], coor
     cost_per_person: Number.parseFloat(form.cost_per_person) || 0,
     roles_needed: roles,
     requirements,
+    money_uses: moneyUses,
     // §315: cuándo. Lo vacío no se manda al crear y va null al editar (para poder borrarlo).
     start_date: form.start_date || (none as undefined),
     end_date: form.end_date || (none as undefined),
@@ -55,7 +58,7 @@ export function toBody(form: Form, roles: string[], requirements: string[], coor
 }
 
 // El formulario precargado con un voluntariado ya publicado (editar, §255).
-export function fromProject(p: ProjectDetail): { form: Form; roles: string[]; requirements: string[]; coords: Coords } {
+export function fromProject(p: ProjectDetail): { form: Form; roles: string[]; requirements: string[]; coords: Coords; moneyUses: MoneyUse[] } {
   const num = (n: number | null | undefined) => (n ? String(n) : '');
   return {
     form: {
@@ -69,6 +72,7 @@ export function fromProject(p: ProjectDetail): { form: Form; roles: string[]; re
     roles: p.roles_needed ?? [],
     requirements: p.requirements ?? [],
     coords: p.latitude != null && p.longitude != null ? { lat: Number(p.latitude), lng: Number(p.longitude) } : null,
+    moneyUses: p.money_uses ?? [],
   };
 }
 
@@ -137,6 +141,23 @@ export function roleError(value: string, roles: string[]): string {
   if (!val) return 'Escribí un rol';
   if (!ROLE_RE.test(val)) return 'Solo letras, mínimo 2 caracteres';
   if (roles.includes(val)) return 'Ya está en la lista';
+  return '';
+}
+
+/** §359: hasta 10 destinos del dinero, con concepto de 2 a 80 caracteres (los límites de routes/projects.js). */
+export const MAX_MONEY_USES = 10;
+const CONCEPT_MIN = 2;
+const CONCEPT_MAX = 80;
+
+/** El error de un destino del dinero nuevo ('' si se puede agregar). `amount` es el texto del campo. */
+export function moneyUseError(concept: string, amount: string, uses: MoneyUse[]): string {
+  if (uses.length >= MAX_MONEY_USES) return `Podés cargar hasta ${MAX_MONEY_USES} destinos`;
+  const c = concept.trim();
+  if (!c) return 'Escribí en qué se usa';
+  if (c.length < CONCEPT_MIN) return `El concepto tiene que tener al menos ${CONCEPT_MIN} caracteres`;
+  if (c.length > CONCEPT_MAX) return `El concepto puede tener hasta ${CONCEPT_MAX} caracteres`;
+  const n = Number(amount);   // vacío o espacios: 0, que no pasa el > 0
+  if (!Number.isFinite(n) || n <= 0) return 'Poné un monto mayor a 0';
   return '';
 }
 

@@ -241,6 +241,47 @@ function cleanTextList(val, { label, min, max, maxItems }) {
   return { list };
 }
 
+// ── A qué se destina el dinero (§359) ─────────────────────────────────────
+// money_uses del body: ausente o null → []; si no, una lista de hasta 10 { concept, amount }, con el concepto de 2 a
+// 80 caracteres (recortado) y el monto un número finito > 0 (número o texto de número, como meta y costo en
+// parseMoney, pero sin el 0). Los mismos límites que CreateVoluntariado (volunteering/projectForm). Devuelve
+// { list: [{ concepto, monto }] } o { error }.
+const MAX_MONEY_USES = 10;
+const MONEY_USE_CONCEPT = { min: 2, max: 80 };
+function parseMoneyUses(val) {
+  if (val === undefined || val === null) return { list: [] };
+  if (!Array.isArray(val)) return { error: 'A qué se destina el dinero: tiene que ser una lista' };
+  if (val.length > MAX_MONEY_USES) return { error: `A qué se destina el dinero: máximo ${MAX_MONEY_USES} destinos` };
+  const list = [];
+  for (const item of val) {
+    const concept = typeof item?.concept === 'string' ? item.concept.trim() : '';
+    if (concept.length < MONEY_USE_CONCEPT.min || concept.length > MONEY_USE_CONCEPT.max)
+      return { error: `Cada destino del dinero tiene que tener un concepto de entre ${MONEY_USE_CONCEPT.min} y ${MONEY_USE_CONCEPT.max} caracteres` };
+    const { amount } = item;
+    // Texto vacío o de espacios: Number('') es 0 y no pasa el > 0.
+    const n = typeof amount === 'number' || typeof amount === 'string' ? Number(amount) : Number.NaN;
+    if (!Number.isFinite(n) || n <= 0)
+      return { error: 'El monto de cada destino del dinero tiene que ser un número mayor a 0' };
+    list.push({ concepto: concept, monto: n });
+  }
+  return { list };
+}
+
+// Reemplaza los destinos de un proyecto por `list` (dentro de la transacción del alta o de la edición: `q` es tx).
+async function saveMoneyUses(q, projectId, list) {
+  await q.run('DELETE FROM project_destinos WHERE project_id=$1', [projectId]);
+  for (const [orden, d] of list.entries())
+    await q.run('INSERT INTO project_destinos (id, project_id, concepto, monto, orden) VALUES ($1,$2,$3,$4,$5)',
+      [randomUUID(), projectId, d.concepto, d.monto, orden]);
+}
+
+// Los destinos de un proyecto, en el orden en que se cargaron, con los nombres de la API (regla 8: columnas elegidas).
+// Number(): en Postgres un REAL llega como número, pero así no depende del tipo de la columna (regla 13).
+async function loadMoneyUses(q, projectId) {
+  const rows = await q.all('SELECT concepto, monto FROM project_destinos WHERE project_id=$1 ORDER BY orden', [projectId]);
+  return rows.map((r) => ({ concept: r.concepto, amount: Number(r.monto) || 0 }));
+}
+
 // Roles, requisitos y categoría de un proyecto, leídos de sus tablas, en la forma que espera fmt().
 // `q` es db o tx. Lo usan GET /:id y PUT /:id (antes el PUT respondía con lo que mandaba el body).
 async function loadAssoc(q, projectId) {
@@ -709,6 +750,8 @@ router.get('/:id', optionalAuth, async (req, res) => {
         ratings,
         kpis,
         sponsors,
+        // §359: a qué se destina el dinero ([] si la ONG no cargó destinos).
+        money_uses: await loadMoneyUses(db, req.params.id),
         avg_rating: Math.round(avgRating * 10) / 10,
         my_enrollment: myEnrollment,
         can_manage: canManage,
@@ -767,6 +810,8 @@ router.post('/', requireAuth, requireRole('ngo'), async (req, res) => {
     if (roles.error) return res.status(400).json({ error: roles.error });
     const reqs = cleanTextList(requirements, { label: 'Requisitos', min: 3, max: 100, maxItems: 20 });
     if (reqs.error) return res.status(400).json({ error: reqs.error });
+    const uses = parseMoneyUses(req.body.money_uses);   // §359
+    if (uses.error) return res.status(400).json({ error: uses.error });
     if (category != null && (typeof category !== 'string' || category.trim().length > 60))
       return res.status(400).json({ error: 'Categoría inválida' });
     const categoryName = category?.trim() || '';
@@ -813,6 +858,7 @@ router.post('/', requireAuth, requireRole('ngo'), async (req, res) => {
       for (const desc of reqs.list) {
         await tx.run('INSERT INTO requisitos (project_id, descripcion) VALUES ($1,$2)', [projectId, desc]);
       }
+      await saveMoneyUses(tx, projectId, uses.list);
 
       return tx.get('SELECT * FROM projects WHERE id=$1', [projectId]);
     });
@@ -895,6 +941,9 @@ router.put('/:id', requireAuth, requireRole('ngo'), async (req, res) => {
     if (roles?.error) return res.status(400).json({ error: roles.error });
     const reqs = has('requirements') ? cleanTextList(b.requirements, { label: 'Requisitos', min: 3, max: 100, maxItems: 20 }) : null;
     if (reqs?.error) return res.status(400).json({ error: reqs.error });
+    // §359: si viene, reemplaza la lista entera (null o [] la vacían); si no viene, no se toca.
+    const uses = has('money_uses') ? parseMoneyUses(b.money_uses) : null;
+    if (uses?.error) return res.status(400).json({ error: uses.error });
     if (has('category') && b.category !== null && (typeof b.category !== 'string' || b.category.trim().length > 60))
       return res.status(400).json({ error: 'Categoría inválida' });
 
@@ -945,6 +994,7 @@ router.put('/:id', requireAuth, requireRole('ngo'), async (req, res) => {
         for (const desc of reqs.list)
           await tx.run('INSERT INTO requisitos (project_id, descripcion) VALUES ($1,$2)', [req.params.id, desc]);
       }
+      if (uses) await saveMoneyUses(tx, req.params.id, uses.list);
       return { capacity: false };
     });
 

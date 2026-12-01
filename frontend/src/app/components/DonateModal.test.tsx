@@ -134,4 +134,20 @@ describe('<DonateModal />', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }));
     expect(onClose).toHaveBeenCalled();
   });
+
+  // §359 (DESIGN.md → Donación, punto 4): "Tu aporte se destina a: …", con los destinos que cargó la ONG.
+  test('con destinos, dice a qué se destina el aporte (lista con comas e "y")', () => {
+    mount({ destinations: ['Plantines', 'Herramientas', 'Transporte'] });
+    expect(screen.getByText('Tu aporte se destina a: Plantines, Herramientas y Transporte.')).toBeInTheDocument();
+  });
+
+  test('con un solo destino, sin "y"', () => {
+    mount({ destinations: ['Plantines'] });
+    expect(screen.getByText('Tu aporte se destina a: Plantines.')).toBeInTheDocument();
+  });
+
+  test('sin destinos (o lista vacía), no hay línea', () => {
+    mount({ destinations: [] });
+    expect(screen.queryByText(/Tu aporte se destina a/)).toBeNull();
+  });
 });

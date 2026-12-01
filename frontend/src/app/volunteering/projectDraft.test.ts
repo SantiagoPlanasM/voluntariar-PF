@@ -6,7 +6,7 @@ import { loadDraft, saveDraft, clearDraft, draftKey, type Draft } from './projec
 
 const draft = (over: Partial<Draft> = {}): Draft => ({
   form: { ...EMPTY_FORM, title: 'Limpieza del río' }, roles: ['Guía'], requirements: ['Ropa cómoda'],
-  coords: { lat: -31.4, lng: -64.2 }, imagePosition: 'top', step: 3, ...over,
+  coords: { lat: -31.4, lng: -64.2 }, imagePosition: 'top', step: 3, moneyUses: [], ...over,
 });
 
 beforeEach(() => localStorage.clear());
@@ -21,12 +21,12 @@ describe('borrador del alta', () => {
 
   test('un formulario vacío no deja borrador (y borra el que había)', () => {
     saveDraft('u1', draft());
-    saveDraft('u1', { form: EMPTY_FORM, roles: [], requirements: [], coords: null, imagePosition: 'center', step: 1 });
+    saveDraft('u1', { form: EMPTY_FORM, roles: [], requirements: [], coords: null, imagePosition: 'center', step: 1, moneyUses: [] });
     expect(localStorage.getItem(draftKey('u1'))).toBeNull();
   });
 
   test('basta un rol, un requisito o el lugar para que haya borrador', () => {
-    const empty = { form: EMPTY_FORM, roles: [], requirements: [], coords: null, imagePosition: 'center' as const, step: 1 };
+    const empty = { form: EMPTY_FORM, roles: [], requirements: [], coords: null, imagePosition: 'center' as const, step: 1, moneyUses: [] };
     saveDraft('u1', { ...empty, roles: ['Guía'] });
     expect(loadDraft('u1')?.roles).toEqual(['Guía']);
     saveDraft('u2', { ...empty, requirements: ['Ropa'] });

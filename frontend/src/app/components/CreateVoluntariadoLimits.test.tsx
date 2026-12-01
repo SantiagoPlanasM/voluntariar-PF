@@ -89,7 +89,7 @@ describe('Crear voluntariado: cada etiqueta está asociada a su campo', () => {
     labelsPointTo(['crear-voluntarios', 'crear-costo']);
     fill('Voluntarios necesarios', '10');
     fireEvent.click(screen.getByRole('button', { name: /^Continuar/ }));
-    labelsPointTo(['crear-meta']);
+    labelsPointTo(['crear-meta', 'crear-destino-concepto', 'crear-destino-monto']);   // §359: a qué se destina
     // el espacio antes de "(opcional)" es un margen (ml-1), no texto
     expect(screen.getByText(/^Meta de financiamiento/, { selector: 'label' })).toHaveTextContent(/^Meta de financiamiento\s*\(opcional\)$/);
   });

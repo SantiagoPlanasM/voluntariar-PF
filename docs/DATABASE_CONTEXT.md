@@ -18,13 +18,13 @@
 - Las otras 4 tienen otra PK: los dos tokens de un solo uso y `mp_oauth_states`, el hash del código; `ngo_cuentas_mp`, el `ngo_id`.
 - En SQLite, dos filas del mismo segundo empatan en `created_at`: no usarlo para identificar ni para ordenar estrictamente.
 
-## 1. Tablas (39)
+## 1. Tablas (40)
 
 | Grupo | Tablas |
 |---|---|
 | Usuarios y perfiles | `users`, `voluntarios`, `ngos`, `empresas`, `ngo_miembros` (equipo de la ONG), `empresa_voluntarios` (empleados de la empresa), `ngo_validaciones`, `empleados` (fichas sin cuenta, sin API ni uso) |
 | Catálogos | `categorias`, `habilidades`, `roles`, `faqs` |
-| Voluntariados | `projects`, `requisitos`, `kpis`, `project_categorias`, `project_roles` |
+| Voluntariados | `projects`, `requisitos`, `kpis`, `project_categorias`, `project_roles`, `project_destinos` (a qué se destina el dinero) |
 | Participación | `enrollments`, `reuniones` (entrevistas), `comments`, `ratings` |
 | Social | `ngo_follows`, `project_follows`, `volunteer_follows`, `messages`, `notifications`, `posts`, `post_media`, `post_likes` |
 | Dinero | `donaciones`, `ngo_cuentas_mp`, `mp_oauth_states` |
@@ -71,6 +71,7 @@ Notación: `FK→tabla` con su `ON DELETE` (CASCADE si no se dice otra cosa). To
 - **`requisitos`**: id · project_id FK · descripcion NOT NULL · cantidad (> 0, default 1) · tipo (default `general`).
 - **`kpis`**: id · project_id FK · nombre NOT NULL · descripcion · valor REAL · tipo_valor (`numero`/`porcentaje`/`texto`/`booleano`; la API ya no acepta `texto`) · unidad · fecha.
 - **`project_roles`**: (project_id, rol_id) · cantidad (> 0). **`project_categorias`**: (project_id, categoria_id).
+- **`project_destinos`** (§359): id · project_id FK→projects CASCADE · concepto NOT NULL · monto REAL NOT NULL (> 0) · orden INTEGER (default 0, desde 0 en el orden de carga). La lista se reemplaza entera al crear o editar el voluntariado; en la API es `money_uses: [{ concept, amount }]`.
 
 ### Participación
 - **`enrollments`** (upd): id · user_id FK→users · project_id FK→projects · status (`pending`/`approved`/`rejected`/`cancelled`) · mensaje (en la API, `message`) · horas_realizadas (≥ 0) · telefono · `UNIQUE(user_id, project_id)`.
@@ -120,11 +121,11 @@ Notación: `FK→tabla` con su `ON DELETE` (CASCADE si no se dice otra cosa). To
 - **Excepciones con `SET NULL`:** `donaciones.project_id` y `.ngo_id`, `reuniones.empleado_id`, `ngo_validaciones.revisado_por`, y los `autor_id` / `invitado_por`.
 - **Archivos de Cloudinary:** la base no los borra. Lo hacen las rutas: borrar un voluntariado borra su foto y las de sus Momentos; borrar la cuenta borra el CV, los Momentos y, si es ONG, las fotos de sus voluntariados y los PDF de su validación. Las fotos de perfil anteriores quedan.
 
-## 4. Índices (38)
+## 4. Índices (39)
 
 - **projects:** `ngo_id`, `status`, `tipo`, `ubicacion`.
 - **enrollments:** `user_id`, `project_id`, `status`.
-- **Del contenido de un proyecto:** `comments`, `ratings`, `requisitos`, `kpis`, `reuniones` (`project_id`, `user_id` y el único parcial `idx_reuniones_una_programada`).
+- **Del contenido de un proyecto:** `comments`, `ratings`, `requisitos`, `kpis`, `project_destinos`, `reuniones` (`project_id`, `user_id` y el único parcial `idx_reuniones_una_programada`).
 - **Avisos y chat:** `notifications` (`user_id`, `read`); `messages` (`sender_id`, `receiver_id`, `created_at`).
 - **Dinero:** `donaciones` (`user_id`, `project_id`, `external_id`); `mp_oauth_states(ngo_id)`.
 - **Momentos:** `posts` (`created_at`, `project_id`, `user_id`); `post_media(post_id)`; `post_likes(user_id)`.

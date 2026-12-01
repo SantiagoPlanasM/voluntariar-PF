@@ -127,6 +127,16 @@ describe('Autorización por dueño entre ONGs', () => {
       assert.deepEqual(await project1(), before);
     });
 
+    test('cargar a qué se destina el dinero de un proyecto ajeno (§359)', async () => {
+      const destinos = () => db.all(`SELECT concepto, monto FROM project_destinos WHERE project_id='proj-1' ORDER BY orden`);
+      const before = await destinos();
+      const r = await api('/api/projects/proj-1', {
+        token: other, method: 'PUT', body: { money_uses: [{ concept: 'Destino tomado', amount: 999 }] },
+      });
+      assert.equal(r.status, 404);
+      assert.deepEqual(await destinos(), before);
+    });
+
     test('borrar un proyecto ajeno', async () => {
       const r = await api('/api/projects/proj-1', { token: other, method: 'DELETE' });
       assert.equal(r.status, 404);
@@ -395,6 +405,15 @@ describe('Autorización por dueño entre ONGs', () => {
       });
       assert.equal(r.status, 200);
       assert.equal((await patrocinio()).estado, 'aceptado');
+    });
+
+    test('cargar a qué se destina el dinero de su proyecto (§359)', async () => {
+      const r = await api('/api/projects/proj-1', {
+        token: owner, method: 'PUT', body: { money_uses: [{ concept: 'Plantines', amount: 999 }] },
+      });
+      assert.equal(r.status, 200);
+      const rows = await db.all(`SELECT concepto, monto FROM project_destinos WHERE project_id='proj-1' ORDER BY orden`);
+      assert.deepEqual(rows.map((x) => ({ concepto: x.concepto, monto: Number(x.monto) })), [{ concepto: 'Plantines', monto: 999 }]);
     });
 
     test('ver su dashboard, editar y borrar su proyecto (las rutas de empleados, 404 también para la dueña)', async () => {

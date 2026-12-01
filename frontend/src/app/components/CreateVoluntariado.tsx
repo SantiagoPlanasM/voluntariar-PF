@@ -6,7 +6,7 @@
 import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { ArrowLeft, Plus, X, AlertCircle, Zap, Sprout, MapPin, Laptop, Globe } from 'lucide-react';
-import { api, type FeedProject, type ImagePosition, type Project } from '../../lib/api';
+import { api, type FeedProject, type ImagePosition, type MoneyUse, type Project } from '../../lib/api';
 import { useAuth } from '../../lib/AuthContext';
 import { LocationPicker } from './LocationPicker';
 import { LoadError, describeLoadError } from './LoadError';
@@ -19,7 +19,7 @@ import { Button, IconButton } from '../ui/Button';
 import { PROFILE_FIELD } from '../ui/fieldStyles';
 import {
   CATEGORIES, EMPTY_FORM, STEP_TITLES, toBody, fromProject, changedFields, validateStep as validate,
-  roleError as checkRole, reqError as checkReq, type Coords, type Form,
+  roleError as checkRole, reqError as checkReq, moneyUseError, MAX_MONEY_USES, type Coords, type Form,
 } from '../volunteering/projectForm';
 import { loadDraft, saveDraft, clearDraft } from '../volunteering/projectDraft';
 
@@ -73,6 +73,7 @@ export function CreateVoluntariado() {
   const [coords, setCoords]       = useState<Coords>(draft?.coords ?? null);
   const [roles, setRoles]         = useState<string[]>(draft?.roles ?? []);
   const [requirements, setReqs]   = useState<string[]>(draft?.requirements ?? []);
+  const [moneyUses, setMoneyUses] = useState<MoneyUse[]>(draft?.moneyUses ?? []);   // §359: a qué se destina el dinero
   // §282: la foto elegida (se sube después de guardar) y la actual, al editar.
   const [photo, setPhoto]               = useState<File | null>(null);
   const [currentImage, setCurrentImage] = useState<string | null>(null);
@@ -81,12 +82,12 @@ export function CreateVoluntariado() {
 
   // Borrador del alta: cada cambio lo guarda (así queda "al salir", también si se cierra la pestaña).
   useEffect(() => {
-    if (!editing && userId) saveDraft(userId, { form, roles, requirements, coords, imagePosition, step });
-  }, [editing, userId, form, roles, requirements, coords, imagePosition, step]);
+    if (!editing && userId) saveDraft(userId, { form, roles, requirements, coords, imagePosition, step, moneyUses });
+  }, [editing, userId, form, roles, requirements, coords, imagePosition, step, moneyUses]);
 
   const startOver = () => {
     if (userId) clearDraft(userId);
-    setForm(EMPTY_FORM); setRoles([]); setReqs([]); setCoords(null); setImagePosition('center');
+    setForm(EMPTY_FORM); setRoles([]); setReqs([]); setCoords(null); setImagePosition('center'); setMoneyUses([]);
     setErrors({}); setStep(1); setRestored(false);
   };
 
@@ -101,11 +102,14 @@ export function CreateVoluntariado() {
         return;
       }
       const data = fromProject(project);
-      setForm(data.form); setRoles(data.roles); setReqs(data.requirements); setCoords(data.coords);
+      setForm(data.form); setRoles(data.roles); setReqs(data.requirements); setCoords(data.coords); setMoneyUses(data.moneyUses);
       setCurrentImage(project.image || null);
       setImagePosition(project.image_position ?? 'center');
       loaded.current = project;
-      initialBody.current = { ...toBody(data.form, data.roles, data.requirements, data.coords, true), image_position: project.image_position ?? 'center' };
+      initialBody.current = {
+        ...toBody(data.form, data.roles, data.requirements, data.coords, true, data.moneyUses),
+        image_position: project.image_position ?? 'center',
+      };
     } catch (e) {
       setLoadError(describeLoadError(e, 'No encontramos este voluntariado'));
     } finally {
@@ -177,7 +181,7 @@ export function CreateVoluntariado() {
       const errs = validateStep(s);
       if (Object.keys(errs).length) { setStep(s); showErrors(errs); return; }
     }
-    const body = { ...toBody(form, roles, requirements, coords, editing), image_position: imagePosition };
+    const body = { ...toBody(form, roles, requirements, coords, editing, moneyUses), image_position: imagePosition };
     setLoading(true);
     try {
       if (editing) {
@@ -465,9 +469,10 @@ export function CreateVoluntariado() {
             </div>
           </section>
         )}
+        {step === 4 && <MoneyUsesBlock uses={moneyUses} onChange={setMoneyUses} />}
 
         {step === 5 && (
-          <Review form={form} roles={roles} requirements={requirements} coords={coords} imagePosition={imagePosition}
+          <Review form={form} roles={roles} requirements={requirements} moneyUses={moneyUses} coords={coords} imagePosition={imagePosition}
             photo={photo} currentImage={currentImage} base={loaded.current} editing={editing}
             ngoName={account?.name ?? user?.name ?? ''} ngoLogo={account?.avatar ?? undefined} />
         )}
@@ -558,9 +563,76 @@ function ListBlock({ title, question, kind, suggestions, items, value, error, on
   );
 }
 
+const SMALL_LABEL = 'block text-[13px] font-semibold text-ink-soft mb-1';
+const moneyTotal = (uses: MoneyUse[]) => uses.reduce((s, u) => s + u.amount, 0);
+
+/** Paso 4 (§359): a qué se destina el dinero. Lista opcional de destinos (concepto + monto), hasta 10. */
+function MoneyUsesBlock({ uses, onChange }: { uses: MoneyUse[]; onChange: (uses: MoneyUse[]) => void }) {
+  const [concept, setConcept] = useState('');
+  const [amount, setAmount] = useState('');
+  const [error, setError] = useState('');
+
+  const add = () => {
+    const e = moneyUseError(concept, amount, uses);
+    if (e) { setError(e); return; }
+    onChange([...uses, { concept: concept.trim(), amount: Number(amount) }]);
+    setConcept(''); setAmount(''); setError('');
+  };
+  const onEnter = (e: React.KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); add(); } };
+
+  return (
+    <section aria-label="A qué se destina el dinero" className={BLOCK}>
+      <div>
+        <p className={LABEL}>A qué se destina el dinero{OPTIONAL}</p>
+        <p className="text-[13px] text-ink-muted">Contá en qué se usa lo que se junte. Se muestra en la página del voluntariado y al donar.</p>
+      </div>
+      {uses.length > 0 && (
+        <div>
+          <ul className="flex flex-col divide-y divide-hairline">
+            {uses.map((u, i) => (
+              <li key={`${i}-${u.concept}`} className="flex items-center gap-3">
+                <span className="flex-1 min-w-0 text-[15px] text-ink break-words">{u.concept}</span>
+                <span className="text-[15px] font-semibold text-ink flex-shrink-0">{formatMoney(u.amount)}</span>
+                <IconButton label={`Quitar destino ${u.concept}`} onClick={() => onChange(uses.filter((_, j) => j !== i))} className="-mr-2">
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </IconButton>
+              </li>
+            ))}
+          </ul>
+          <p className="text-[13px] font-semibold text-ink-soft mt-1">Total: {formatMoney(moneyTotal(uses))}</p>
+        </div>
+      )}
+      {uses.length < MAX_MONEY_USES ? (
+        <div>
+          <div className="grid grid-cols-[1fr_8rem] gap-2">
+            <div>
+              <label htmlFor="crear-destino-concepto" className={SMALL_LABEL}>Concepto</label>
+              <input id="crear-destino-concepto" className={`${PROFILE_FIELD} ${error ? '!border-critical' : ''}`} maxLength={80}
+                placeholder="Ej: Plantines y herramientas" value={concept} onKeyDown={onEnter}
+                onChange={e => { setConcept(e.target.value); setError(''); }} />
+            </div>
+            <div>
+              <label htmlFor="crear-destino-monto" className={SMALL_LABEL}>Monto</label>
+              <input id="crear-destino-monto" className={`${PROFILE_FIELD} ${error ? '!border-critical' : ''}`} type="number" min="1"
+                inputMode="decimal" placeholder="Ej: 15000" value={amount} onKeyDown={onEnter}
+                onChange={e => { setAmount(e.target.value); setError(''); }} />
+            </div>
+          </div>
+          {error && <p className="text-[13px] text-critical mt-1.5">{error}</p>}
+          <Button variant="secondary" onClick={add} className="mt-3">
+            <Plus className="w-4 h-4" aria-hidden="true" />Agregar destino
+          </Button>
+        </div>
+      ) : (
+        <p className={HINT}>Llegaste al máximo de {MAX_MONEY_USES} destinos.</p>
+      )}
+    </section>
+  );
+}
+
 /** Paso 5: la tarjeta del feed armada con lo cargado (no se puede tocar) y, debajo, lo que la tarjeta no muestra. */
-function Review({ form, roles, requirements, coords, imagePosition, photo, currentImage, base, editing, ngoName, ngoLogo }: {
-  form: Form; roles: string[]; requirements: string[]; coords: Coords; imagePosition: ImagePosition; photo: File | null;
+function Review({ form, roles, requirements, moneyUses, coords, imagePosition, photo, currentImage, base, editing, ngoName, ngoLogo }: {
+  form: Form; roles: string[]; requirements: string[]; moneyUses: MoneyUse[]; coords: Coords; imagePosition: ImagePosition; photo: File | null;
   currentImage: string | null; base: Partial<Project>; editing: boolean; ngoName: string; ngoLogo?: string;
 }) {
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
@@ -613,6 +685,12 @@ function Review({ form, roles, requirements, coords, imagePosition, photo, curre
           <dd className="text-ink">{cost > 0 ? `${formatMoney(cost)} por persona` : 'Gratis'}</dd>
           <dt className="text-ink-muted">Meta</dt>
           <dd className="text-ink">{goal > 0 ? formatMoney(goal) : 'Sin meta de dinero'}</dd>
+          <dt className="text-ink-muted">Destino del dinero</dt>
+          <dd className="text-ink">
+            {moneyUses.length > 0
+              ? `${moneyUses.length} ${moneyUses.length === 1 ? 'destino' : 'destinos'} · ${formatMoney(moneyTotal(moneyUses))}`
+              : 'Sin detallar'}
+          </dd>
         </dl>
         {editing && <p className={HINT}>Los cambios se ven en cuanto los guardes.</p>}
       </section>

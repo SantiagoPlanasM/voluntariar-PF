@@ -399,6 +399,20 @@ export function ProjectDetails() {
                 </Section>
               )}
 
+              {/* §359 (DESIGN.md → Página del voluntariado, punto 8): a qué se destina el dinero. Sin destinos, no se dibuja. */}
+              {!!project.money_uses?.length && (
+                <Section id="destino-dinero" title="A qué se destina el dinero">
+                  <ul className="flex flex-col divide-y divide-hairline">
+                    {project.money_uses.map((u, i) => (
+                      <li key={i} className="flex items-baseline justify-between gap-3 py-2 text-[15px]">
+                        <span className="min-w-0 break-words">{u.concept}</span>
+                        <span className="font-bold flex-shrink-0">{formatMoney(u.amount)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </Section>
+              )}
+
               {/* KPIs públicos */}
               {project.kpis && project.kpis.length > 0 && (
                 <Section id="impacto" title="Impacto del voluntariado">
@@ -562,7 +576,8 @@ export function ProjectDetails() {
       </div>
 
       {showDonate && (
-        <DonateModal projectId={project.id} projectTitle={project.title} onClose={() => setShowDonate(false)} />
+        <DonateModal projectId={project.id} projectTitle={project.title} onClose={() => setShowDonate(false)}
+          destinations={(project.money_uses ?? []).map(u => u.concept)} />
       )}
     </div>
   );

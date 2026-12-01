@@ -628,6 +628,17 @@ async function migrate() {
       updated_at    ${NOW},
       UNIQUE(empresa_id, user_id)
     )`);
+  // §359 (2026-12-01, DESIGN.md → Página del voluntariado, "Transparencia"): a qué se destina el dinero de un
+  // voluntariado. Una fila por destino (concepto y monto en pesos), en el orden que la cargó la ONG. La lista se
+  // reemplaza entera al editar (routes/projects.js); se borra con el voluntariado.
+  await db.query(`CREATE TABLE IF NOT EXISTS project_destinos (
+      id          ${UUID_PK},
+      project_id  TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      concepto    TEXT NOT NULL,
+      monto       REAL NOT NULL CHECK(monto > 0),
+      orden       INTEGER NOT NULL DEFAULT 0,
+      created_at  ${NOW}
+    )`);
 
   // ── Índices ───────────────────────────────────────────────────────────────
   console.log('\n🔍 Creando índices...');
@@ -657,6 +668,7 @@ async function migrate() {
     // Requisitos y KPIs
     `CREATE INDEX IF NOT EXISTS idx_requisitos_project ON requisitos(project_id)`,
     `CREATE INDEX IF NOT EXISTS idx_kpis_project       ON kpis(project_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_project_destinos_project ON project_destinos(project_id)`,   // §359
     // Donaciones
     `CREATE INDEX IF NOT EXISTS idx_donaciones_user    ON donaciones(user_id)`,
     `CREATE INDEX IF NOT EXISTS idx_donaciones_project ON donaciones(project_id)`,

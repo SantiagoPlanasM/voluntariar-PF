@@ -20,9 +20,15 @@ interface Props {
   onClose: () => void;
   /** Cómo se va al checkout (inyectable para los tests: jsdom no navega). */
   go?: (url: string) => void;
+  /** §359: los conceptos de "a qué se destina el dinero" del voluntariado. Sin ninguno, no hay línea. */
+  destinations?: string[];
 }
 
-export function DonateModal({ projectId, projectTitle, onClose, go = (url) => window.location.assign(url) }: Props) {
+/** "a", "a y b", "a, b y c". */
+const joinList = (items: string[]) =>
+  items.length > 1 ? `${items.slice(0, -1).join(', ')} y ${items[items.length - 1]}` : items.join('');
+
+export function DonateModal({ projectId, projectTitle, onClose, go = (url) => window.location.assign(url), destinations = [] }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const [value, setValue] = useState('2500');
   const [other, setOther] = useState(false);
@@ -91,6 +97,11 @@ export function DonateModal({ projectId, projectTitle, onClose, go = (url) => wi
               className="w-full h-12 px-3.5 rounded-[10px] bg-surface-soft text-[15px] border-[1.5px] border-transparent focus:bg-surface focus:border-ink outline-none" />
             <p className="text-[13px] text-ink-muted">Entre $ 100 y $ 500.000, sin centavos.</p>
           </div>
+        )}
+
+        {/* DESIGN.md → Donación, punto 4: tomado de la transparencia del voluntariado. */}
+        {destinations.length > 0 && (
+          <p className="text-[15px] leading-[1.5] text-ink">Tu aporte se destina a: {joinList(destinations)}.</p>
         )}
 
         <p className="text-[13px] leading-[1.5] text-ink-soft">

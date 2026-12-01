@@ -364,7 +364,12 @@ export interface Project extends ProjectSchedule {
   avg_rating?: number | null; ratings_count?: number;
   /** §317: la ONG tiene la validación aprobada (insignia azul). Lo traen GET /projects, /projects/:id y /ngos/:id. */
   ngo_verified?: boolean;
+  /** §359: a qué se destina el dinero. Lo trae solo GET /projects/:id (ProjectDetail); al crear y editar se manda la
+   *  lista entera, que reemplaza a la anterior (sin el campo, el PUT no la toca). */
+  money_uses?: MoneyUse[];
 }
+/** Un destino del dinero de un voluntariado (§359): concepto de 2 a 80 caracteres y monto en pesos (> 0). */
+export interface MoneyUse { concept: string; amount: number }
 /** Cuándo es el voluntariado (§315): "AAAA-MM-DD" y "HH:MM" (hora de Argentina), o null. Todo opcional. */
 export interface ProjectSchedule {
   start_date?: string | null; end_date?: string | null; start_time?: string | null; end_time?: string | null;
@@ -423,6 +428,8 @@ export interface ProjectDetail extends Project {
   accepts_donations?: boolean;
   /** §266: las empresas con el acuerdo de patrocinio aceptado (público: sin puntos ni montos). */
   sponsors?: { id: string; name: string; logo: string | null }[];
+  /** §359: a qué se destina el dinero, en el orden que lo cargó la ONG ([] si no cargó nada). */
+  money_uses: MoneyUse[];
 }
 export interface Enrollment {
   id: string; user_id: string; project_id: string;

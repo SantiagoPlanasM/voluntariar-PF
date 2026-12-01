@@ -673,6 +673,8 @@ mano.
    decía Google Maps; se mantiene **Leaflet con OpenStreetMap**, que ya está en la app, es gratis y
    no necesita clave. Los pines se redibujan con los tokens (`ink` con ícono blanco).
 8. **Transparencia**: a qué se destina el dinero (lista simple con montos) y "Ver reporte mensual".
+   **Hecho (§359):** la sección "A qué se destina el dinero", después de los roles, solo si la ONG
+   cargó destinos. "Ver reporte mensual" falta (no hay reportes mensuales en el backend).
 9. **Patrocinadores**: logos con nombre.
 10. **Reseñas**: puntaje grande, 2 reseñas y "Ver las 12 reseñas". Solo pueden reseñar quienes
     participaron, y se aclara: "Reseñas de personas que participaron".
@@ -787,6 +789,8 @@ llena con la animación) y "Ver comprobante".
 >   (`checkDonationAmount`).
 > - Siempre que las credenciales sean de prueba, debajo del botón va "Modo prueba: no se cobra dinero
 >   real" en `body-sm` (hoy lo avisa `DonateModal`).
+> - **Hecho (§359):** el punto 4 sale de los destinos que cargó la ONG ("Tu aporte se destina a:
+>   Plantines, Herramientas y Transporte."). Si no cargó ninguno, la línea no aparece.
 
 ### Mis voluntariados
 
@@ -1161,7 +1165,10 @@ Al construir una pantalla con este archivo:
 - **Para la empresa** (su panel): voluntariados apoyados, empleados que participaron y horas, con
   la misma regla de colores.
 
-> Los destinos del dinero y lo gastado por mes no existen en el backend; los KPIs y las horas sí.
+> Los destinos del dinero existen desde §359: la página del voluntariado muestra "A qué se destina
+> el dinero" con la lista y los montos, y no la dibuja si está vacía. Lo gastado por mes, los
+> reportes mensuales ("Ver reporte mensual", "Ver reportes") y el perfil de la ONG todavía no
+> existen en el backend; los KPIs y las horas sí.
 
 ### Asistente (chatbot)
 
@@ -1199,9 +1206,12 @@ Al construir una pantalla con este archivo:
 - Botón primario "Continuar" fijo abajo y "Atrás" como texto. Se guarda como borrador al salir.
 - **Hecho (T8):** los cinco pasos, la barra y "Atrás" como texto. El borrador queda en el navegador
   (sin la foto) y al volver lo avisa con "Empezar de nuevo". En "Revisar", debajo de la tarjeta, un
-  resumen de lo que la tarjeta no muestra (lugar marcado, fecha, roles, costo, meta). Al editar,
-  "Guardar cambios" está en todos los pasos. **Falta, porque necesita backend:** cupos por rol y "a
-  qué se destina" el dinero.
+  resumen de lo que la tarjeta no muestra (lugar marcado, fecha, roles, costo, meta, destino del
+  dinero). Al editar, "Guardar cambios" está en todos los pasos. **Falta, porque necesita backend:**
+  cupos por rol.
+- **Hecho (§359):** en el paso 4, "A qué se destina el dinero (opcional)": concepto y monto con
+  "Agregar destino", cada destino con su botón de quitar (ícono de 44px) y el total; hasta 10. Viaja
+  con el borrador y se guarda también al editar.
 
 ### Pantallas de gestión agregadas después
 

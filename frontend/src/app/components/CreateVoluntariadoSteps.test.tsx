@@ -174,7 +174,7 @@ describe('borrador del alta', () => {
   });
 
   test('si al publicar falta algo de un paso anterior, vuelve a ese paso con el error', async () => {
-    saveDraft('u-ngo', { form: { ...EMPTY_FORM, title: 'ab', modality: 'remoto', duration: '1 jornada', volunteers_needed: '5' }, roles: [], requirements: [], coords: null, imagePosition: 'center', step: 5 });
+    saveDraft('u-ngo', { form: { ...EMPTY_FORM, title: 'ab', modality: 'remoto', duration: '1 jornada', volunteers_needed: '5' }, roles: [], requirements: [], coords: null, imagePosition: 'center', step: 5, moneyUses: [] });
     routes();
     expect(stepTitle()).toBe('Revisar');
     click('Publicar voluntariado');

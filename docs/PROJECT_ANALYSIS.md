@@ -1626,3 +1626,40 @@ Lo que quedó abierto en §356, pedido por el usuario el 01/12: el registro con 
 - Costo: una consulta más por pedido con sesión (por clave primaria). No se midió con k6.
 - Un usuario real que se registró con contraseña y después entra con Google pierde la contraseña sin aviso en la pantalla. Lo dice la documentación, no la interfaz.
 - SonarCloud y el CI: no hay push.
+
+## 359. A qué se destina el dinero de un voluntariado
+
+DESIGN.md lo pedía en tres lugares (página del voluntariado, punto 8; Donación, punto 4; Crear un voluntariado, paso 4) y el backend no lo tenía. Fuera de alcance: lo gastado por mes, los reportes mensuales y el perfil de la ONG.
+
+### Qué se hizo
+- **Base:** tabla `project_destinos` (id UUID, `project_id` FK con `ON DELETE CASCADE`, `concepto`, `monto REAL CHECK > 0`, `orden`, `created_at`) e índice por `project_id`, con `CREATE TABLE IF NOT EXISTS` en `migrate.js`.
+- **API:** `money_uses: [{ concept, amount }]` en `POST /api/projects` y `PUT /api/projects/:id` (`parseMoneyUses`: hasta 10, concepto de 2 a 80 recortado, monto número o texto de número, finito y > 0). La lista entera reemplaza a la anterior (`saveMoneyUses`, `DELETE` + `INSERT` con `tx.*` dentro de la transacción del alta o de la edición). En el PUT, si no viene, no se toca; si la capacidad se rechaza, tampoco cambia. Quién puede: el mismo control que la edición de hoy (solo la ONG dueña; el equipo no edita voluntariados). `GET /api/projects/:id` la devuelve (`loadMoneyUses`, columnas elegidas, `ORDER BY orden`, `Number(monto) || 0`). `MoneyUse` y `money_uses` en `api.ts` (opcional en `Project`, obligatorio en `ProjectDetail`).
+- **Frontend:**
+  - `CreateVoluntariado`, paso 4: bloque "A qué se destina el dinero (opcional)" (`MoneyUsesBlock`) con "Concepto", "Monto", "Agregar destino" (o Enter), quitar con botón de ícono de 44 px y el total. Con 10 se ocultan los campos. En "Revisar", la fila "Destino del dinero". Viaja en el borrador (`projectDraft.ts`, que descarta lo que no se podría haber agregado) y se precarga al editar (se manda solo si cambió).
+  - `projectForm.ts`: `moneyUseError` y `MAX_MONEY_USES` (los límites del backend); `toBody` y `fromProject` llevan la lista.
+  - `ProjectDetails`: sección "A qué se destina el dinero" después de los roles, solo si hay destinos.
+  - `DonateModal`: prop `destinations` y la línea "Tu aporte se destina a: a, b y c.", solo si hay.
+- Tests de regla 8 y 15: `project_destinos` en `public-columns.test.js` y los dos casos en `ownership.test.js`.
+- Docs: `API_CONTEXT.md`, `DATABASE_CONTEXT.md` (40 tablas, 39 índices), `FRONTEND_CONTEXT.md`, `DESIGN.md` (se sacó "a qué se destina" de lo que falta), `CLAUDE.md` (conteos).
+
+### Decisiones tomadas sin consultar
+- Nombre de la tabla `project_destinos` (como `project_roles`) y del campo `money_uses`.
+- Se permiten conceptos repetidos y la suma de los montos no se compara con la meta. Sin tope de monto (la meta tampoco lo tiene). Los montos aceptan centavos, como la meta y el costo.
+- El orden se guarda en `orden` (0, 1, 2…), no se confía en el orden de inserción.
+
+### Verificación
+- Rojo → verde en aserciones: backend `project-money-uses.test.js` (28: alta, límites, 16 inválidos, edición parcial, reemplazo, vaciar, inválido sin cambios, capacidad rechazada sin cambios, orden por `orden`, cascada) más 2 en `ownership.test.js` y la tabla en `public-columns.test.js`; frontend `projectMoneyUses.test.ts` (10), `CreateVoluntariadoMoney.test.tsx` (12), `ProjectDetailsMoneyUses.test.tsx` (4) y 3 en `DonateModal.test.tsx`. Se ajustaron `CreateVoluntariadoLimits` (las etiquetas nuevas del paso 4) y el tipo del borrador en dos tests.
+- Backend: SQLite **1365**/1365, Postgres 18 **1367**/1367 y con `TZ=America/Argentina/Cordoba` **1365**/1365, 0 cancelados. Frontend **1770**/1770, `typecheck` en 0. `npm audit` en 0 en los dos.
+- **Mutación**, con control en verde antes de cada pasada: 62 mutantes (26 de backend y 36 de frontend, en dos pasadas cada uno).
+  - Hallazgos: el `ORDER BY orden` no se distinguía (las filas salían en orden de inserción); el recorte del concepto en la pantalla, el singular "1 destino" y que "Empezar de nuevo" borrara los destinos no tenían test. Se agregaron los tests y murieron.
+  - Equivalentes que se sacaron del código: el chequeo de texto vacío antes de `Number()` en el backend y en `moneyUseError` (`Number('')` es 0 y no pasa el > 0).
+  - Equivalente que queda: `Number(r.monto) || 0` contra `r.monto` (un REAL llega como número en los dos motores); queda por la regla 13.
+
+### Errores propios
+- Dos comandos de edición con Node y de prueba fueron rechazados por la aislación del worktree (eran compuestos); los rehice con `Edit`, que respeta los CRLF.
+- La primera versión validaba el texto vacío por separado, y la mutación mostró que no hacía falta.
+
+### ⚠️ NO verificado
+- En el navegador: nada. Ni el paso 4 con los campos nuevos (a 375 px, la grilla concepto + monto de 8rem), ni la sección en la página del voluntariado, ni la línea en la hoja de donación.
+- Una ONG que carga destinos en producción: no hay push ni despliegue. La tabla se crea sola con `migrate.js` en el próximo deploy.
+- SonarCloud y el CI: no hay push.
