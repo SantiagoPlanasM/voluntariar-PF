@@ -32,7 +32,7 @@ const ALREADY_LINKED = 'Esa cuenta ya está vinculada a otra cuenta de Google';
 const EMAIL_TAKEN = 'Ya existe una cuenta con ese email';
 
 const session = (user) => ({
-  token: signToken(user),
+  token: signToken(user, { via: 'google' }),   // isAdmin lo exige
   user: { id: user.id, name: user.name, email: user.email, role: user.role, avatar: user.avatar },
 });
 

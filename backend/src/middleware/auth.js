@@ -55,9 +55,13 @@ function requireRole(...roles) {
   };
 }
 
-function signToken(user) {
+/**
+ * `via: 'google'` queda en el token si la sesión empezó con Google (mail verificado por Google). Lo exige isAdmin
+ * (lib/ngoValidation.js): el registro con contraseña no verifica el mail.
+ */
+function signToken(user, { via } = {}) {
   return jwt.sign(
-    { id: user.id, email: user.email, role: user.role, name: user.name },
+    { id: user.id, email: user.email, role: user.role, name: user.name, ...(via === 'google' ? { via } : {}) },
     JWT_SECRET,
     { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
   );

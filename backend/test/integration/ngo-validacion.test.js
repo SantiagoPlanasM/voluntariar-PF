@@ -16,13 +16,21 @@ const PDF = Buffer.from('%PDF-1.4\n% prueba\n');
 describe('Validación de ONG', () => {
   let server, baseUrl, db, storage, email;
   let ngo, ngo2, admin, vol, company;
-  let uploads, deleted, uploadImpl, mails, savedAdmins, configured, cuitOk;
+  let uploads, deleted, uploadImpl, mails, savedAdmins, savedGoogle, configured, cuitOk;
 
   const login = async (mail) => {
     const r = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: mail, password: 'Password1' }),
     });
     const b = await r.json();
+    return { token: b.token, id: b.user.id };
+  };
+  const loginGoogle = async (mail, sub = `sub-${mail}`) => {
+    const r = await fetch(`${baseUrl}/api/auth/google`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ credential: `${sub}|${mail}` }),
+    });
+    const b = await r.json();
+    assert.ok(b.token, JSON.stringify(b));
     return { token: b.token, id: b.user.id };
   };
   const call = (who, path, { method = 'GET', body, form } = {}) => fetch(`${baseUrl}${path}`, {
@@ -59,15 +67,23 @@ describe('Validación de ONG', () => {
     mock.method(storage, 'deletePdf', async (id) => { deleted.push(id); return true; });
     mock.method(storage, 'pdfDownloadUrl', (id) => ({ url: `https://firmado.example/${id}`, expiresAt: '2030-01-01T00:00:00.000Z' }));
     mock.method(email, 'sendEmail', async (m) => { mails.push(m); return { sent: true }; });
+    // El admin tiene que haber entrado con Google (mail verificado): googleAuth simulado, como en auth-google.test.js.
+    savedGoogle = process.env.GOOGLE_CLIENT_ID;
+    process.env.GOOGLE_CLIENT_ID = 'test-client.apps.googleusercontent.com';
+    mock.method(require('../../src/lib/googleAuth'), 'verifyCredential', async (credential) => {
+      const [sub, mail] = credential.split('|');
+      return { sub, email: mail, emailVerified: true, name: 'Admin', givenName: 'Admin', familyName: '' };
+    });
     ngo = await login('admin@sustentando.org');
     ngo2 = await login('admin@greencba.org');
     vol = await login('maria@example.com');
-    admin = await login('juan@example.com');
+    admin = await loginGoogle('juan@example.com');
     company = await login('admin@techcorp.com');
   });
   after(async () => {
     mock.restoreAll();
     if (savedAdmins === undefined) delete process.env.ADMIN_EMAILS; else process.env.ADMIN_EMAILS = savedAdmins;
+    if (savedGoogle === undefined) delete process.env.GOOGLE_CLIENT_ID; else process.env.GOOGLE_CLIENT_ID = savedGoogle;
     if (server) await server.close();
   });
   let seq = 0;
@@ -199,7 +215,7 @@ describe('Validación de ONG', () => {
       await submit();
       const id = (await rowOf()).id;
       for (const who of [ngo, vol]) {
-        assert.equal((await list(who)).status, 403);
+        assert.deepEqual(await list(who), { status: 403, body: { error: 'Solo para administradores' } });
         assert.equal((await call(who, `/api/admin/validaciones/${id}/aprobar`, { method: 'POST' })).status, 403);
         assert.equal((await call(who, `/api/admin/validaciones/${id}/documento/statute`)).status, 403);
       }
@@ -213,6 +229,36 @@ describe('Validación de ONG', () => {
     test('/auth/me dice si el usuario es admin', async () => {
       assert.equal((await call(admin, '/api/auth/me')).body.is_admin, true);
       assert.equal((await call(vol, '/api/auth/me')).body.is_admin, false);
+    });
+
+    test('el mail de ADMIN_EMAILS con sesión de contraseña no es admin: hay que entrar con Google', async () => {
+      const conClave = await login('juan@example.com');
+      assert.equal(conClave.id, admin.id, 'es la misma cuenta');
+      assert.equal((await call(conClave, '/api/auth/me')).body.is_admin, false);
+      const r = await list(conClave);
+      assert.equal(r.status, 403);
+      assert.equal(r.body.error, 'Para administrar, entrá con Google');
+      await submit();
+      const id = (await rowOf()).id;
+      assert.equal((await call(conClave, `/api/admin/validaciones/${id}/aprobar`, { method: 'POST' })).status, 403);
+      assert.equal((await rowOf()).estado, 'en_revision');
+    });
+
+    test('quien registra primero un mail de ADMIN_EMAILS con contraseña no es admin, ni después de que el dueño vincule Google', async () => {
+      const reg = await call(null, '/api/auth/register', {
+        method: 'POST', body: { name: 'Intruso', email: 'otro@admin.org', password: 'Password1', role: 'volunteer' },
+      });
+      assert.equal(reg.status, 201, JSON.stringify(reg.body));
+      const intruso = { token: reg.body.token, id: reg.body.user.id };
+      assert.equal((await list(intruso)).status, 403);
+      assert.equal((await call(intruso, '/api/auth/me')).body.is_admin, false);
+      // El dueño real del mail entra con Google: se vincula a la misma cuenta (comportamiento de §314).
+      const dueno = await loginGoogle('otro@admin.org');
+      assert.equal(dueno.id, intruso.id);
+      assert.equal((await list(dueno)).status, 200);
+      // El intruso, con el token viejo o con uno nuevo por contraseña, sigue sin serlo.
+      assert.equal((await list(intruso)).status, 403);
+      assert.equal((await list(await login('otro@admin.org'))).status, 403);
     });
 
     test('lista las pendientes con la ONG, el CUIT y la personería, sin los ids de los archivos', async () => {

@@ -44,7 +44,7 @@
 | GET · PATCH | `/api/ngos/me/patrocinios` · `/me/patrocinios/:empresaId/:projectId` | Sí | ngo |
 | GET, POST, DELETE | `/api/ngos/me/mercadopago` (+ POST `/connect`, `/callback`) | Sí | ngo |
 | GET, POST · GET | `/api/ngos/me/validacion` · `/me/validacion/documento/:tipo` | Sí | ngo |
-| GET · GET · POST | `/api/admin/validaciones` · `/:id/documento/:tipo` · `/:id/aprobar`, `/:id/rechazar` | Sí | mail en `ADMIN_EMAILS` |
+| GET · GET · POST | `/api/admin/validaciones` · `/:id/documento/:tipo` · `/:id/aprobar`, `/:id/rechazar` | Sí | mail en `ADMIN_EMAILS` y sesión iniciada con Google |
 | GET | `/api/empresas`, `/api/empresas/:id` | No | — |
 | GET, PUT · GET | `/api/empresas/me` · `/me/dashboard` | Sí | company |
 | GET, POST · DELETE | `/api/empresas/me/patrocinios` · `/me/patrocinios/:projectId` | Sí | company |
@@ -97,7 +97,7 @@
 - El tope de 72 bytes solo se aplica al registrarse.
 
 ### `GET /me`
-- **200:** `{ user, profile, is_admin }`. `is_admin`: el mail actual está en `ADMIN_EMAILS` (solo muestra el panel; cada endpoint de admin lo vuelve a controlar).
+- **200:** `{ user, profile, is_admin }`. `is_admin`: el mail actual está en `ADMIN_EMAILS` y la sesión empezó con Google (token con `via: 'google'`) (solo muestra el panel; cada endpoint de admin lo vuelve a controlar).
   - `user`: `id, name, email, role, avatar, bio, location, created_at`.
   - `profile`: la fila del rol, con una lista blanca de columnas en español. El voluntario lleva `has_cv` en vez de `cv_url`. Es `null` si no hay fila.
 - **Errores:** 401 · 404 si el usuario ya no existe.
@@ -392,7 +392,8 @@ Una por ONG (tabla `ngo_validaciones`). Estados en la API: `none` (sin pedido) �
   - **Errores:** 400 (dato o PDF; mensaje en castellano) · 409 en revisión o ya validada · 413 · 429 pasados 10 envíos por hora · 502 si falla Cloudinary (borra lo subido) · 503 sin Cloudinary.
 - **`GET /documento/:tipo`** (`statute` | `registration`): `{ url, expires_at }`, link firmado · 404.
 
-### `/api/admin/validaciones` — mail en `ADMIN_EMAILS` (si no, 403)
+### `/api/admin/validaciones` — mail en `ADMIN_EMAILS` y sesión con Google (si no, 403)
+- 403 `Para administrar, entrá con Google` si el mail está en la lista pero se entró con contraseña (el registro con contraseña no verifica el mail); si no, 403 `Solo para administradores`.
 - **`GET /`:** `{ validations }` en revisión, de la más vieja a la más nueva; `?status=all`, todas. Cada una: la forma de arriba con `id, ngo_id, ngo_name`.
 - **`GET /:id/documento/:tipo`:** link firmado, como el de la ONG.
 - **`POST /:id/aprobar`** · **`POST /:id/rechazar`** `{ reason }` (10 a 500): `{ validation }`. Compare-and-swap sobre `en_revision` → 409 si ya se decidió. Después, aviso `ngo_validation_approved`/`_rejected` (`data: { ngo_id }`) y email a la ONG.

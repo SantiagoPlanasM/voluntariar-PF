@@ -1145,7 +1145,7 @@ Al construir una pantalla con este archivo:
   secundario por PDF, "Aprobar" (primario) y "Rechazar" (texto). Rechazar abre en la misma tarjeta
   el campo "Motivo del rechazo" y "Confirmar rechazo" (`danger`). Tarjetas y no tabla: en el
   celular se leen mejor. La entra cualquier cuenta; la API solo responde a los mails de
-  `ADMIN_EMAILS`.
+  `ADMIN_EMAILS` con sesión iniciada con Google (con contraseña: "cerrá sesión y entrá con Google").
 
 ### Reportes de impacto
 

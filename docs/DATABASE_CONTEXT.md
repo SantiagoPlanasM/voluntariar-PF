@@ -51,7 +51,7 @@ Notación: `FK→tabla` con su `ON DELETE` (CASCADE si no se dice otra cosa). To
   - Solo cuentan los `activo` (`lib/ngoAccess.js`), y una persona puede estar en varias ONG.
 - **`ngo_validaciones`** (upd): id · ngo_id UNIQUE FK→ngos · cuit (normalizado) · personeria (`asociacion_civil`/`fundacion`/`cooperativa`/`mutual`/`otra`) · estatuto_id · constancia_id · estado (`en_revision`/`aprobada`/`rechazada`, default `en_revision`) · motivo · revisado_por FK→users SET NULL · revisado_at.
   - `estatuto_id` y `constancia_id` son `public_id` de PDF **privados** de Cloudinary, como `cv_url`; ninguna respuesta los expone.
-  - "Validada" no se guarda en `ngos`: la insignia se calcula con `EXISTS` sobre `estado = 'aprobada'`. Los admins no son un rol: salen de `ADMIN_EMAILS`.
+  - "Validada" no se guarda en `ngos`: la insignia se calcula con `EXISTS` sobre `estado = 'aprobada'`. Los admins no son un rol: salen de `ADMIN_EMAILS`, y solo con sesión iniciada con Google.
 - **`empleados`**: id · ngo_id FK→ngos · nombre · apellido · email · foto_perfil · rol (`coordinador`/`comunicador`/`admin`/`otro`). Es el directorio viejo: sin API ni pantalla, la tabla queda en la base sin uso (no se borra para no perder datos).
 
 ### Catálogos

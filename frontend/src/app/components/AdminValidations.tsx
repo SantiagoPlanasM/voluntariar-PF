@@ -16,6 +16,8 @@ import { InlineError } from './LoadError';
 import { ValidationChip } from './NGOValidation';
 
 const NETWORK_ERROR = 'No pudimos conectarnos. Revisá tu conexión y probá de nuevo.';
+/** El 403 de la API (lib/ngoValidation.js, requireAdmin) cuando el mail es de admin pero la sesión no es de Google. */
+const GOOGLE_REQUIRED = 'Para administrar, entrá con Google';
 const DOCS: { key: ValidationDoc; view: string }[] = [
   { key: 'statute', view: 'Ver estatuto' },
   { key: 'registration', view: 'Ver constancia' },
@@ -33,7 +35,10 @@ export function AdminValidations() {
     api.admin.validations.list(all)
       .then(({ validations }) => setItems(validations))
       .catch((err) => setError(err instanceof ApiError && err.status === 403
-        ? { message: 'Esta pantalla es solo para el equipo de VoluntariAR.', forbidden: true }
+        // §356: el admin tiene que haber entrado con Google; la API lo distingue con este mensaje.
+        ? { message: err.message === GOOGLE_REQUIRED
+              ? 'Para administrar, cerrá sesión y entrá con Google.'
+              : 'Esta pantalla es solo para el equipo de VoluntariAR.', forbidden: true }
         : { message: userMessage(err, NETWORK_ERROR), forbidden: false }));
   }, [all]);
   useEffect(() => { if (user) load(); }, [user, load]);

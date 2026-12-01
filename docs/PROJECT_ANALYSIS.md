@@ -1556,3 +1556,27 @@ El paso 3 del plan de equipos, decidido el 30/10: la empresa suma a sus empleado
 - Nada en el navegador: la pantalla "Empleados", la sección "Empresas", el campo de cargo en la fila a 375 px y los avisos.
 - Qué pasa con la privacidad si la persona deja de ser empleada: la empresa deja de verla (se borra la fila), pero lo que ya vio no se puede "des-ver".
 - SonarCloud y el CI: no hay push.
+
+## 356. El admin tiene que haber entrado con Google
+
+Pendiente de seguridad de §317 (`PLAN_FEBRERO.md`, ofrecido el 11/11; el usuario lo eligió el 01/12): el registro con contraseña no verifica el mail, así que quien registrara primero un mail de `ADMIN_EMAILS` quedaba como admin. Peor: si después el dueño real entraba con Google, `POST /auth/google` vincula la cuenta por mail (§314) y el intruso seguía entrando con su contraseña.
+
+### Qué se hizo
+- **Token:** `signToken(user, { via })` agrega `via: 'google'` solo cuando la sesión sale de `POST /auth/google` (o `/google/register`). Las sesiones con contraseña no lo llevan.
+- **`isAdmin(session)`** (`lib/ngoValidation.js`) recibe el payload del token (`req.user`), no el id: exige `via === 'google'` y el mail actual en `ADMIN_EMAILS` (`hasAdminEmail`). Lo usan `requireAdmin` y `GET /auth/me` (`is_admin`).
+- **403 distinto:** si el mail está en la lista pero la sesión es con contraseña, `Para administrar, entrá con Google`; si no, `Solo para administradores`. `AdminValidations` muestra "Para administrar, cerrá sesión y entrá con Google." en ese caso.
+- Docs: `API_CONTEXT.md`, `DATABASE_CONTEXT.md`, `FRONTEND_CONTEXT.md`, `DESIGN.md`, `PLAN_FEBRERO.md`, `backend/.env.example`, `CLAUDE.md` (conteos).
+
+### Verificación
+- Rojo → verde: dos tests nuevos en `ngo-validacion.test.js` fallaron en la aserción (no por un módulo faltante). El primero prueba que el mismo admin con sesión de contraseña da `is_admin: false` y 403. El segundo, que el intruso que registra primero el mail no es admin, ni antes ni después de que el dueño vincule Google, con el token viejo ni con uno nuevo. El admin de ese archivo ahora entra con Google, con `googleAuth.verifyCredential` simulado. En el frontend, un test nuevo en `AdminValidations.test.tsx`.
+- Backend: SQLite **1323**/1323, Postgres 18 **1325**/1325, `TZ=America/Argentina/Cordoba` (SQLite) 1323. 0 cancelados. Frontend **1738**/1738, `typecheck` en 0. `npm audit`: backend 0; frontend con un aviso nuevo de `react-router` (ver abajo), ajeno a este cambio.
+- **Mutación**, con control en verde: 11 mutantes (9 de backend y 2 de frontend). En la primera pasada sobrevivieron 2: el mensaje 403 para quien no es admin no se miraba (agregué la aserción y murió) y `via ? { via } : {}` en `signToken`, que es **equivalente** (nadie pasa otro valor que `'google'`). Al final, 10 muertos y 1 equivalente.
+
+### Errores propios
+- Ninguno en el código. El primer intento de filtrar la salida de `node --test` con `grep "^# tests"` no mostró nada: el reporte de Node 22 usa `ℹ tests`.
+
+### ⚠️ NO verificado
+- En el navegador: nada (el mensaje de `AdminValidations`).
+- En producción: hace falta que `ADMIN_EMAILS` tenga un mail con el que entres con Google. Los tokens de admin emitidos antes del despliegue no traen `via`: hay que volver a entrar con Google.
+- Queda abierto y es aparte: para cualquier usuario, si alguien registra primero su mail con contraseña y el dueño después entra con Google, los dos comparten la cuenta. Arreglarlo cambia lo que ve el usuario (por ejemplo, anular la contraseña al vincular): es una decisión del usuario.
+- SonarCloud y el CI: no hay push.

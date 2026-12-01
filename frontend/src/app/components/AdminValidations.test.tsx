@@ -58,6 +58,14 @@ describe('<AdminValidations />: acceso', () => {
     expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument();
   });
 
+  test('admin que entró con contraseña (403 de la API): le pide entrar con Google', async () => {
+    vi.spyOn(api.admin.validations, 'list').mockRejectedValue(new ApiError('Para administrar, entrá con Google', 403));
+    mount();
+    expect(await screen.findByText('Para administrar, cerrá sesión y entrá con Google.')).toBeInTheDocument();
+    expect(screen.queryByText('Esta pantalla es solo para el equipo de VoluntariAR.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument();
+  });
+
   test('otro error: el mensaje y "Reintentar"', async () => {
     const list = vi.spyOn(api.admin.validations, 'list')
       .mockRejectedValueOnce(new ApiError('Error al obtener las validaciones', 500))

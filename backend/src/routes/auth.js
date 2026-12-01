@@ -153,8 +153,8 @@ router.get('/me', requireAuth, async (req, res) => {
     }
 
     // Sin fila de perfil, db.get da undefined y la clave desaparecía del JSON: `null`, como dice la doc (§158).
-    // §317: `is_admin` (ADMIN_EMAILS) solo decide si la interfaz muestra el panel; la API lo vuelve a controlar.
-    res.json({ user, profile: profile ?? null, is_admin: await isAdmin(user.id) });
+    // §317/§356: `is_admin` (ADMIN_EMAILS + sesión con Google) solo decide si la interfaz muestra el panel; la API lo vuelve a controlar.
+    res.json({ user, profile: profile ?? null, is_admin: await isAdmin(req.user) });
   } catch (err) {
     res.status(500).json({ error: 'Error interno' });
   }

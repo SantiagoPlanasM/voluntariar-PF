@@ -25,18 +25,30 @@ function adminEmails() {
   return (process.env.ADMIN_EMAILS || '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
 }
 
-/** ¿El usuario es admin? Por su mail actual en la base (no el del token). */
-async function isAdmin(userId) {
+/** ¿El mail actual del usuario (en la base, no el del token) está en ADMIN_EMAILS? */
+async function hasAdminEmail(userId) {
   const admins = adminEmails();
   if (!userId || admins.length === 0) return false;
   const u = await db.get('SELECT email FROM users WHERE id=$1', [userId]);
   return Boolean(u && admins.includes(String(u.email).toLowerCase()));
 }
 
+/**
+ * ¿La sesión (el payload del token, req.user) es de un admin? Mail en ADMIN_EMAILS y sesión iniciada con Google.
+ * El registro con contraseña no verifica el mail: sin esto, quien registrara primero un mail de la lista sería admin
+ * (y seguiría siéndolo con su contraseña aunque el dueño vincule Google después).
+ */
+async function isAdmin(session) {
+  return session?.via === 'google' && hasAdminEmail(session.id);
+}
+
 /** Middleware, después de requireAuth: 403 si no es admin (regla 15: la autorización vive en el backend). */
 async function requireAdmin(req, res, next) {
   try {
-    if (!(await isAdmin(req.user?.id))) return res.status(403).json({ error: 'Solo para administradores' });
+    if (!(await isAdmin(req.user))) {
+      const error = (await hasAdminEmail(req.user?.id)) ? 'Para administrar, entrá con Google' : 'Solo para administradores';
+      return res.status(403).json({ error });
+    }
     next();
   } catch (err) {
     console.error('requireAdmin error:', err.message);
