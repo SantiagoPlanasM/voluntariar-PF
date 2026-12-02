@@ -58,9 +58,12 @@ describe('ProjectDetails: teléfono al postularse', () => {
     await waitFor(() => expect(api.enrollments.enroll).toHaveBeenCalledWith('proj-1', { phone: '351 555 1234' }));
   });
 
-  test('los dos campos comparten el valor (escritorio y celular)', async () => {
+  // §364: el del celular está en la hoja que abre 'Inscribirme' de la barra.
+  test('los dos campos comparten el valor (escritorio y la hoja del celular)', async () => {
     as('volunteer');
     mount();
+    expect(await screen.findAllByLabelText(LABEL)).toHaveLength(1);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Inscribirme' })[1]);
     const fields = await screen.findAllByLabelText(LABEL);
     expect(fields).toHaveLength(2);
     expect(fields[0].id).not.toBe(fields[1].id);

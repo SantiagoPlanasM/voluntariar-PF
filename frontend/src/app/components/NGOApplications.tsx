@@ -139,8 +139,9 @@ export function NGOApplications({ team = false }: { team?: boolean }) {
               {TABS.map((t) => (
                 <button key={t.key} type="button" role="tab" aria-selected={filters.status === t.key}
                   onClick={() => setFilters({ status: t.key })}
-                  className={`flex-1 min-w-[96px] h-11 text-[13px] border-b-2 -mb-px ${filters.status === t.key ? 'border-ink font-bold text-ink' : 'border-transparent font-semibold text-ink-muted'}`}>
-                  {t.label} <span className="tabular-nums">{counts[t.key]}</span>
+                  className={`flex-1 min-w-0 h-12 flex flex-col items-center justify-center leading-tight text-[13px] border-b-2 -mb-px ${filters.status === t.key ? 'border-ink font-bold text-ink' : 'border-transparent font-semibold text-ink-muted'}`}>
+                  {/* §364: la cantidad abajo, para que las cuatro entren a 375 px (antes, barra de scroll con flechas). */}
+                  {t.label} <span className="tabular-nums text-xs">{counts[t.key]}</span>
                 </button>
               ))}
             </div>

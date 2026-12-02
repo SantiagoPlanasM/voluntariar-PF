@@ -328,18 +328,21 @@ export function FeedPostCard({ project, onRefresh }: FeedPostCardProps) {
 
 import type { JoinAction, DonateAction } from '../volunteering/cardActions';
 
-export function JoinButton({ action, busy, onJoin, projectId, block = true }:
-  { action: JoinAction; busy?: boolean; onJoin: () => void; projectId: string; block?: boolean }) {
+export function JoinButton({ action, busy, onJoin, projectId, block = true, roleName }:
+  { action: JoinAction; busy?: boolean; onJoin: () => void; projectId: string; block?: boolean;
+    /** §364: el rol de la postulación, para "Postulado · Guía" y "Vas a ir · Guía". */
+    roleName?: string | null }) {
   const cls = block ? 'flex-1' : '';
+  const withRole = (text: string) => (roleName ? `${text} · ${roleName}` : text);
   switch (action.kind) {
     case 'join':
       return <Button variant="join" busy={busy} busyLabel="Enviando…" onClick={onJoin} className={cls}>Inscribirme</Button>;
     case 'pending':
-      return <Button variant="secondary" disabled className={`${cls} h-12 rounded-[12px]`}><Clock size={16} strokeWidth={1.75} aria-hidden="true" />Postulado</Button>;
+      return <Button variant="secondary" disabled className={`${cls} h-12 rounded-[12px]`}><Clock size={16} strokeWidth={1.75} aria-hidden="true" />{withRole('Postulado')}</Button>;
     case 'accepted':
       return (
         <span className={`${cls} h-12 rounded-[12px] bg-people-soft text-people-text text-[15px] font-bold inline-flex items-center justify-center gap-1.5`}>
-          <Check size={18} strokeWidth={2.25} aria-hidden="true" />Vas a ir
+          <Check size={18} strokeWidth={2.25} aria-hidden="true" />{withRole('Vas a ir')}
         </span>
       );
     case 'rejected':

@@ -16,6 +16,7 @@ import { DonateModal } from './DonateModal';
 import { Avatar } from '../ui/Avatar';
 import { VerifiedBadge } from '../ui/VerifiedBadge';
 import { Button, ButtonLink } from '../ui/Button';
+import { Sheet } from '../ui/Sheet';
 import { DualGoal } from '../ui/Meter';
 import { formatMoney } from '../../lib/format';
 import { LogoMark } from '../ui/Logo';
@@ -51,7 +52,8 @@ export function ProjectDetails() {
   const [loadError, setLoadError] = useState<{ message: string; retry: boolean } | null>(null);
   const [enrolling, setEnrolling] = useState(false);
   const [enrollMsg, setEnrollMsg] = useState('');
-  const [roleId, setRoleId]       = useState('');   // §360: '' = "Donde haga falta"
+  const [roleId, setRoleId]       = useState('');
+  const [enrollSheet, setEnrollSheet] = useState(false);   // §364: la hoja para inscribirse en el celular   // §360: '' = "Donde haga falta"
   const [phone, setPhone]         = useState('');   // teléfono opcional de la postulación (§291)
   const [showDonate, setShowDonate] = useState(false);   // modal "Donar" (§172)
   const [comment, setComment]     = useState('');
@@ -134,15 +136,16 @@ export function ProjectDetails() {
     }
   };
 
-  const handleEnroll = async () => {
-    if (!user) { openAuthModal('Iniciá sesión para inscribirte'); return; }
+  const handleEnroll = async (): Promise<boolean> => {
+    if (!user) { openAuthModal('Iniciá sesión para inscribirte'); return false; }
     setEnrolling(true); setEnrollMsg('');
     const p = phone.trim();
     try {
       await api.enrollments.enroll(id!, { ...(p ? { phone: p } : {}), ...(roleId ? { role_id: roleId } : {}) });
       setEnrollMsg('Inscripción enviada.'); setPhone(''); setRoleId(''); void load(id!);
+      return true;
     }
-    catch (e: any) { setEnrollMsg(e.message); }
+    catch (e: any) { setEnrollMsg(e.message); return false; }
     finally { setEnrolling(false); }
   };
 
@@ -208,7 +211,8 @@ export function ProjectDetails() {
   const actions = cardActions(project, project.my_enrollment?.status ?? null, user?.role ?? null);
 
   /** Los botones de acción: se dibujan en la barra fija (celular) y en la caja de la derecha (escritorio). */
-  const ActionButtons = () => {
+  // §364: en el celular, "Inscribirme" abre la hoja con el rol y el teléfono (sin sesión, pide entrar como siempre).
+  const ActionButtons = ({ mobile = false }: { mobile?: boolean }) => {
     if (user?.role === 'company') {
       return (
         <div className="flex gap-2 w-full">
@@ -231,7 +235,8 @@ export function ProjectDetails() {
     }
     return (
       <div className="flex gap-2 w-full">
-        <JoinButton action={actions.join} busy={enrolling} onJoin={handleEnroll} projectId={project.id} />
+        <JoinButton action={actions.join} busy={enrolling} projectId={project.id} roleName={project.my_enrollment?.role_name}
+          onJoin={() => { if (mobile && user) { setEnrollMsg(''); setEnrollSheet(true); } else void handleEnroll(); }} />
         {canDonate && (
           <Button variant="donate" onClick={() => (user ? setShowDonate(true) : openAuthModal('Iniciá sesión para donar'))}
             className={`flex-1 ${goalMet ? '!bg-brand-soft !text-brand-text' : ''}`}>
@@ -594,12 +599,26 @@ export function ProjectDetails() {
       </div>
 
       {/* ── Barra fija (celular) ──────────────────────────────────── */}
-      <div className="md:hidden fixed inset-x-0 bottom-[calc(56px+env(safe-area-inset-bottom,0px))] z-20 bg-surface border-t border-hairline px-4 py-3 flex flex-col gap-2">
-        {enrollNotice}
-        {roleField('movil')}
-        {phoneField('movil')}
-        <ActionButtons />
-      </div>
+      {/* §364: solo los botones; el rol y el teléfono van en la hoja (antes la barra medía 257 de 667 px). */}
+      <section aria-label="Inscribirte en el celular" className="md:hidden fixed inset-x-0 bottom-[calc(56px+env(safe-area-inset-bottom,0px))] z-20 bg-surface border-t border-hairline px-4 py-3 flex flex-col gap-2">
+        {!enrollSheet && enrollNotice}
+        <ActionButtons mobile />
+      </section>
+
+      {enrollSheet && (
+        <Sheet title="Inscribirte" titleId="enroll-sheet-title" onClose={() => setEnrollSheet(false)} closeDisabled={enrolling}
+          footer={
+            <Button variant="join" block busy={enrolling} busyLabel="Enviando…"
+              onClick={async () => { if (await handleEnroll()) setEnrollSheet(false); }}>Confirmar</Button>
+          }>
+          <div className="flex flex-col gap-3">
+            <p className="text-[15px] text-ink-soft">{project.title}</p>
+            {enrollNotice}
+            {roleField('movil')}
+            {phoneField('movil')}
+          </div>
+        </Sheet>
+      )}
 
       {showDonate && (
         <DonateModal projectId={project.id} projectTitle={project.title} onClose={() => setShowDonate(false)}

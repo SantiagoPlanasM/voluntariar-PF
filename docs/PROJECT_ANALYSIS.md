@@ -1746,3 +1746,30 @@ El CI de b16a1df (§359–§361) falló solo en `npm audit`: aviso nuevo high de
 
 ### ⚠️ NO verificado
 - El WebSocket en prod con la versión nueva: lo prueba el E2E del Deploy, no un uso real.
+
+## 364. Inscribirse en el celular con una hoja, el rol a la vista y las pestañas de Postulaciones
+
+Visto en Chrome a 375 px el 01/12, al revisar §360. Tres cosas, y el usuario eligió la hoja (opciones: hoja, teléfono plegado o dejarla):
+1. La barra fija del detalle en el celular, con rol, teléfono y botón, medía **257 de 667 px**.
+2. Después de postularse, la voluntaria veía "Postulado" sin el rol que eligió.
+3. En Postulaciones las cuatro pestañas no entraban a 375 px y aparecía una barra de scroll con flechas (de antes de §360).
+
+### Qué se hizo
+- `ProjectDetails`: la barra del celular (`section` "Inscribirte en el celular") tiene solo los botones. "Inscribirme" abre la hoja `Sheet` "Inscribirte" con el título, el rol, el teléfono y "Confirmar"; si el backend rechaza, el error se ve en la hoja y sigue abierta; si sale bien, se cierra. Sin sesión pide entrar, como antes. La caja de escritorio no cambia. `handleEnroll` devuelve si salió bien.
+- `JoinButton` (`FeedPostCard`): `roleName` opcional → "Postulado · Guía", "Vas a ir · Guía".
+- `NGOApplications`: cada pestaña con la cantidad abajo (`flex-col`, `min-w-0` en vez de `min-w-[96px]`).
+- Docs: `DESIGN.md` (barra fija del detalle) y `FRONTEND_CONTEXT.md`.
+
+### Verificación
+- Rojo → verde: `ProjectDetailsEnrollSheet.test.tsx` (7; 6 fallaban antes del cambio). Cambió con razón un test de `ProjectDetailsPhone` (el teléfono del celular ahora está en la hoja).
+- Frontend **1810**/1810, `typecheck` en 0. Backend sin cambios.
+- **Mutación**, con control en verde: 6 mutantes. Uno vivo (el aviso repetido en la barra detrás de la hoja); se agregó la comprobación y murió.
+- **Chrome local, 375 × 667, oscuro:** la barra pasó a 73 px; la hoja muestra rol y teléfono; elegir Guía y confirmar cierra la hoja y la barra dice "Inscripción enviada." y "Postulado · Guía". Pestañas: 82 px cada una, sin scroll (antes, barra con flechas).
+
+### Errores propios
+- §360 agregó el rol a la barra sin medirla; se vio recién en Chrome.
+
+### ⚠️ NO verificado
+- Modo claro.
+- La hoja con el teclado del celular abierto (jsdom y Chrome de escritorio no lo muestran).
+- SonarCloud y el CI: no hay push.

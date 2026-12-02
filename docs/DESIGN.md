@@ -680,7 +680,9 @@ mano.
     participaron, y se aclara: "Reseñas de personas que participaron".
 11. **Publicaciones de este voluntariado**: grilla de 3 columnas.
 12. **Barra fija abajo** (con zona segura): "Inscribirme" y "Donar", como en la tarjeta, sobre
-    `surface` con un borde `hairline` arriba.
+    `surface` con un borde `hairline` arriba. Solo botones: "Inscribirme" abre la hoja "Inscribirte"
+    con el rol y el teléfono, y "Confirmar" (§364; con los campos en la barra medía 257 de 667 px).
+    Ya postulado, el botón dice el rol: "Postulado · Guía", "Vas a ir · Guía".
 
 Los **comentarios** del voluntariado (existen hoy, como pestaña) pasan a una fila "8 comentarios ›"
 debajo de las reseñas, que abre la hoja de comentarios.
