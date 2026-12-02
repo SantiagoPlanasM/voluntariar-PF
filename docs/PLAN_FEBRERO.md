@@ -292,6 +292,14 @@ En este orden:
     de cupos y hace falta una cantidad en el punto "Voluntarios de la empresa", conviene mostrárselo antes), cupos por
     rol y "a qué se destina el dinero" en Crear, y mirar en Chrome §354 y §355. Datos del IPI: los pasa el usuario
     cuando hable con su compañero; los antecedentes ya están en `docs/ANTECEDENTES.md`.
+17. [x] **01/12, cerrado.** En producción en `a759b84` (CI con SonarCloud y Deploy con smoke y E2E en verde):
+    §356–§358 (admin con Google, react-router, cuenta compartida), §359 a qué se destina el dinero, §360 cupos por rol
+    (con la migración que empareja los roles de antes), §361 Empleados a 375 px, §362 el autor de una publicación de ONG
+    es la ONG, §363 `ws` 8.23.1 por `npm audit` y §364 la hoja para inscribirse en el celular. Cupos por rol y §364
+    vistos en Chrome a 375 px, en claro y en oscuro. **Al retomar:** sigue lo del punto 16 (nombre, reputación,
+    suscripciones de Mercado Pago: decisiones del usuario) y el paso 4 de empleados (reservas de cupos; ahora tiene que
+    convivir con los cupos por rol). Sin ver en el navegador: §359, §361 después del arreglo y §362. Falta probar la
+    hoja de inscripción con el teclado de un celular real.
 
 ## Devolución de los directores (5/11)
 

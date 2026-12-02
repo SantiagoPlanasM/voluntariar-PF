@@ -1687,9 +1687,9 @@ Decidido por el usuario el 01/12, con opciones: el rol es **opcional** al postul
 
 ### ⚠️ NO verificado
 - Mutación del backend del subagente (`roleSlots.js`, rutas): no se corrió.
-- En el navegador: nada (paso 3 con roles a 375 px, el selector de rol en la barra del celular, Postulaciones con el selector y "Sumar un cupo").
+- En el navegador: visto después, el 01/12, en Chrome a 375 px en claro y en oscuro (Postulaciones con el selector y "Sumar un cupo", el selector al postularse, el paso 3). De ahí salió §364.
 - En prod, la migración reparte los cupos de los voluntariados con roles de antes: el primer rol por nombre se queda con la diferencia. Son datos de prueba, pero cambia lo que se ve.
-- SonarCloud y el CI: no hay push.
+- SonarCloud y el CI: verdes en el push de b16a1df…a759b84 (el primero frenó por `npm audit`, §363).
 
 ## 361. Empleados de la empresa a 375 px: textos que se cortaban
 
@@ -1770,6 +1770,6 @@ Visto en Chrome a 375 px el 01/12, al revisar §360. Tres cosas, y el usuario el
 - §360 agregó el rol a la barra sin medirla; se vio recién en Chrome.
 
 ### ⚠️ NO verificado
-- Modo claro.
+- Modo claro: visto después, en Chrome a 375 px (Postulaciones, la hoja y el paso 3), sin nada que corregir.
 - La hoja con el teclado del celular abierto (jsdom y Chrome de escritorio no lo muestran).
-- SonarCloud y el CI: no hay push.
+- SonarCloud y el CI: verdes en a759b84 (CI con SonarCloud, Deploy con smoke y E2E).
