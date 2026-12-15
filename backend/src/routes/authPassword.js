@@ -6,7 +6,7 @@ const bcrypt = require('bcryptjs');
 const { randomBytes } = require('node:crypto');
 const db = require('../db');
 const { requireAuth, signToken } = require('../middleware/auth');
-const { closeOpenSockets } = require('../lib/sessions');
+const { closeLiveChannels } = require('../lib/sessions');
 const { createLimiter } = require('../lib/rateLimit');
 const email = require('../lib/email');       // por propiedad (email.sendEmail), para poder reemplazarlo en tests
 const { passwordResetEmail, passwordChangedEmail } = require('../lib/emailTemplates');
@@ -53,7 +53,7 @@ router.put('/me/password', requireAuth, async (req, res) => {
     // §358: cierra las demás sesiones (lib/sessions.js); esta sigue con el token nuevo de la respuesta.
     const desde = Date.now();
     await db.run('UPDATE users SET password=$1, sesiones_desde=$3 WHERE id=$2', [await bcrypt.hash(new_password, 10), req.user.id, desde]);
-    closeOpenSockets(req.user.id);
+    await closeLiveChannels(req.user.id);
     PASSWORD_FAILS_PER_USER.reset(req.user.id);
     const token = signToken({ id: req.user.id, email: user.email, role: req.user.role, name: user.name }, { via: req.user.via });
     res.json({ message: 'Contraseña actualizada', token });
@@ -150,7 +150,7 @@ router.post('/reset-password', async (req, res) => {
       used = true;
     });
     if (!used) return res.status(400).json({ error: INVALID_RESET_LINK });
-    closeOpenSockets(row.user_id);   // después del COMMIT
+    await closeLiveChannels(row.user_id);   // después del COMMIT
     res.json({ message: 'Contraseña actualizada' });
     const owner = await db.get('SELECT name, email FROM users WHERE id=$1', [row.user_id]);
     if (owner) notifyPasswordChanged(owner);

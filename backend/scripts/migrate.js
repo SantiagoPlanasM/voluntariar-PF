@@ -644,6 +644,16 @@ async function migrate() {
   // recibe postulaciones aunque esté completo (quedan pendientes hasta que haya lugar).
   await addColumnIfNotExists('enrollments', 'rol_id', 'TEXT REFERENCES roles(id) ON DELETE SET NULL');
   await addColumnIfNotExists('projects', 'recibe_si_completo', `${BOOL} NOT NULL DEFAULT false`);
+  // §365 (2026-12-15): dispositivos con notificaciones push. Uno por fila: la URL del servicio de push del navegador y
+  // las claves para cifrarle (lib/push.js). Nombres en inglés, como `notifications`. Se borran con la cuenta.
+  await db.query(`CREATE TABLE IF NOT EXISTS push_subscriptions (
+      id          ${UUID_PK},
+      user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      endpoint    TEXT NOT NULL UNIQUE,
+      p256dh      TEXT NOT NULL,
+      auth        TEXT NOT NULL,
+      created_at  ${NOW}
+    )`);
   // Con roles, el total es la suma de sus lugares. Los voluntariados de antes tienen cada rol con cantidad 1 (el
   // default): se emparejan una vez. Si la suma pasa el total, el total sube (nunca baja de los aprobados); si no llega,
   // la diferencia va al primer rol por nombre. Ya parejos (todo lo que guarda la API desde §360), no cambia nada.
@@ -676,6 +686,7 @@ async function migrate() {
     // Notificaciones
     `CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id)`,
     `CREATE INDEX IF NOT EXISTS idx_notifications_read ON notifications(read)`,
+    `CREATE INDEX IF NOT EXISTS idx_push_subscriptions_user ON push_subscriptions(user_id)`,   // §365
     // Mensajes (chat 1 a 1)
     `CREATE INDEX IF NOT EXISTS idx_messages_sender     ON messages(sender_id)`,
     `CREATE INDEX IF NOT EXISTS idx_messages_receiver   ON messages(receiver_id)`,

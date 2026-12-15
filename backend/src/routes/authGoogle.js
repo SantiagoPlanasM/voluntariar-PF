@@ -19,7 +19,7 @@ const { randomBytes } = require('node:crypto');
 const db = require('../db');
 const googleAuth = require('../lib/googleAuth');
 const { signToken } = require('../middleware/auth');
-const { closeOpenSockets } = require('../lib/sessions');
+const { closeLiveChannels } = require('../lib/sessions');
 const { isUniqueViolation } = require('../lib/dbErrors');
 const { createLimiter } = require('../lib/rateLimit');
 const { tooMany } = require('../lib/authCommon');
@@ -85,7 +85,7 @@ router.post('/google', async (req, res) => {
         const desde = Date.now();
         const upd = await db.run('UPDATE users SET google_sub=$1, password=$3, sesiones_desde=$4 WHERE id=$2 AND google_sub IS NULL',
           [google.sub, byEmail.id, await unusablePassword(), desde]);
-        if (upd.changes === 1) closeOpenSockets(byEmail.id);
+        if (upd.changes === 1) await closeLiveChannels(byEmail.id);
         else {
           const now = await db.get('SELECT google_sub FROM users WHERE id=$1', [byEmail.id]);
           if (now?.google_sub !== google.sub) return res.status(409).json({ error: ALREADY_LINKED });

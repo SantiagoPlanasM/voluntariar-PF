@@ -91,6 +91,7 @@ async function setupTestServer({ seed = false } = {}) {
   process.env.NODE_ENV      = 'test';
   process.env.CORS_ORIGINS  = 'http://localhost:5173';
   process.env.RESEND_API_KEY = ''; // sin key en tests — sendEmail() debe omitir sin romper nada
+  process.env.VAPID_PUBLIC_KEY = ''; process.env.VAPID_PRIVATE_KEY = ''; // sin push aunque tu .env tenga las claves (§365)
 
   const scriptsDir = path.join(__dirname, '../../scripts');
   const env = { ...process.env };

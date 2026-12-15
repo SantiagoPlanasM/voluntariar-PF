@@ -7,6 +7,7 @@ const { initWebSocket } = require('./ws');
 const { describeEmailConfig } = require('./lib/email');
 const { describeStorageConfig } = require('./lib/storage');
 const { describePaymentsConfig } = require('./lib/payments');
+const { describePushConfig } = require('./lib/push');
 const { errorHandler, corsError } = require('./lib/errorHandler');
 
 const app = express();
@@ -49,6 +50,7 @@ app.use('/api/ngos',           require('./routes/ngos'));
 app.use('/api/empresas',       require('./routes/empresas'));
 app.use('/api/faqs',           require('./routes/faqs'));
 app.use('/api/notifications',  require('./routes/notifications'));
+app.use('/api/push',           require('./routes/push'));           // notificaciones push (§365)
 app.use('/api/voluntarios',    require('./routes/voluntarios'));
 app.use('/api/messages',       require('./routes/messages'));
 app.use('/api/follows',        require('./routes/follows'));
@@ -122,7 +124,8 @@ server.listen(PORT, () => {
   console.log(`   DB:      ${process.env.USE_POSTGRES === 'true' ? 'PostgreSQL' : 'SQLite'}`);
   console.log(`   Email:   ${describeEmailConfig()}`);
   console.log(`   Fotos:   ${describeStorageConfig()}`);
-  console.log(`   Pagos:   ${describePaymentsConfig()}\n`);
+  console.log(`   Pagos:   ${describePaymentsConfig()}`);
+  console.log(`   Push:    ${describePushConfig()}\n`);
 });
 
 module.exports = app;
