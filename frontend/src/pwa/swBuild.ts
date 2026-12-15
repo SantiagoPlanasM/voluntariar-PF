@@ -50,7 +50,7 @@ export async function compileServiceWorker(entry: string): Promise<string> {
 export function fillServiceWorker(code: string, out: Out, readPublic: (file: string) => string | Uint8Array) {
   if (!PLACEHOLDER.test(code)) throw new Error('PWA: sw.js no tiene dónde poner la lista de archivos');
   if (!out['index.html']) throw new Error('PWA: falta index.html en la salida');
-  const built = Object.keys(out).filter(f => /(^index\.html|\.(js|css|woff2))$/.test(f)).sort();
+  const built = Object.keys(out).filter(f => /(^index\.html|\.(js|css|woff2))$/.test(f)).sort((a, b) => a.localeCompare(b, 'en'));
   const hash = createHash('sha256').update(code);
   for (const f of built) {
     const o = out[f];

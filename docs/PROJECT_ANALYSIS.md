@@ -1825,4 +1825,4 @@ Decidido por el usuario y su compañero el 15/12 (VoluntariAR se parecía a volu
 - Si Render vuelve a leer `render.yaml` con los deploy hooks: revisar `EMAIL_FROM` en el panel.
 - El certificado impreso y los mails reales con el nombre nuevo.
 - INPI y nic.ar. El título del trabajo ante la facultad y el IPI siguen con VoluntariAR.
-- SonarCloud y el CI: sin push.
+- SonarCloud: el primer push (27e9ad8) pasó todos los tests, pero el gate frenó el deploy por un `sort()` sin comparador en `swBuild.ts` (S2871). Corregido con `localeCompare(b, 'en')`; el resultado de ese segundo CI no está anotado acá.
