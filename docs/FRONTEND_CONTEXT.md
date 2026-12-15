@@ -23,6 +23,12 @@ main.tsx: StrictMode > AuthProvider > ChatProvider > UiProvider > RouterProvider
 - **Contadores (`useBadges` en `AppShell`):** Mensajes (no leídos del chat), Notificaciones (`GET /notifications`), solo para el voluntario **Perfil** con las invitaciones a equipos sin responder (`GET /equipo/mias`) y, solo para la ONG, **Postulaciones** con las que están sin responder (`GET /enrollments/pending-count`).
   - Los pedidos se repiten al cambiar de pantalla y con cada aviso del servidor por el WebSocket (`notificationTick` de `ChatContext`); si fallan, no hay contador.
   - El de Postulaciones es de un ítem dentro del grupo "Panel": se ve en el ítem cuando la lista está a la vista, y en el grupo (la suma de sus hijos) cuando el acordeón está cerrado o la barra es de solo íconos. En el celular no hay contador de postulaciones (el Panel ya las lista).
+- **PWA (§365, `src/pwa/`):** la app se instala y abre sin conexión.
+  - `brand.ts`: `APP_NAME`, el nombre con el que se instala. `swBuild.ts`: plugin de Vite que, al compilar, escribe `manifest.webmanifest` y `sw.js` (compilado aparte, en un solo archivo) con la lista de archivos y una versión sacada del contenido.
+  - `swHandlers.ts`: el service worker. Pantallas: la red primero y, si falla o tarda 4 s, el `index.html` guardado. **La API nunca se guarda.** `registerSw.ts` lo registra solo en el sitio compilado.
+  - Una versión nueva espera: `PwaNotices` (`app/layout`) muestra "Hay una versión nueva · Actualizar" y "Sin conexión".
+  - `install.ts`: `beforeinstallprompt` (Chrome, Edge) o instrucciones (iPhone). `push.ts`: activar, desactivar y volver a anotar el dispositivo; `AuthContext` llama a `syncPush` al iniciar o renovar la sesión y a `dropPush` al cerrarla.
+  - Íconos: `node scripts/make-icons.mjs` (los dibuja a partir de la misma V del favicon).
 - **`ScrollToTop`:** una navegación nueva vuelve arriba; "atrás" y los `#ancla`, no.
 - **`RequireRole`:** muestra un esqueleto ("Verificando sesión") mientras verifica. Sin sesión, va al inicio con el login abierto; con otro rol, al inicio de ese rol (`homeFor`). Es solo experiencia de uso: la autorización está en el backend.
 
@@ -56,7 +62,7 @@ frontend/src/
 | `/messages`, `/messages/:userId`, `/messages/asistente` (y los mismos en `/ngo/…`, `/company/…`) | `MessagesScreen`, `ChatThread`, `AssistantScreen` | con sesión |
 | `/profile` | `VolunteerProfile` (con `TeamSection`, ancla `#equipos`, y `CompanySection`, ancla `#empresas`) | volunteer |
 | `/volunteer/:id`, `/ngo/:id`, `/company/:id` | perfiles públicos | público |
-| `/settings` | `SettingsScreen`: CV, Mercado Pago (link), tema, contraseña, Equipos/Acceso del equipo, Validación de la ONG, el panel de admin (con `isAdmin`), privacidad, cerrar sesión y borrar la cuenta | con sesión |
+| `/settings` | `SettingsScreen`: CV, Mercado Pago (link), "En este dispositivo" (instalar la app y notificaciones push), tema, contraseña, Equipos/Acceso del equipo, Validación de la ONG, el panel de admin (con `isAdmin`), privacidad, cerrar sesión y borrar la cuenta | con sesión |
 | `/admin/validaciones` | `AdminValidations` (panel de administración) | con sesión; la API exige `ADMIN_EMAILS` y sesión con Google (403 → "solo para el equipo de VoluntariAR", o "cerrá sesión y entrá con Google" si el mail es de admin) |
 | `/equipo/:ngoId` | `TeamPanel` | miembro activo |
 | `/equipo/:ngoId/project/:projectId` | `NGOProjectDetail team` (sin editar, Impacto ni estado) | coordinación |

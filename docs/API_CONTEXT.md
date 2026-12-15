@@ -70,6 +70,7 @@
 | GET, POST · PATCH | `/api/messages/conversations`, `/thread/:userId`, `/api/messages` · `/thread/:userId/read` | Sí | cualquiera |
 | WS | `/ws?token=<jwt>` | JWT | cualquiera |
 | GET · PATCH | `/api/notifications` · `/:id/read`, `/read-all` | Sí | el dueño |
+| GET · POST, DELETE | `/api/push/key` · `/api/push/subscriptions` | No · Sí | — · el dueño |
 | POST | `/api/donaciones` | Sí | volunteer, company |
 | POST | `/api/donaciones/webhook` | Firma de Mercado Pago | — |
 | GET | `/api/donaciones/:id` | Sí | quien donó |
@@ -602,6 +603,13 @@ Solo cuentan los activos. Editar voluntariados, KPIs, Mercado Pago, patrocinios 
   - `unread`: el total sin leer, contado en SQL.
 - **`PATCH /:id/read`** → `{ message: 'Marcada como leída' }`. Una notificación ajena o inexistente da 200 sin tocar nada.
 - **`PATCH /read-all`** → `{ message: 'Todas marcadas como leídas' }`.
+### Push (`routes/push.js`, §365)
+- **`GET /api/push/key`** → `{ key }`: la clave pública VAPID, o `null` si el servidor no tiene las dos claves (el frontend no ofrece la opción).
+- **`POST /api/push/subscriptions`**: el cuerpo es `PushSubscription.toJSON()` (`{ endpoint, keys: { p256dh, auth } }`). **201** `{ message }`.
+  - 503 sin claves en el servidor · 400 si las claves no miden 65 y 16 bytes o el `endpoint` no es de un servicio de push conocido (`PUSH_HOSTS` en `lib/push.js`: el servidor le pega a esa URL, así que sin la lista sería un SSRF).
+  - Un `endpoint` repetido no se duplica: queda a nombre de quien lo manda. Hasta 10 dispositivos por cuenta; sale el más viejo.
+- **`DELETE /api/push/subscriptions`** `{ endpoint }` → 200, exista o no; solo borra si es de quien lo pide.
+
 - **Al instante:** cada notificación que se crea le avisa a su destinatario por el WebSocket (ver arriba), si tiene una conexión abierta. Sin conexión no se pierde nada: queda guardada y se ve al pedir la lista.
 
 ## FAQs (`routes/faqs.js`; sin IA)

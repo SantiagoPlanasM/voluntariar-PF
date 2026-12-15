@@ -381,7 +381,9 @@ En este orden, salvo que el usuario diga otra cosa (orden propuesto, sin confirm
 
 6. [x] **Front de la ONG en escritorio** (pedido del 11/11): barra lateral por grupos y nombres desde 1024 px (§320), Panel en dos columnas desde 1280 px (§321), pestañas de Postulaciones (§322). Falta la prueba del usuario en su compu.
 
-**Si sobra tiempo:** versión instalable en el celular (PWA) y paginación de los listados. **No hacer:** escalar a varias instancias.
+7. [ ] **PWA** (§365, 15/12): instalable, abre sin conexión y notificaciones push. Falta: confirmar el nombre ("Sumate") y si se cambia en toda la app, cargar `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY` en Render, y probar en celulares reales (instalar, push, Google y Mercado Pago desde la app instalada).
+
+**Si sobra tiempo:** paginación de los listados. **No hacer:** escalar a varias instancias.
 
 ## Etapa 4. Orden y deuda chica
 

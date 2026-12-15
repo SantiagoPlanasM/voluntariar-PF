@@ -1,6 +1,7 @@
 // Configuración (DESIGN.md → Configuración): cuenta, apariencia y "más". Es la casa de lo que antes estaba en el
 // medio del perfil (CV, borrar cuenta) y de "Cerrar sesión", que estaba suelto en cada pantalla.
-// Los interruptores de avisos necesitan una tabla de preferencias en el backend: mientras no exista, no se muestran.
+// "En este dispositivo" (§365): instalar la app y las notificaciones push. Elegir qué avisos llegan necesitaría una
+// tabla de preferencias en el backend: mientras no exista, no se muestra.
 import { Link, useNavigate } from 'react-router';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
 import { useAuth } from '../../lib/AuthContext';
@@ -10,6 +11,7 @@ import { DeleteAccountSection } from './DeleteAccountSection';
 import { PasswordSection } from './PasswordSection';
 import { TeamSection } from './TeamSection';
 import { CompanySection } from './CompanySection';
+import { DeviceSection } from './DeviceSection';
 import { useConfirm } from '../ui/UiProvider';
 
 const THEMES: { key: ThemeChoice; label: string }[] = [
@@ -84,6 +86,8 @@ export function SettingsScreen() {
             Validaciones de ONG (administración)<ChevronRight size={18} strokeWidth={1.75} className="text-ink-muted" aria-hidden="true" />
           </Link>
         )}
+
+        <DeviceSection />
 
         <Group title="Apariencia">
           <div className="p-3">

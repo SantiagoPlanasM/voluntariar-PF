@@ -24,7 +24,7 @@ export function PrivacyPage() {
         </Link>
         <header className="flex flex-col gap-1">
           <h1 className="text-[22px] font-bold tracking-[-0.3px]">Privacidad y términos de uso</h1>
-          <p className="text-[13px] text-ink-muted">Última actualización: 16 de octubre de 2026</p>
+          <p className="text-[13px] text-ink-muted">Última actualización: 15 de diciembre de 2026</p>
         </header>
 
         <Section id="priv-responsable" title="Quién es responsable">
@@ -39,6 +39,8 @@ export function PrivacyPage() {
                 Las ONG y empresas, los datos de su organización.</li>
             <li><strong>Lo que hacés en la app:</strong> inscripciones y horas, proyectos que publicás, comentarios, reseñas, Momentos (fotos),
                 mensajes, a quién seguís y notificaciones.</li>
+            <li><strong>Notificaciones en el celular:</strong> solo si las activás en Configuración, la dirección que da tu navegador para
+                avisarle a ese dispositivo. Se borra al desactivarlas, al cambiar la contraseña o al borrar la cuenta.</li>
             <li><strong>Donaciones:</strong> el monto, el proyecto y el estado del pago. Los datos de pago los maneja Mercado Pago.</li>
           </ul>
           <p>No usamos cookies de seguimiento ni herramientas de analítica. Para mantener tu sesión, guardamos un código de
@@ -60,6 +62,8 @@ export function PrivacyPage() {
             <li><strong>Render:</strong> donde corren la app y la base de datos.</li>
             <li><strong>Cloudinary:</strong> guarda las fotos y los CV (los CV como archivos privados).</li>
             <li><strong>Mercado Pago:</strong> procesa las donaciones. VoluntariAR nunca ve los datos de tu tarjeta: el pago se hace en la página de Mercado Pago.</li>
+            <li><strong>El servicio de notificaciones de tu navegador</strong> (Google, Apple, Mozilla o Microsoft): entrega los avisos al
+                celular si los activaste. Viajan cifrados: no puede leer el texto.</li>
             <li><strong>Resend:</strong> envía los emails automáticos (avisos de inscripción, de patrocinio y la confirmación para borrar la cuenta).</li>
           </ul>
         </Section>

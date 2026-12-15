@@ -1773,3 +1773,32 @@ Visto en Chrome a 375 px el 01/12, al revisar §360. Tres cosas, y el usuario el
 - Modo claro: visto después, en Chrome a 375 px (Postulaciones, la hoja y el paso 3), sin nada que corregir.
 - La hoja con el teclado del celular abierto (jsdom y Chrome de escritorio no lo muestran).
 - SonarCloud y el CI: verdes en a759b84 (CI con SonarCloud, Deploy con smoke y E2E).
+
+## 365. PWA: instalable, abre sin conexión y notificaciones push
+
+Pedido por el usuario el 15/12, con los tres niveles. La app se instala con el nombre "Sumate" (`APP_NAME` en `src/pwa/brand.ts`); el resto de la interfaz sigue diciendo VoluntariAR hasta que confirme el cambio de marca.
+
+### Qué se hizo
+- **Instalable:** `manifest.webmanifest`, íconos (`scripts/make-icons.mjs`) y, en Configuración, "En este dispositivo" con "Instalar Sumate" (Chrome, Edge) o las instrucciones (iPhone).
+- **Sin conexión:** service worker propio, sin Workbox. Las pantallas van primero a la red; si falla o tarda 4 s, sale el `index.html` guardado. La API nunca se guarda: cupos o donaciones viejas serían datos falsos. Avisos "Sin conexión" y "Hay una versión nueva · Actualizar".
+- **Push:** tabla `push_subscriptions`, `/api/push`, `lib/push.js` con `web-push` 4 y claves VAPID. Sale de `notify()`, así que cubre todas las notificaciones; el chat no pasa por ahí y no manda push.
+- **Seguridad:** el servidor le pega al `endpoint` que manda el cliente, así que solo se aceptan los servicios de push de los navegadores (SSRF). Cerrar las sesiones (§358) borra los dispositivos (`closeOpenSockets` pasó a `closeLiveChannels`); salir de la cuenta desuscribe ese dispositivo.
+- `/privacidad`: qué se guarda y que pasa por el servicio de Google, Apple, Mozilla o Microsoft, cifrado.
+- `render.yaml` no se tocó: las claves se cargan en el panel.
+
+### Verificación
+- Backend SQLite **1423**/1423, también con `TZ=America/Argentina/Cordoba`, 0 cancelados (+15, `push-subscriptions.test.js`, rojo → verde). Frontend **1866**/1866, `typecheck` en 0. `npm audit` en 0 en los dos.
+- **Mutación**, con control en verde: 57 mutantes; 6 vivos en la primera pasada, ninguno equivalente; con los casos que faltaban, 0.
+- **Chrome headless a 375 px** (sitio compilado, API local con SQLite temporal): instalable según Chrome, manifest sin errores, sin scroll horizontal; con el sitio apagado la app abre; versión nueva → "Actualizar" → página nueva y una sola caché. **Push real:** se activó el interruptor, otra cuenta la siguió y el aviso llegó por `fcm.googleapis.com`.
+
+### Errores propios
+- La primera compilación dejaba un `import` en `sw.js` (Rollup separó el código compartido con la app) y el navegador no lo habría registrado. Se vio mirando la salida; ahora se compila aparte y un test controla que no tenga imports.
+- En el frontend el código se escribió antes que los tests; los cubre la mutación, pero no hubo rojo previo.
+- `DATABASE_CONTEXT.md` decía 40 tablas y 39 índices; contados en `migrate.js` con esta, son 44 y 43.
+
+### ⚠️ NO verificado
+- `npm run test:pg`: Docker estaba cerrado. Lo corre el CI; conviene correrlo antes del push.
+- Celulares reales: instalar en Android y iPhone, push en iPhone (Apple), el ingreso con Google y la vuelta de Mercado Pago desde la app instalada.
+- Render: que sirva `sw.js` y `manifest.webmanifest` como archivos y no por la regla que manda todo a `index.html`.
+- La sección nueva y los avisos en modo claro (las capturas salieron en oscuro).
+- SonarCloud y el CI: sin push.

@@ -294,6 +294,12 @@ export const api = {
     markAllRead: () => req('/notifications/read-all', { method: 'PATCH' }),
     markRead: (id: string) => req(`/notifications/${id}/read`, { method: 'PATCH' }),
   },
+  /** Notificaciones push de un dispositivo (§365). `key` es null si el servidor no las tiene configuradas. */
+  push: {
+    key: () => req<{ key: string | null }>('/push/key'),
+    subscribe: (sub: PushSubscriptionJSON) => req<{ message: string }>('/push/subscriptions', { method: 'POST', body: JSON.stringify(sub) }),
+    unsubscribe: (endpoint: string) => req<{ message: string }>('/push/subscriptions', { method: 'DELETE', body: JSON.stringify({ endpoint }) }),
+  },
   faqs: {
     list: (categoria?: string) => req<{ faqs: Faq[] }>(`/faqs${categoria ? `?categoria=${categoria}` : ''}`),
     ask: (question: string, categoria?: string) =>

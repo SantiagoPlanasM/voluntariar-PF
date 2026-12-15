@@ -16,11 +16,11 @@ Respondé en español rioplatense (voseo).
 - La historia de cada cosa ("§N") está en `docs/PROJECT_ANALYSIS.md` (índice) y `docs/archivo/`. No la cargues si no hace falta.
 
 ## Verificación (todo tiene que dar verde)
-- **Backend:** `npm test` y `npm run test:pg`. Hoy **1408** en SQLite y **1410** en Postgres (+2 solo de Postgres). El conteo incluye `test/integration/helpers.js`, que no es un test: los reales son **1407**. Un `before()` que falla deja los tests como **cancelled** (no `fail`): mirá ese número y el código de salida.
+- **Backend:** `npm test` y `npm run test:pg`. Hoy **1423** en SQLite; en Postgres son 2 más (última corrida: **1410**, antes de §365). El conteo incluye `test/integration/helpers.js`, que no es un test: los reales son **1422**. Un `before()` que falla deja los tests como **cancelled** (no `fail`): mirá ese número y el código de salida.
   - `test:pg` necesita Postgres en `localhost:5432` (`TEST_PG_*` en `helpers.js`): `docker run --rm -d -p 5432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=voluntariar_test postgres:18` (la versión de producción).
   - `email-redos.test.js` tiene 1500 ms de umbral (con 500 fallaba a veces en local).
   - Scripts del CI aparte: `node --test ".github/scripts/*.test.js"` (con comillas).
-- **Frontend:** `npm test`, **solo** (a la par de las suites del backend varios pasan los 5 s). Hoy **1810** tests; cobertura (medida con 1685): sentencias 92,91 %, ramas 89,58 %, funciones 90,59 %, líneas 95,22 % (`npm run test:coverage`, reportes en `frontend/reports/`).
+- **Frontend:** `npm test`, **solo** (a la par de las suites del backend varios pasan los 5 s). Hoy **1866** tests; cobertura (medida con 1685): sentencias 92,91 %, ramas 89,58 %, funciones 90,59 %, líneas 95,22 % (`npm run test:coverage`, reportes en `frontend/reports/`).
   - Tipos: `npm run typecheck` (TypeScript 7), **0 errores**. Nunca `npx tsc`: el paquete `tsc` de npm no es TypeScript.
   - `src/styles/paletteContrast.test.ts` exige 4,5:1 a todo `text-white` sobre la paleta y a los textos de color, en claro y oscuro. Para texto: `text-people-text`/`text-brand-text`, no `text-people`/`text-brand`. Sobre `bg-ink`/`bg-critical`: `text-on-ink`, no `text-white`.
   - `src/app/layout/pageWidth.test.ts`: toda raíz de pantalla con `mx-auto` lleva `w-full` (si no, scroll horizontal a 375 px).
@@ -66,4 +66,5 @@ Respondé en español rioplatense (voseo).
   - En producción, la ONG SANTI está vinculada a mano con el vendedor de prueba 3772556008 (`scripts/vincular-mp-manual.js`; `--solo-ver` muestra de quién es un token).
   - El botón OAuth está hecho pero **no se probó en vivo**: necesita el `client_secret` de las credenciales productivas, que el usuario decidió no activar.
   - El E2E dona al proyecto "Test" (`E2E_PROJECT_ID`, variable o secret).
+- **Push (§365):** sin `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY` en el panel de Render, la opción no aparece. Cambiarlas obliga a todos a activar de nuevo.
 - **`JWT_SECRET`:** obligatorio en producción, en un solo lugar (`src/lib/jwtSecret.js`). Si tu `.env` local tiene `NODE_ENV=production`, lo necesita.

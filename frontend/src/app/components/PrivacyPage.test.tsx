@@ -17,7 +17,7 @@ describe('<PrivacyPage />', () => {
   test('título y fecha de actualización', () => {
     mount();
     expect(screen.getByRole('heading', { level: 1, name: 'Privacidad y términos de uso' })).toBeInTheDocument();
-    expect(screen.getByText(/Última actualización: 16 de octubre de 2026/)).toBeInTheDocument();
+    expect(screen.getByText(/Última actualización: 15 de diciembre de 2026/)).toBeInTheDocument();
   });
 
   test('dice quién es responsable (proyecto final de la UCC, sin nombres) y que es una demo académica', () => {
@@ -51,6 +51,14 @@ describe('<PrivacyPage />', () => {
     for (const p of ['Render', 'Cloudinary', 'Mercado Pago', 'Resend']) expect(within(share).getAllByText(new RegExp(p)).length).toBeGreaterThan(0);
     expect(within(share).getByText(/No vendemos/)).toBeInTheDocument();
     expect(within(share).getByText(/nunca ve los datos de tu tarjeta/)).toBeInTheDocument();
+  });
+
+  test('push (§365): qué se guarda, que es opcional y que el servicio no lee el texto', () => {
+    mount();
+    expect(within(screen.getByRole('region', { name: 'Qué datos guardamos' })).getByText(/Notificaciones en el celular/).closest('li'))
+      .toHaveTextContent(/solo si las activás/);
+    expect(within(screen.getByRole('region', { name: 'Con quién compartimos datos' })).getByText(/servicio de notificaciones/).closest('li'))
+      .toHaveTextContent(/cifrados/);
   });
 
   test('derechos (Ley 25.326): editar el perfil y borrar la cuenta desde el perfil', () => {

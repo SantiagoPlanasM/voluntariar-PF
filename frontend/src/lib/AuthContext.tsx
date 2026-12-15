@@ -1,4 +1,5 @@
 // src/lib/AuthContext.tsx
+import { dropPush, syncPush } from '../pwa/push';
 import { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
 import { api, ApiError, getToken, setToken, removeToken, getUser, setUser, removeUser, User, GoogleProfile } from './api';
 
@@ -63,13 +64,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const savedToken = getToken();
     if (savedToken) {
       api.auth.me()
-        .then(({ user: u, profile, is_admin }) => { setU(u); setUser(u); setIsAdmin(is_admin === true); setAccount(accountOf(u, profile)); })
+        .then(({ user: u, profile, is_admin }) => { setU(u); setUser(u); setIsAdmin(is_admin === true); setAccount(accountOf(u, profile)); void syncPush(); })
         .catch((err) => {
           // Solo se cierra la sesión si de verdad no vale: token inválido/vencido (401) o usuario que ya no
           // existe (404). Antes se cerraba ante CUALQUIER error: con Render "dormido" (502), sin red o con
           // un 500, el usuario perdía la sesión (REVISION F4). En esos casos se sigue con el usuario guardado.
           if (err instanceof ApiError && (err.status === 401 || err.status === 404)) {
             removeToken(); removeUser(); setT(null);
+            void dropPush();   // §365: sin sesión, sin push
           } else {
             setU(getUser());
           }
@@ -105,6 +107,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setShowAuthModal(false);
     setIsAdmin(false);
     setAccount(null);
+    void syncPush();   // §365
     const mine = ++session.current;
     api.auth.me()
       .then(({ profile, is_admin }) => {
@@ -153,14 +156,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally { setLoading(false); }
   };
 
-  const logout = () => { removeToken(); removeUser(); setT(null); setU(null); setIsAdmin(false); setAccount(null); session.current++; };
+  const logout = () => { void dropPush(); removeToken(); removeUser(); setT(null); setU(null); setIsAdmin(false); setAccount(null); session.current++; };
   // La foto nueva es también el logo: PUT /auth/me/photo guarda la misma URL en users.avatar y en foto_perfil (§162).
   const updateUser = (u: User) => {
     setUser(u); setU(u);
     setAccount((a) => (a ? { ...a, avatar: u.avatar ?? null } : a));
   };
 
-  const replaceToken = (t: string) => { setToken(t); setT(t); };
+  // El backend sacó los dispositivos con push al cerrar las sesiones: este se vuelve a anotar (§365).
+  const replaceToken = (t: string) => { setToken(t); setT(t); void syncPush(); };
 
   return (
     <AuthContext.Provider value={{ user, token, loading, initializing, showAuthModal, authModalIntent, authModalTab, setAuthModalTab, openAuthModal, closeAuthModal, login, register, googleLogin, googleRegister, logout, updateUser, replaceToken, isAdmin, account }}>

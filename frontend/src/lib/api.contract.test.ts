@@ -179,6 +179,13 @@ const UPLOADS: [nombre: string, llamar: (f: FormData) => Promise<unknown>, metod
   ['posts.create', (f) => api.posts.create(f), 'POST', '/posts'],
 ];
 
+CASES.push(
+  ['push.key (§365)', () => api.push.key(), 'GET', '/push/key'],
+  ['push.subscribe (§365)', () => api.push.subscribe({ endpoint: 'https://p', keys: { p256dh: 'a', auth: 'b' } }), 'POST', '/push/subscriptions',
+    { endpoint: 'https://p', keys: { p256dh: 'a', auth: 'b' } }],
+  ['push.unsubscribe (§365)', () => api.push.unsubscribe('https://p'), 'DELETE', '/push/subscriptions', { endpoint: 'https://p' }],
+);
+
 let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => {
   fetchMock = vi.fn(() => Promise.resolve({ ok: true, status: 200, json: async () => ({}) } as Response));

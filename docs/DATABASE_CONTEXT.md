@@ -18,7 +18,7 @@
 - Las otras 4 tienen otra PK: los dos tokens de un solo uso y `mp_oauth_states`, el hash del código; `ngo_cuentas_mp`, el `ngo_id`.
 - En SQLite, dos filas del mismo segundo empatan en `created_at`: no usarlo para identificar ni para ordenar estrictamente.
 
-## 1. Tablas (40)
+## 1. Tablas (44)
 
 | Grupo | Tablas |
 |---|---|
@@ -26,7 +26,7 @@
 | Catálogos | `categorias`, `habilidades`, `roles`, `faqs` |
 | Voluntariados | `projects`, `requisitos`, `kpis`, `project_categorias`, `project_roles`, `project_destinos` (a qué se destina el dinero) |
 | Participación | `enrollments`, `reuniones` (entrevistas), `comments`, `ratings` |
-| Social | `ngo_follows`, `project_follows`, `volunteer_follows`, `messages`, `notifications`, `posts`, `post_media`, `post_likes` |
+| Social | `ngo_follows`, `project_follows`, `volunteer_follows`, `messages`, `notifications`, `push_subscriptions`, `posts`, `post_media`, `post_likes` |
 | Dinero | `donaciones`, `ngo_cuentas_mp`, `mp_oauth_states` |
 | Patrocinio | `empresa_voluntariados`, `patrocinio_puntos`, `patrocinio_mensajes` |
 | Perfil N:M | `ngo_categorias`, `empresa_categorias`, `voluntario_habilidades` |
@@ -87,6 +87,7 @@ Notación: `FK→tabla` con su `ON DELETE` (CASCADE si no se dice otra cosa). To
 - **`ngo_follows`** (user_id, ngo_id), **`project_follows`** (user_id, project_id) y **`volunteer_follows`** (follower_id, following_id, con CHECK de que sean distintos).
 - **`messages`**: id · sender_id FK · receiver_id FK · body NOT NULL · read (BOOL).
 - **`notifications`**: id · user_id FK · type · title · body · read (BOOL) · data (JSONB/TEXT, siempre `JSON.stringify`).
+- **`push_subscriptions`** (§365): id · user_id FK (CASCADE) · endpoint UNIQUE · p256dh · auth. Un dispositivo con push por fila. Se borran al desactivar, al cerrar las sesiones de la cuenta (§358) y cuando el servicio de push responde 404/410.
 - **`posts`** (Momentos): id · user_id FK · project_id FK · caption (≤ 500 por la API).
   - Pueden publicar quien tiene la inscripción aprobada, la ONG dueña y su comunicación. El límite de 10 por hora se impone en la ruta.
 - **`post_media`**: id · post_id FK · url (base de Cloudinary, sin transformaciones) · provider_id (nunca sale en la API) · position · width · height.
@@ -123,12 +124,12 @@ Notación: `FK→tabla` con su `ON DELETE` (CASCADE si no se dice otra cosa). To
 - **Excepciones con `SET NULL`:** `donaciones.project_id` y `.ngo_id`, `reuniones.empleado_id`, `ngo_validaciones.revisado_por`, y los `autor_id` / `invitado_por`.
 - **Archivos de Cloudinary:** la base no los borra. Lo hacen las rutas: borrar un voluntariado borra su foto y las de sus Momentos; borrar la cuenta borra el CV, los Momentos y, si es ONG, las fotos de sus voluntariados y los PDF de su validación. Las fotos de perfil anteriores quedan.
 
-## 4. Índices (39)
+## 4. Índices (43)
 
 - **projects:** `ngo_id`, `status`, `tipo`, `ubicacion`.
 - **enrollments:** `user_id`, `project_id`, `status`.
 - **Del contenido de un proyecto:** `comments`, `ratings`, `requisitos`, `kpis`, `project_destinos`, `reuniones` (`project_id`, `user_id` y el único parcial `idx_reuniones_una_programada`).
-- **Avisos y chat:** `notifications` (`user_id`, `read`); `messages` (`sender_id`, `receiver_id`, `created_at`).
+- **Avisos y chat:** `notifications` (`user_id`, `read`); `push_subscriptions(user_id)`; `messages` (`sender_id`, `receiver_id`, `created_at`).
 - **Dinero:** `donaciones` (`user_id`, `project_id`, `external_id`); `mp_oauth_states(ngo_id)`.
 - **Momentos:** `posts` (`created_at`, `project_id`, `user_id`); `post_media(post_id)`; `post_likes(user_id)`.
 - **Patrocinio:** `empresa_voluntariados(estado)`; `patrocinio_puntos` y `patrocinio_mensajes` sobre `(empresa_id, project_id)`; `patrocinio_cambios` y `patrocinio_aceptaciones` sobre `(empresa_id, project_id, version)`.

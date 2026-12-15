@@ -42,6 +42,7 @@ backend/
 | `posts.js` | `/api/posts` | Momentos: hasta 5 fotos, "me gusta", moderación |
 | `messages.js` | `/api/messages` | Chat 1 a 1 (REST; la entrega es por WebSocket) |
 | `donaciones.js` | `/api/donaciones` | Preferencia, vuelta, aviso (webhook) y conciliación |
+| `push.js` | `/api/push` | Clave pública y dispositivos con notificaciones push |
 | `notifications.js`, `faqs.js` | `/api/notifications`, `/api/faqs` | Avisos en la app; asistente por palabras clave |
 
 | Biblioteca (`src/lib/`) | Qué hace |
@@ -57,6 +58,7 @@ backend/
 | `dbErrors.js` | `isUniqueViolation(err)` en los dos motores → 409 |
 | `rateLimit.js` | Limitador en memoria (ventana deslizante): login, registro, contraseñas, donaciones, CV y fotos |
 | `time.js` | `toMillis()`: fecha string (SQLite) o `Date` (Postgres) → ms |
+| `push.js` | Push a los dispositivos (VAPID, `web-push`): `sendPush`, alta y baja. `transport.send` se reemplaza en los tests |
 | `logSafe.js` | Texto seguro para los logs (sin saltos de línea inyectados) |
 | `storage.js` | Cloudinary por REST: imágenes y PDF privados |
 | `photoUpload.js` | Lectura de una foto multipart (`photo`), compartida por perfil y voluntariado |
@@ -187,6 +189,9 @@ Todas se crean con `notify(userId, type, title, body, data)` de `lib/notify.js`:
 
 - Se llama después de la operación principal y del COMMIT (regla 21), nunca dentro de `db.transaction()`.
 - Si el alta falla, `notify` rechaza y no avisa. Casi todos los que llaman lo ignoran con `.catch(() => {})`: no se registra y no se reintenta.
+- **Push (§365):** después del WebSocket, `notify` llama a `sendPush` de `lib/push.js` sin esperarlo: título (120) y texto (300) a todos los dispositivos de la cuenta, cifrados. Un 404/410 borra el dispositivo; otro error se registra sin el `endpoint`. Los mensajes del chat no pasan por `notify`: no mandan push.
+  - Variables: `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY` (sin las dos, no hay push) y `VAPID_SUBJECT` (opcional; por defecto `APP_URL`). Cambiarlas obliga a cada persona a activar de nuevo.
+  - `closeLiveChannels` (`lib/sessions.js`) borra los dispositivos al cerrar las sesiones de una cuenta.
 - El aviso lleva solo el tipo. Como las conexiones están en memoria, sirve con un solo proceso.
 
 ## 7. Problemas conocidos
