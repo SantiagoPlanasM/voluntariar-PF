@@ -45,7 +45,7 @@ export function DeleteAccountPage() {
   let content: React.ReactNode;
   if (done) {
     content = card(<CheckCircle className="w-10 h-10" strokeWidth={1.75} />, 'Tu cuenta se borró',
-      <><p className="text-center">Gracias por haber sido parte de VoluntariAR.</p><div className="text-center">{home}</div></>);
+      <><p className="text-center">Gracias por haber sido parte de Sumate.</p><div className="text-center">{home}</div></>);
   } else if (!token) {
     content = card(<XCircle className="w-10 h-10 text-ink-muted" strokeWidth={1.75} />, 'Este link no es válido',
       <><p className="text-center">Pedí uno nuevo desde tu perfil, con "Borrar mi cuenta".</p><div className="text-center">{home}</div></>);

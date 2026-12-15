@@ -818,13 +818,17 @@ async function migrate() {
     { categoria: 'ngo', pregunta: '¿Qué es un patrocinio de empresa?',
       respuesta: 'Es cuando una empresa propone apoyar uno de tus proyectos. Vas a ver las propuestas en "Patrocinios", donde podés aceptarlas o rechazarlas.',
       keywords: 'patrocinio,empresa,sponsor,auspicio', orden: 3 },
-    { categoria: 'general', pregunta: '¿Voluntariar tiene costo?',
+    { categoria: 'general', pregunta: '¿Sumate tiene costo?',
       respuesta: 'No, usar la plataforma es gratis tanto para voluntarios como para ONGs.',
       keywords: 'costo,precio,gratis,pagar,plata', orden: 1 },
     { categoria: 'general', pregunta: '¿Cómo contacto a una ONG o empresa?',
-      respuesta: 'Podés escribirle directamente por el chat de Voluntariar desde su perfil, o desde el detalle del proyecto.',
+      respuesta: 'Podés escribirle directamente por el chat de Sumate desde su perfil, o desde el detalle del proyecto.',
       keywords: 'contactar,contacto,mensaje,chat,escribir,comunicarme', orden: 2 },
   ];
+
+  // §366 (2026-12-15): la app pasó a llamarse Sumate. Las FAQs se buscan por su pregunta: se renombra la fila antes, para
+  // que una base ya migrada no quede con las dos.
+  await db.run(`UPDATE faqs SET pregunta='¿Sumate tiene costo?' WHERE pregunta='¿Voluntariar tiene costo?'`, []);
 
   // Si la FAQ ya existe se actualiza solo la respuesta: una base ya migrada (producción) se quedaba con el texto
   // viejo aunque cambiara acá (D24, §246). No hay forma de editar FAQs desde la app, así que el código es la fuente;

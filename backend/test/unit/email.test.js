@@ -60,14 +60,14 @@ describe('sendEmail()', () => {
     assert.equal(calls[0].body.to, 'admin@bancoalimentos.org');
     assert.equal(calls[0].body.subject, 'Nueva solicitud');
     assert.equal(calls[0].body.html, '<p>Hola</p>');
-    assert.equal(calls[0].body.from, 'VoluntariAR <onboarding@resend.dev>');
+    assert.equal(calls[0].body.from, 'Sumate <onboarding@resend.dev>');
   });
 
   test('EMAIL_FROM se respeta', async () => {
     process.env.RESEND_API_KEY = 're_test';
-    process.env.EMAIL_FROM = 'VoluntariAR <no-reply@midominio.com>';
+    process.env.EMAIL_FROM = 'Sumate <no-reply@midominio.com>';
     await freshEmail().sendEmail(msg);
-    assert.equal(calls[0].body.from, 'VoluntariAR <no-reply@midominio.com>');
+    assert.equal(calls[0].body.from, 'Sumate <no-reply@midominio.com>');
   });
 
   describe('EMAIL_REDIRECT_TO (modo prueba)', () => {
@@ -228,7 +228,7 @@ describe('sendEmail()', () => {
 
     test('con un dominio propio verificado no muestra advertencias de pruebas', () => {
       process.env.RESEND_API_KEY = 're_test';
-      process.env.EMAIL_FROM = 'VoluntariAR <no-reply@midominio.com>';
+      process.env.EMAIL_FROM = 'Sumate <no-reply@midominio.com>';
       const d = freshEmail().describeEmailConfig();
       assert.match(d, /no-reply@midominio\.com/);
       assert.ok(!/propio email/i.test(d));

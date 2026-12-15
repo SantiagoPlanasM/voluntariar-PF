@@ -270,7 +270,7 @@ function SideNav({ items, badges, role }: { items: SideEntry[]; badges: Record<s
 
   return (
     <aside className="hidden md:flex sticky top-0 h-screen flex-shrink-0 flex-col gap-4 py-4 px-3 bg-surface border-r border-hairline z-30 w-[72px] lg:w-[244px]">
-      <Link to={role === 'visitor' ? '/' : '/feed'} aria-label="VoluntariAR, inicio" className="px-1.5 lg:px-3 h-8 flex items-center">
+      <Link to={role === 'visitor' ? '/' : '/feed'} aria-label="Sumate, inicio" className="px-1.5 lg:px-3 h-8 flex items-center">
         <span className="lg:hidden"><LogoMark size={32} /></span>
         <span className="hidden lg:inline-flex"><Logo /></span>
       </Link>
@@ -329,7 +329,7 @@ function TopBar({ badges }: { badges: Record<string, number> }) {
   const volunteer = user?.role === 'volunteer';
   return (
     <header className="md:hidden sticky top-0 z-20 h-[52px] px-4 flex items-center justify-between bg-canvas">
-      <Link to={volunteer ? '/feed' : '/'} aria-label="VoluntariAR, inicio"><Logo /></Link>
+      <Link to={volunteer ? '/feed' : '/'} aria-label="Sumate, inicio"><Logo /></Link>
       {volunteer ? (
         <div className="flex items-center -mr-3">
           <Link to="/notifications" aria-label={badges.notifications ? `Notificaciones, ${badges.notifications} sin leer` : 'Notificaciones'} className="relative w-11 h-11 flex-shrink-0 flex items-center justify-center text-ink">

@@ -1,6 +1,6 @@
-# VoluntariAR — Backend
+# Sumate — Backend
 
-API REST + WebSocket de VoluntariAR. Node ≥ 22 y Express 4, con SQL a mano y parámetros `$1, $2…` (sin ORM).
+API REST + WebSocket de Sumate. Node ≥ 22 y Express 4, con SQL a mano y parámetros `$1, $2…` (sin ORM).
 Usa **SQLite** en desarrollo y tests, y **Postgres** en producción (Render), con un único adaptador en `src/db/index.js`.
 
 > **Este archivo no lista los endpoints a propósito:** la versión anterior tenía 26 y el código tiene 88. La referencia

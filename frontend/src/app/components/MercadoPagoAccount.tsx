@@ -87,7 +87,7 @@ export function MercadoPagoAccountSection({ go = (url: string) => window.locatio
             Cuenta vinculada: recibís las donaciones de tus proyectos en tu cuenta de Mercado Pago.</p>
         )}
         <p className="text-[13px] text-ink-muted">
-          Cuenta de Mercado Pago n.º {a.mp_user_id}{a.origin === 'manual' ? ' (cargada a mano por el equipo de VoluntariAR)' : ''}
+          Cuenta de Mercado Pago n.º {a.mp_user_id}{a.origin === 'manual' ? ' (cargada a mano por el equipo de Sumate)' : ''}
         </p>
         {confirming ? (
           <div className="bg-surface-soft rounded-xl p-3 flex flex-col gap-2">

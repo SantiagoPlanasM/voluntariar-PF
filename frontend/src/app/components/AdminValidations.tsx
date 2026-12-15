@@ -38,7 +38,7 @@ export function AdminValidations() {
         // §356: el admin tiene que haber entrado con Google; la API lo distingue con este mensaje.
         ? { message: err.message === GOOGLE_REQUIRED
               ? 'Para administrar, cerrá sesión y entrá con Google.'
-              : 'Esta pantalla es solo para el equipo de VoluntariAR.', forbidden: true }
+              : 'Esta pantalla es solo para el equipo de Sumate.', forbidden: true }
         : { message: userMessage(err, NETWORK_ERROR), forbidden: false }));
   }, [all]);
   useEffect(() => { if (user) load(); }, [user, load]);

@@ -1,6 +1,6 @@
 // src/app/components/PrivacyPage.tsx
 //
-// /privacidad: privacidad y términos de uso (PLAN_FALTANTE.md, Etapa 11, §179). Pública. Responsable: "VoluntariAR,
+// /privacidad: privacidad y términos de uso (PLAN_FALTANTE.md, Etapa 11, §179). Pública. Responsable: "Sumate,
 // proyecto final de la UCC", sin nombres ni email (decisión del usuario). Todo lo que dice está verificado en el código
 // (ver PROJECT_ANALYSIS.md §179): si cambia el comportamiento de la app, hay que cambiar este texto.
 import { Link } from 'react-router';
@@ -28,7 +28,7 @@ export function PrivacyPage() {
         </header>
 
         <Section id="priv-responsable" title="Quién es responsable">
-          <p>VoluntariAR es un <strong>proyecto final</strong> de carrera de la <strong>Universidad Católica de Córdoba (UCC)</strong>.
+          <p>Sumate es un <strong>proyecto final</strong> de carrera de la <strong>Universidad Católica de Córdoba (UCC)</strong>.
              Es una <strong>demo académica</strong>: no es un servicio comercial y puede dejar de funcionar o reiniciarse en cualquier momento.</p>
         </Section>
 
@@ -61,7 +61,7 @@ export function PrivacyPage() {
           <ul className="list-disc pl-5 space-y-1">
             <li><strong>Render:</strong> donde corren la app y la base de datos.</li>
             <li><strong>Cloudinary:</strong> guarda las fotos y los CV (los CV como archivos privados).</li>
-            <li><strong>Mercado Pago:</strong> procesa las donaciones. VoluntariAR nunca ve los datos de tu tarjeta: el pago se hace en la página de Mercado Pago.</li>
+            <li><strong>Mercado Pago:</strong> procesa las donaciones. Sumate nunca ve los datos de tu tarjeta: el pago se hace en la página de Mercado Pago.</li>
             <li><strong>El servicio de notificaciones de tu navegador</strong> (Google, Apple, Mozilla o Microsoft): entrega los avisos al
                 celular si los activaste. Viajan cifrados: no puede leer el texto.</li>
             <li><strong>Resend:</strong> envía los emails automáticos (avisos de inscripción, de patrocinio y la confirmación para borrar la cuenta).</li>
@@ -75,7 +75,7 @@ export function PrivacyPage() {
 
         <Section id="priv-derechos" title="Tus derechos">
           <p>La Ley 25.326 de Protección de Datos Personales te da derecho a acceder a tus datos, corregirlos y pedir que se borren.
-             En VoluntariAR:</p>
+             En Sumate:</p>
           <ul className="list-disc pl-5 space-y-1">
             <li>Ves y corregís tus datos desde tu perfil.</li>
             <li>Borrás tu cuenta desde tu perfil, con <strong>"Borrar mi cuenta"</strong>: te llega un email con un link que vence en una hora y,

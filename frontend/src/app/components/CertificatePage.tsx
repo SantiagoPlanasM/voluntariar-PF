@@ -46,7 +46,7 @@ export function CertificatePage() {
         className="w-full max-w-[720px] bg-white text-gray-900 rounded-2xl border-4 border-double border-gray-300 px-8 py-12 text-center flex flex-col items-center gap-4 print:border-gray-400">
         <LogoMark size={40} />
         <p className="text-sm font-semibold text-gray-600">Certificado de participación</p>
-        <p className="text-base text-gray-700">VoluntariAR certifica que</p>
+        <p className="text-base text-gray-700">Sumate certifica que</p>
         <p className="text-3xl font-bold">{user.name}</p>
         <p className="text-base text-gray-700">participó como voluntario/a en</p>
         <p className="text-2xl font-semibold">{item.title}</p>

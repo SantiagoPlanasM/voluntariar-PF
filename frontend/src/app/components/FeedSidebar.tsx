@@ -126,7 +126,7 @@ export function FeedSidebar({
           <Link to="/notifications" className="hover:text-ink">Notificaciones</Link>
           <Link to="/privacidad" className="hover:text-ink">Privacidad y términos</Link>
         </div>
-        <p>© 2026 VoluntariAR</p>
+        <p>© 2026 Sumate</p>
       </footer>
     </div>
   );

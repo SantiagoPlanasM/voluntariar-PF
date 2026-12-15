@@ -28,7 +28,7 @@ main.tsx: StrictMode > AuthProvider > ChatProvider > UiProvider > RouterProvider
   - `swHandlers.ts`: el service worker. Pantallas: la red primero y, si falla o tarda 4 s, el `index.html` guardado. **La API nunca se guarda.** `registerSw.ts` lo registra solo en el sitio compilado.
   - Una versión nueva espera: `PwaNotices` (`app/layout`) muestra "Hay una versión nueva · Actualizar" y "Sin conexión".
   - `install.ts`: `beforeinstallprompt` (Chrome, Edge) o instrucciones (iPhone). `push.ts`: activar, desactivar y volver a anotar el dispositivo; `AuthContext` llama a `syncPush` al iniciar o renovar la sesión y a `dropPush` al cerrarla.
-  - Íconos: `node scripts/make-icons.mjs` (los dibuja a partir de la misma V del favicon).
+  - Íconos: `node scripts/make-icons.mjs` (los dibuja a partir de la misma S del favicon).
 - **`ScrollToTop`:** una navegación nueva vuelve arriba; "atrás" y los `#ancla`, no.
 - **`RequireRole`:** muestra un esqueleto ("Verificando sesión") mientras verifica. Sin sesión, va al inicio con el login abierto; con otro rol, al inicio de ese rol (`homeFor`). Es solo experiencia de uso: la autorización está en el backend.
 
@@ -63,7 +63,7 @@ frontend/src/
 | `/profile` | `VolunteerProfile` (con `TeamSection`, ancla `#equipos`, y `CompanySection`, ancla `#empresas`) | volunteer |
 | `/volunteer/:id`, `/ngo/:id`, `/company/:id` | perfiles públicos | público |
 | `/settings` | `SettingsScreen`: CV, Mercado Pago (link), "En este dispositivo" (instalar la app y notificaciones push), tema, contraseña, Equipos/Acceso del equipo, Validación de la ONG, el panel de admin (con `isAdmin`), privacidad, cerrar sesión y borrar la cuenta | con sesión |
-| `/admin/validaciones` | `AdminValidations` (panel de administración) | con sesión; la API exige `ADMIN_EMAILS` y sesión con Google (403 → "solo para el equipo de VoluntariAR", o "cerrá sesión y entrá con Google" si el mail es de admin) |
+| `/admin/validaciones` | `AdminValidations` (panel de administración) | con sesión; la API exige `ADMIN_EMAILS` y sesión con Google (403 → "solo para el equipo de Sumate", o "cerrá sesión y entrá con Google" si el mail es de admin) |
 | `/equipo/:ngoId` | `TeamPanel` | miembro activo |
 | `/equipo/:ngoId/project/:projectId` | `NGOProjectDetail team` (sin editar, Impacto ni estado) | coordinación |
 | `/equipo/:ngoId/postulaciones` | `NGOApplications team` | coordinación |
@@ -163,7 +163,7 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
   - Con `?postulacion=<id>`, resalta esa fila, la lleva a la vista y abre el formulario de la entrevista.
 - **`InterviewPanel`:** agendar, reprogramar, cancelar o marcar realizada (`interviewPassed`, en UTC-3). Los mensajes del backend se muestran tal cual.
 - **`NGOOwnProfile`:** edita el perfil, con CUIT y "Link a balances y documentos". Incluye `MercadoPagoAccountSection` (ancla `#mercadopago`; vincular, volver a vincular o desvincular, con confirmación en la página).
-- **`NGOTransparency`:** muestra los datos con "Los carga la organización; VoluntariAR no los verifica".
+- **`NGOTransparency`:** muestra los datos con "Los carga la organización; Sumate no los verifica".
 - **`MercadoPagoReturn`:** manda `code` y `state` **una sola vez** (un ref la protege de StrictMode).
 - **`NGOTeam`:** invita, cambia el rol o saca. Se llega por "Equipo" en la barra lateral (escritorio), por el acceso del Panel y por Configuración.
 - **`NGOShortcuts`:** los accesos del Panel de la ONG (`ShortcutCard`, uno por pantalla) a Postulaciones (primero y a lo ancho), Patrocinios, Publicaciones, Equipo (`NGOTeamCard`, con miembros e invitaciones pendientes; sin números si falla la carga) y Validación (`NGOValidationCard`, con el estado; sin él si falla la carga). En el celular son el único camino a esas pantallas: la barra inferior tiene cinco ítems como máximo. Desde `md` van en una grilla de dos; con `stacked` (columna derecha del Panel), de a uno.

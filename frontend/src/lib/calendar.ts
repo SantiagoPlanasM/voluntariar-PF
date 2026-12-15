@@ -61,7 +61,7 @@ const icsText = (s: string) => s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').rep
 export function toIcs(e: CalendarEvent, uid: string, now = new Date(), kind: 'entrevista' | 'voluntariado' = 'entrevista'): string {
   const date = e.allDay ? ';VALUE=DATE' : '';
   return [
-    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//VoluntariAR//Entrevistas//ES', 'CALSCALE:GREGORIAN',
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Sumate//Entrevistas//ES', 'CALSCALE:GREGORIAN',
     'BEGIN:VEVENT',
     `UID:${kind}-${uid}@voluntariar`,
     `DTSTAMP:${icsDate(now.getTime())}`,

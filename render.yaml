@@ -39,7 +39,7 @@ services:
       - key: RESEND_API_KEY
         sync: false
       - key: EMAIL_FROM
-        value: VoluntariAR <onboarding@resend.dev>
+        value: Sumate <onboarding@resend.dev>
       # Fotos de Momentos (Cloudinary). Hacen falta las tres; sin ellas publicar responde 503.
       # Los valores secretos se cargan en el panel de Render, nunca en este archivo.
       - key: CLOUDINARY_CLOUD_NAME

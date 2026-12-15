@@ -90,3 +90,14 @@ describe('passwordChangedEmail', () => {
     assert.equal(html.includes('<script>x</script>'), false);
   });
 });
+
+// §366: la app se llama Sumate. Mira el código: un mail nuevo con el nombre viejo también cae.
+test('ningún mail dice VoluntariAR', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  for (const f of ['email.js', 'emailTemplates.js']) {
+    const src = fs.readFileSync(path.join(__dirname, '../../src/lib', f), 'utf8');
+    assert.doesNotMatch(src, /VoluntariAR/);
+    assert.match(src, /Sumate/);
+  }
+});

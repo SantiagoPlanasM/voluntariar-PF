@@ -41,7 +41,7 @@ export function MessagesScreen() {
       <button type="button" onClick={() => navigate(`${base}/asistente`)} className="w-full h-[72px] px-4 flex items-center gap-3 text-left hover:bg-surface-soft transition-colors">
         <LogoMark size={56} />
         <span className="flex-1 min-w-0">
-          <span className="block text-[15px] font-semibold">Asistente VoluntariAR</span>
+          <span className="block text-[15px] font-semibold">Asistente Sumate</span>
           <span className="block text-[13px] text-ink-muted truncate">Preguntame lo que quieras sobre voluntariados</span>
         </span>
         <Pin size={16} strokeWidth={1.75} className="text-ink-muted" aria-label="Fijado" role="img" />

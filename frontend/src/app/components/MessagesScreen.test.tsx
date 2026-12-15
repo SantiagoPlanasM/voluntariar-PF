@@ -101,7 +101,7 @@ describe('MessagesScreen: con conversaciones', () => {
     state.user = { role };
     render(<MessagesScreen />);
     expect(screen.getByRole('img', { name: 'Fijado' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Asistente VoluntariAR/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Asistente Sumate/ }));
     expect(navigate).toHaveBeenCalledWith(ruta);
   });
 

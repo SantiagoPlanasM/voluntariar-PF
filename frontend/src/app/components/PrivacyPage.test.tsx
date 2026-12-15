@@ -1,7 +1,7 @@
 // src/app/components/PrivacyPage.test.tsx
 //
 // /privacidad: privacidad y términos de uso (PLAN_FALTANTE.md, Etapa 11, §179). Decisiones del usuario: responsable
-// "VoluntariAR, proyecto final de la UCC", sin nombres ni email; borrar la cuenta desde el perfil (§177–§178). Cada cosa
+// "Sumate, proyecto final de la UCC", sin nombres ni email; borrar la cuenta desde el perfil (§177–§178). Cada cosa
 // que la página afirma está verificada en el código (ver §179). Se enlaza desde el registro y el pie de la barra.
 import { describe, test, expect, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';

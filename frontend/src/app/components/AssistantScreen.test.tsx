@@ -20,7 +20,7 @@ import { AssistantScreen, messagesBase } from './AssistantScreen';
 
 const faqs: Faq[] = [
   { id: 'f1', categoria: 'voluntario', pregunta: '¿Cómo me inscribo a un voluntariado?', respuesta: 'Entrá al proyecto y tocá Inscribirme.' },
-  { id: 'f2', categoria: 'general', pregunta: '¿VoluntariAR tiene costo?', respuesta: 'No, es gratis.' },
+  { id: 'f2', categoria: 'general', pregunta: '¿Sumate tiene costo?', respuesta: 'No, es gratis.' },
 ];
 
 const renderIt = () => render(<MemoryRouter><AssistantScreen /></MemoryRouter>);
@@ -36,7 +36,7 @@ describe('<AssistantScreen />', () => {
     renderIt();
     expect(await screen.findByRole('button', { name: faqs[0].pregunta })).toBeInTheDocument();
     expect(api.faqs.list).toHaveBeenCalledWith('voluntario');
-    expect(screen.getByRole('heading', { name: 'Asistente VoluntariAR' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Asistente Sumate' })).toBeInTheDocument();
   });
 
   test('la ONG pide sus preguntas; la empresa, todas', async () => {

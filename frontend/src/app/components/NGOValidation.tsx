@@ -1,5 +1,5 @@
 // "Validar la ONG" (/ngo/validacion) y su acceso en el Panel (§317; DESIGN.md → Validación de ONGs).
-// La ONG manda CUIT, tipo de personería, estatuto y constancia (PDF privados, como el CV); el equipo de VoluntariAR la
+// La ONG manda CUIT, tipo de personería, estatuto y constancia (PDF privados, como el CV); el equipo de Sumate la
 // revisa en /admin/validaciones. "Validada" es solo la insignia azul: sin validar puede publicar y recibir postulaciones.
 // Estados: sin pedido o rechazada → el formulario (rechazada, con el motivo); en revisión o validada → los datos enviados.
 import { useCallback, useEffect, useState } from 'react';
@@ -60,7 +60,7 @@ export function NGOValidationScreen() {
         </header>
 
         <p className="text-[15px] text-ink-soft leading-[1.45]">
-          La insignia azul muestra que el equipo de VoluntariAR revisó la documentación de tu ONG. Mientras tanto
+          La insignia azul muestra que el equipo de Sumate revisó la documentación de tu ONG. Mientras tanto
           podés publicar voluntariados y recibir postulaciones; las donaciones dependen de Mercado Pago, que es un paso aparte.
         </p>
 
@@ -172,7 +172,7 @@ function ValidationForm({ previous, onSent }: { previous: NgoValidation; onSent:
         </li>
         <li className="rounded-xl bg-surface border border-hairline p-4 flex flex-col gap-3">
           <h2 className="text-[15px] font-bold">Documentación</h2>
-          <p className="text-[13px] text-ink-muted">PDF de hasta 5 MB cada uno. Solo los ve el equipo de VoluntariAR.</p>
+          <p className="text-[13px] text-ink-muted">PDF de hasta 5 MB cada uno. Solo los ve el equipo de Sumate.</p>
           {DOCS.map((d) => (
             <div key={d.key} className="flex flex-col gap-1">
               <label htmlFor={`val-${d.key}`} className={lbl}>{d.label}</label>
@@ -183,7 +183,7 @@ function ValidationForm({ previous, onSent }: { previous: NgoValidation; onSent:
           ))}
         </li>
         <li className="rounded-xl bg-surface border border-hairline p-4 flex flex-col gap-1">
-          <h2 className="text-[15px] font-bold">Revisión del equipo de VoluntariAR</h2>
+          <h2 className="text-[15px] font-bold">Revisión del equipo de Sumate</h2>
           <p className="text-[13px] text-ink-muted">{REVIEW_TIME}</p>
         </li>
       </ol>

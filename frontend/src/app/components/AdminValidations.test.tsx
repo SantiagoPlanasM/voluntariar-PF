@@ -1,6 +1,6 @@
 // src/app/components/AdminValidations.test.tsx — panel de administración: validaciones de ONG (/admin/validaciones, §317).
 // Criterio de aceptación (antes de escribir la pantalla; DESIGN.md → Validación de ONGs, "Revisión"):
-//  - sin sesión: el aviso y "Iniciar sesión"; quien no es admin (403 de la API): "solo para el equipo de VoluntariAR"
+//  - sin sesión: el aviso y "Iniciar sesión"; quien no es admin (403 de la API): "solo para el equipo de Sumate"
 //    (la guarda real es la API, regla 15);
 //  - lista las que están en revisión (la ONG con link a su perfil, CUIT, personería, cuándo se envió); "Todas" pide
 //    ?status=all; sin ninguna, lo dice;
@@ -54,7 +54,7 @@ describe('<AdminValidations />: acceso', () => {
   test('quien no es admin (403): la pantalla lo dice', async () => {
     vi.spyOn(api.admin.validations, 'list').mockRejectedValue(new ApiError('Solo para administradores', 403));
     mount();
-    expect(await screen.findByText('Esta pantalla es solo para el equipo de VoluntariAR.')).toBeInTheDocument();
+    expect(await screen.findByText('Esta pantalla es solo para el equipo de Sumate.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument();
   });
 
@@ -62,7 +62,7 @@ describe('<AdminValidations />: acceso', () => {
     vi.spyOn(api.admin.validations, 'list').mockRejectedValue(new ApiError('Para administrar, entrá con Google', 403));
     mount();
     expect(await screen.findByText('Para administrar, cerrá sesión y entrá con Google.')).toBeInTheDocument();
-    expect(screen.queryByText('Esta pantalla es solo para el equipo de VoluntariAR.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Esta pantalla es solo para el equipo de Sumate.')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument();
   });
 

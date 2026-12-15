@@ -35,7 +35,7 @@ describe('Datos de transparencia', () => {
     expect(link).toHaveAttribute('href', URL_);
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
-    expect(region).toHaveTextContent('Los carga la organización; VoluntariAR no los verifica.');
+    expect(region).toHaveTextContent('Los carga la organización; Sumate no los verifica.');
   });
 
   test('solo uno de los dos: muestra ese; sin ninguno, no se muestra', () => {

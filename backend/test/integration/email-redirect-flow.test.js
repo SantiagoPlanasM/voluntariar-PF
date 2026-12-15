@@ -38,7 +38,7 @@ describe('Emails de los flujos reales con EMAIL_REDIRECT_TO', () => {
     // ningún test mande mails de verdad (aunque el .env de quien lo corra tenga una key real).
     // email.js lee la configuración en cada envío, así que alcanza con definirla acá.
     process.env.RESEND_API_KEY = 're_test';
-    process.env.EMAIL_FROM = 'VoluntariAR <onboarding@resend.dev>';   // fijo: el .env de cada máquina puede traer otro
+    process.env.EMAIL_FROM = 'Sumate <onboarding@resend.dev>';   // fijo: el .env de cada máquina puede traer otro
     process.env.EMAIL_REDIRECT_TO = REDIRECT;
   });
 
@@ -111,7 +111,7 @@ describe('Emails de los flujos reales con EMAIL_REDIRECT_TO', () => {
     for (const m of sent) {
       assert.equal(m.to, REDIRECT, `"${m.subject}" no debía salir hacia ${m.to}`);
       assert.match(m.html, /Modo prueba/, 'el cuerpo debe traer el aviso');
-      assert.equal(m.from, 'VoluntariAR <onboarding@resend.dev>');
+      assert.equal(m.from, 'Sumate <onboarding@resend.dev>');
     }
   });
 });

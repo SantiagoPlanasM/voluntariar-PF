@@ -85,6 +85,14 @@ describe('reglas chicas del diseño', () => {
     });
   });
 
+  test('el nombre viejo (VoluntariAR) no aparece en ningún lado: la app se llama Sumate (§366)', () => {
+    const root = join(APP, '..');
+    const files = (readdirSync(root, { recursive: true }) as string[]).filter(rel => /\.tsx?$/.test(rel) && !rel.endsWith('designRules.test.ts'));
+    const old = files.filter(rel => /VoluntariAR/.test(readFileSync(join(root, rel), 'utf8')));
+    expect(old).toEqual([]);
+    expect(readFileSync(join(root, '..', 'index.html'), 'utf8')).not.toMatch(/VoluntariAR/);
+  });
+
   test('ningún emoji en la interfaz', () => {
     expect(matching(/\p{Emoji_Presentation}/u)).toEqual([]);
   });

@@ -35,7 +35,7 @@
   - perfil 3: **Martín** (acepta la invitación al equipo) y después **Sofía** (su panel del equipo); o un perfil para cada una;
   - ventana de incógnito: la **empresa**;
   - otra ventana de incógnito, para el **checkout de Mercado Pago** con el comprador de prueba.
-- [ ] Probá que el **Asistente** responda (Mensajes → "Asistente VoluntariAR", arriba de todo) y que la **campanita** del panel de la ONG cargue.
+- [ ] Probá que el **Asistente** responda (Mensajes → "Asistente Sumate", arriba de todo) y que la **campanita** del panel de la ONG cargue.
 - [ ] Elegí el **tema** (claro u oscuro) en Configuración → Apariencia, según el proyector. Por defecto sigue al sistema.
 - [ ] Wifi de respaldo (los datos del celular), por si falla la red del lugar.
 
@@ -79,7 +79,7 @@
 | ¿Qué pasa con más usuarios? | Explorar trae hasta 500 proyectos (con aviso); haría falta paginación real. El límite de intentos de login y de subidas está en memoria (por proceso) |
 | ¿Se borran todas las fotos al borrar una cuenta? | El CV, las fotos de Momentos y, si es una ONG, las fotos de sus voluntariados sí. Borrar un voluntariado también borra su foto y las de sus Momentos (§289). Las fotos de perfil anteriores pueden quedar en Cloudinary, porque no se guarda su id |
 | ¿Quién más puede gestionar una ONG? | Desde §293, su **equipo**: voluntarios invitados por la ONG, que tienen que aceptar. Coordinación ve y decide postulaciones, CV, entrevistas y horas; Comunicación publica Momentos. Editar voluntariados, Mercado Pago y patrocinios siguen siendo solo de la cuenta de la ONG. Todo lo controla una función central en el backend (`ngoAccess`), con tests de permisos para cada rol |
-| ¿Las ONG están verificadas? | **No.** Los datos de transparencia (CUIT y link a balances) los carga la ONG, y el perfil lo dice: "VoluntariAR no los verifica". El CUIT se valida con el dígito verificador de AFIP, pero eso no prueba que sea de esa ONG. La verificación (objetivo 11) queda como trabajo futuro, y esto es el primer paso |
+| ¿Las ONG están verificadas? | **No.** Los datos de transparencia (CUIT y link a balances) los carga la ONG, y el perfil lo dice: "Sumate no los verifica". El CUIT se valida con el dígito verificador de AFIP, pero eso no prueba que sea de esa ONG. La verificación (objetivo 11) queda como trabajo futuro, y esto es el primer paso |
 | ¿Por qué un teléfono y no solo el email? | Lo pidió FONBEC: para coordinar, les sirve más. Es opcional, se da por postulación (no queda en el perfil) y la ONG lo ve solo mientras la postulación está pendiente o aprobada |
 
 **Trabajo futuro** (decidido, sin hacer): **probar en vivo la vinculación por OAuth** (necesita credenciales productivas), **pagar el patrocinio por Mercado Pago** desde el acuerdo, recordatorios de entrevistas, empleados de empresa con cupos reservados (`PLAN_EQUIPOS.md`, pasos 3 y 4), conciliación de donaciones pendientes, `recaudado` en `NUMERIC`, paginación real y un chatbot con IA.

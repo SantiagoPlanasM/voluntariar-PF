@@ -1,4 +1,4 @@
-# VoluntariAR 🌱
+# Sumate 🌱
 
 > Red social de voluntariado — Trabajo Final de Grado, Universidad Católica de Córdoba
 > Conecta voluntarios, ONG y empresas con proyectos sociales en Córdoba, Argentina
@@ -26,7 +26,7 @@
 
 ## Descripción
 
-VoluntariAR es una plataforma web que permite:
+Sumate es una plataforma web que permite:
 
 - **Explorar sin cuenta:** voluntariados activos con búsqueda, filtros, categorías y mapa
 - **Voluntarios:** inscribirse, seguir ONG y voluntariados, ver sus participaciones y las horas que la ONG les certifica, coordinar entrevistas, recibir recomendaciones ("Para vos") y sumarse al equipo de una ONG

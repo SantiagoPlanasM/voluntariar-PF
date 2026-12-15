@@ -31,7 +31,7 @@ function wrapper(title, bodyHtml, ctaText, ctaUrl) {
            font-size: 14px; font-weight: 600;">${esc(ctaText)}</a>
       ` : ''}
       <p style="color: #9ca3af; font-size: 11px; margin-top: 32px;">
-        VoluntariAR — este es un email automático, no hace falta responderlo.
+        Sumate — este es un email automático, no hace falta responderlo.
       </p>
     </div>
   `;
@@ -138,11 +138,11 @@ function sponsorDecisionEmail({ empresaName, projectTitle, ngoName, accepted, ap
 /** Confirmación para borrar la propia cuenta (§177). El link vence en 1 hora y sirve una sola vez. */
 function accountDeletionEmail({ name, link }) {
   return {
-    subject: 'Confirmá si querés borrar tu cuenta de VoluntariAR',
+    subject: 'Confirmá si querés borrar tu cuenta de Sumate',
     html: wrapper(
       'Pediste borrar tu cuenta',
       `<p>Hola ${esc(name) || ''},</p>
-       <p>Recibimos un pedido para <strong>borrar tu cuenta</strong> de VoluntariAR. Si fuiste vos, tocá el botón: vas a
+       <p>Recibimos un pedido para <strong>borrar tu cuenta</strong> de Sumate. Si fuiste vos, tocá el botón: vas a
           tener que confirmar una vez más. El link vence en <strong>1 hora</strong> y sirve una sola vez.</p>
        <p>Si no lo pediste, ignorá este email: tu cuenta sigue igual.</p>`,
       'Borrar mi cuenta',
@@ -154,11 +154,11 @@ function accountDeletionEmail({ name, link }) {
 /** "¿Olvidaste tu contraseña?" (§275). El link vence en 1 hora y sirve una sola vez. */
 function passwordResetEmail({ name, link }) {
   return {
-    subject: 'Elegí una contraseña nueva para VoluntariAR',
+    subject: 'Elegí una contraseña nueva para Sumate',
     html: wrapper(
       'Restablecer tu contraseña',
       `<p>Hola ${esc(name) || ''},</p>
-       <p>Recibimos un pedido para <strong>cambiar la contraseña</strong> de tu cuenta de VoluntariAR. Tocá el botón para
+       <p>Recibimos un pedido para <strong>cambiar la contraseña</strong> de tu cuenta de Sumate. Tocá el botón para
           elegir una nueva. El link vence en <strong>1 hora</strong> y sirve una sola vez.</p>
        <p>Si no lo pediste, ignorá este email: tu contraseña sigue siendo la misma.</p>`,
       'Elegir una contraseña nueva',
@@ -170,24 +170,24 @@ function passwordResetEmail({ name, link }) {
 /** Aviso de que la contraseña cambió (§278), desde Configuración o con el link de recuperación. Nunca trae la contraseña. */
 function passwordChangedEmail({ name, appUrl }) {
   return {
-    subject: 'Tu contraseña de VoluntariAR cambió',
+    subject: 'Tu contraseña de Sumate cambió',
     html: wrapper(
       'Tu contraseña cambió',
       `<p>Hola ${esc(name) || ''},</p>
-       <p>Te avisamos que la contraseña de tu cuenta de VoluntariAR <strong>se cambió</strong>. Si fuiste vos, no tenés
+       <p>Te avisamos que la contraseña de tu cuenta de Sumate <strong>se cambió</strong>. Si fuiste vos, no tenés
           que hacer nada.</p>
        <p><strong>Si no fuiste vos</strong>, elegí una contraseña nueva cuanto antes desde "¿Olvidaste tu contraseña?",
           al iniciar sesión.</p>`,
-      'Ir a VoluntariAR',
+      'Ir a Sumate',
       appUrl
     ),
   };
 }
 
-/** §317: a la ONG cuando el equipo de VoluntariAR aprueba o rechaza su validación (con el motivo). */
+/** §317: a la ONG cuando el equipo de Sumate aprueba o rechaza su validación (con el motivo). */
 function ngoValidationEmail({ ngoName, approved, reason, appUrl }) {
   return {
-    subject: approved ? 'Tu ONG ya está validada en VoluntariAR' : 'Revisamos la validación de tu ONG',
+    subject: approved ? 'Tu ONG ya está validada en Sumate' : 'Revisamos la validación de tu ONG',
     html: wrapper(
       approved ? '¡Tu ONG está validada!' : 'Necesitamos que revises la validación',
       approved

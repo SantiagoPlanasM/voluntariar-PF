@@ -48,7 +48,7 @@ describe('<NGOValidationScreen />: sin pedido', () => {
     expect(await screen.findByText('Sin validar')).toBeInTheDocument();
     const steps = screen.getByRole('list', { name: 'Pasos' });
     expect(within(steps).getAllByRole('listitem').map((li) => li.querySelector('h2')?.textContent)).toEqual(
-      ['Datos de la organización', 'Documentación', 'Revisión del equipo de VoluntariAR']);
+      ['Datos de la organización', 'Documentación', 'Revisión del equipo de Sumate']);
     expect(screen.getByText(/Tarda hasta 5 días hábiles/)).toBeInTheDocument();
     expect(screen.getByText(/podés publicar voluntariados y recibir postulaciones/)).toBeInTheDocument();
     expect(screen.getByText(/donaciones dependen de Mercado Pago/)).toBeInTheDocument();

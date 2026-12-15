@@ -19,7 +19,7 @@ export function NGOTransparency({ cuit, url }: { cuit?: string | null; url?: str
           Ver balances y documentos<ExternalLink size={14} strokeWidth={1.75} aria-hidden="true" />
         </a>
       )}
-      <p className="text-xs text-ink-muted">Los carga la organización; VoluntariAR no los verifica.</p>
+      <p className="text-xs text-ink-muted">Los carga la organización; Sumate no los verifica.</p>
     </section>
   );
 }

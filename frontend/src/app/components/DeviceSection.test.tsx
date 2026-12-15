@@ -66,6 +66,21 @@ describe('notificaciones', () => {
     expect(api.push.subscribe).toHaveBeenCalledWith(sub!.toJSON());
   });
 
+  test('mientras el navegador responde (la primera vez puede tardar medio minuto) dice que está activando', async () => {
+    let done: (s: Sub) => void = () => {};
+    subscribe.mockImplementationOnce(() => new Promise<Sub>(r => { done = r; }));
+    render(<DeviceSection />);
+    const sw = await toggle();
+    fireEvent.click(sw);
+    expect(await screen.findByRole('status')).toHaveTextContent('Activando… La primera vez puede tardar.');
+    expect(sw).toBeDisabled();
+    await waitFor(() => expect(subscribe).toHaveBeenCalled());
+    await act(async () => { done(sub = makeSub()); });
+    await waitFor(() => expect(sw).toBeEnabled());
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    expect(sw).toHaveAccessibleDescription('Te avisamos aunque la app esté cerrada.');
+  });
+
   test('prendidas: al tocar se desuscribe acá y en el servidor', async () => {
     const old = sub = makeSub();
     notification.permission = 'granted';

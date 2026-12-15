@@ -85,7 +85,7 @@ export function PublicFeed() {
             <p className="text-[15px] leading-[1.45] text-ink-soft">Organizaciones sociales publican sus acciones. Vos elegís una, te inscribís y ves cómo avanza.</p>
           </div>
           {showStats && (
-            <ul aria-label="VoluntariAR en números" className="flex gap-6">
+            <ul aria-label="Sumate en números" className="flex gap-6">
               {[
                 { n: stats!.active_projects, one: 'voluntariado activo', many: 'voluntariados activos' },
                 { n: stats!.volunteers,      one: 'voluntario',          many: 'voluntarios' },

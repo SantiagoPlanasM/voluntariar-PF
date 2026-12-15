@@ -70,7 +70,7 @@ export function AssistantScreen() {
         </Link>
         <LogoMark size={32} />
         <div className="min-w-0">
-          <h1 className="text-[15px] font-semibold leading-tight">Asistente VoluntariAR</h1>
+          <h1 className="text-[15px] font-semibold leading-tight">Asistente Sumate</h1>
           <p className="text-[13px] text-ink-muted leading-tight">Dudas sobre voluntariados, donaciones y tu cuenta</p>
         </div>
       </header>

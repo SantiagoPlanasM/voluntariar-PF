@@ -1,4 +1,4 @@
-# API_CONTEXT.md — API REST de VoluntariAR
+# API_CONTEXT.md — API REST de Sumate
 
 > Base: `http://localhost:3001/api` (local) · `https://voluntariar-api.onrender.com/api` (prod; `VITE_API_URL`).
 > JSON siempre. Errores: `{ "error": "mensaje en español" }` con su código. "Auth" = `Authorization: Bearer <jwt>`;
@@ -123,7 +123,7 @@
   - 400 "La contraseña actual no es correcta": es 400 y no 401, para que el frontend no cierre la sesión.
   - 400 si la nueva no cumple las reglas, o "La nueva contraseña tiene que ser distinta de la actual".
   - 429 tras 5 intentos fallidos en 15 minutos por usuario.
-- **200:** `{ message: "Contraseña actualizada", token }`. Cierra las demás sesiones (§358): esta sigue con el `token` nuevo, que conserva `via: 'google'` si la sesión era de Google. Después avisa por mail ("Tu contraseña de VoluntariAR cambió").
+- **200:** `{ message: "Contraseña actualizada", token }`. Cierra las demás sesiones (§358): esta sigue con el `token` nuevo, que conserva `via: 'google'` si la sesión era de Google. Después avisa por mail ("Tu contraseña de Sumate cambió").
 - Los JWT ya emitidos siguen valiendo: no hay revocación.
 
 ### Borrar la cuenta

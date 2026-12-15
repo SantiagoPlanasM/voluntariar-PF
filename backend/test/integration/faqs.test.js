@@ -5,6 +5,8 @@
 // daba 500 siempre en Postgres (REVISION.md B1). Las FAQs las carga migrate.js.
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 const { setupTestServer } = require('./helpers');
 
 describe('FAQs (chatbot sin IA)', () => {
@@ -61,13 +63,13 @@ describe('FAQs (chatbot sin IA)', () => {
     assert.equal(res.status, 200);
     assert.equal(res.body.matched, false);
     assert.deepEqual(res.body.suggestions.map((s) => s.pregunta), [
-      '¿Voluntariar tiene costo?',
+      '¿Sumate tiene costo?',
       '¿Cómo contacto a una ONG o empresa?',
     ]);
   });
 
   test('una FAQ desactivada no aparece en el catálogo, ni como respuesta ni como sugerencia', async () => {
-    const pregunta = '¿Voluntariar tiene costo?';
+    const pregunta = '¿Sumate tiene costo?';
     await db.run('UPDATE faqs SET activo=false WHERE pregunta=$1', [pregunta]);
     try {
       const list = await api('/api/faqs');
@@ -93,6 +95,23 @@ describe('FAQs (chatbot sin IA)', () => {
     } finally {
       await db.run('UPDATE faqs SET activo=true WHERE pregunta=$1', [pregunta]);
     }
+  });
+
+  // §366: la app pasó de VoluntariAR a Sumate. Las FAQs se buscan por su pregunta: sin renombrar la fila, una base ya
+  // migrada (producción) quedaba con las dos.
+  test('una base con el nombre viejo: migrar renombra esa pregunta, no la duplica, y respeta si estaba desactivada', async () => {
+    const all = async () => (await db.all('SELECT id, pregunta, respuesta, activo FROM faqs ORDER BY id', [])).map((f) => ({ ...f }));
+    const before = await all();
+    await db.run(`UPDATE faqs SET pregunta='¿Voluntariar tiene costo?', activo=false WHERE pregunta='¿Sumate tiene costo?'`, []);
+    await db.run(`UPDATE faqs SET respuesta='el chat de Voluntariar' WHERE pregunta='¿Cómo contacto a una ONG o empresa?'`, []);
+    const migrate = () => execFileSync('node', [path.join(__dirname, '../../scripts/migrate.js')], { env: process.env, stdio: 'pipe' });
+    migrate();
+    migrate();
+    const after = await all();
+    assert.equal(after.find((f) => f.pregunta === '¿Sumate tiene costo?').activo ? 1 : 0, 0);
+    await db.run(`UPDATE faqs SET activo=true WHERE pregunta='¿Sumate tiene costo?'`, []);
+    assert.deepEqual(await all(), before, 'las mismas filas, con el nombre nuevo');
+    assert.ok(!JSON.stringify(before).match(/voluntariar/i));
   });
 
   // REVISION A5 (tercera pasada): `question` que no era texto reventaba en `.trim()` (500 en los dos motores),

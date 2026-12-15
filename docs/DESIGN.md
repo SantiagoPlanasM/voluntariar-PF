@@ -1,9 +1,9 @@
 ---
 version: 1.1
-name: VoluntariAR-design-system
+name: Sumate-design-system
 language: es-AR
 description: |
-  Sistema de diseño de VoluntariAR, la red social solidaria que une ONGs, voluntarios y empresas.
+  Sistema de diseño de Sumate, la red social solidaria que une ONGs, voluntarios y empresas.
   La sensación es la de Instagram (feed limpio, fotos protagonistas, interfaz liviana), las tarjetas
   de voluntariado se leen como un aviso de Airbnb (foto, título, lugar, fecha, puntaje, costo) y la
   exploración toma la grilla visual de Pinterest. La interfaz es blanca y negra; el color tiene
@@ -25,7 +25,7 @@ colors:
   ink-muted: "#646E7A"         # fechas, contadores, placeholders (mín. 4.5:1)
   on-ink: "#FFFFFF"
 
-  brand: "#2457D6"             # azul VoluntariAR: Donar, financiamiento, verificación, marca
+  brand: "#2457D6"             # azul Sumate: Donar, financiamiento, verificación, marca
   brand-pressed: "#1B44AE"
   brand-soft: "#E8EFFD"        # fondo de avisos de marca, monto seleccionado
   on-brand: "#FFFFFF"
@@ -309,7 +309,7 @@ components:
     rounded: "{rounded.none}"
 ---
 
-# VoluntariAR: sistema de diseño
+# Sumate: sistema de diseño
 
 > **Versión 1.1 (2026-10-20).** La 1.0 es el borrador que se recibió como `DESIGN2.md`. Esta versión
 > corrige cinco contradicciones que aparecieron al dibujarlo (marcadas con **Corregido en 1.1**) y
@@ -320,7 +320,7 @@ components:
 
 ## Resumen
 
-VoluntariAR es una red social solidaria que une a tres actores:
+Sumate es una red social solidaria que une a tres actores:
 
 - **ONGs**: crean voluntariados (acciones sociales) con metas de financiamiento y de voluntarios, y
   publican novedades.
@@ -344,7 +344,7 @@ El diseño se apoya en cuatro decisiones:
    con bordes, como un aviso de Airbnb). Una **publicación** es contenido social (de borde a borde,
    como un post de Instagram). Con solo mirar la forma se sabe qué es cada cosa.
 4. **Siempre se ve a qué causa pertenece algo.** Cada publicación muestra su voluntariado en una
-   franja tocable: el **vínculo**. Es el elemento propio de VoluntariAR.
+   franja tocable: el **vínculo**. Es el elemento propio de Sumate.
 
 ## Qué tomamos de cada referencia
 
@@ -355,7 +355,7 @@ El diseño se apoya en cuatro decisiones:
 | **Pinterest** | Exploración visual en grilla, chips de categorías, búsqueda grande arriba | Explorar |
 
 Lo que **no** tomamos: el degradé de Instagram, sus íconos o su logo; el rosa de Airbnb; el rojo de
-Pinterest. VoluntariAR tiene su propia identidad: el azul del logo, el verde de personas, avatares
+Pinterest. Sumate tiene su propia identidad: el azul del logo, el verde de personas, avatares
 según el rol y el vínculo.
 
 ## Colores
@@ -629,7 +629,7 @@ algo social.
 > (`posts.project_id` obligatorio); no hay comentarios ni "guardar" en publicaciones. Ver
 > dependencias de backend en el plan.
 
-### El vínculo (elemento propio de VoluntariAR)
+### El vínculo (elemento propio de Sumate)
 
 Una franja tocable al pie de la publicación que muestra el voluntariado al que pertenece. Reemplaza
 el enlace "Ver proyecto…" de los diseños actuales y le da a cada publicación una salida directa
@@ -824,7 +824,7 @@ La cuarta pestaña. Pestañas arriba: **Próximos · Postulaciones · Seguidos �
 
 - Barra superior: "Mensajes" en `title-lg` y un ícono para escribir uno nuevo.
 - Buscador debajo.
-- **Asistente VoluntariAR** fijado arriba de todo: avatar con el logo, "Asistente" en
+- **Asistente Sumate** fijado arriba de todo: avatar con el logo, "Asistente" en
   `body-strong`, "Preguntame lo que quieras sobre voluntariados" en `ink-muted`. Es el chatbot para
   dudas generales.
 - Filas de 72px sin divisores: avatar de 56px (redondo o cuadrado según el rol), nombre (con
@@ -948,8 +948,8 @@ Cercana, clara y en **voseo**, como habla la gente en Argentina.
 - Nada de culpa ni presión ("¡Solo quedan 3 lugares, apurate!"). Se informa con datos: "Quedan 3
   lugares".
 - Una sola exclamación por mensaje, y solo para celebrar ("¡Gracias por tu donación!").
-- El nombre de la app es **VoluntariAR** en todos lados (hoy conviven "Voluntariar" y
-  "VoluntariAR"), y el HTML va con `lang="es"` (hoy dice `en`).
+- El nombre de la app es **Sumate** en todos lados (hasta el 15/12/2026, VoluntariAR; §366), y el HTML va con
+  `lang="es"`.
 
 ## Hacer y no hacer
 
@@ -1022,10 +1022,10 @@ Al construir una pantalla con este archivo:
 
 ### Logo
 
-- **Ícono en la interfaz:** una "V" de trazo grueso (3px a 24px), blanca, centrada en un cuadrado
+- **Ícono en la interfaz:** una "S" de trazo grueso (3px a 24px), blanca, centrada en un cuadrado
   `brand` con radio 28% (el mismo de los avatares de organización). 28px en la barra superior.
-- **Palabra:** "VoluntariAR" en Plus Jakarta Sans 800, −0,4px de espaciado, color `ink`.
-- **Ícono de la app** (favicon, pantalla de inicio del teléfono): el mismo cuadrado con la "V"; es el
+- **Palabra:** "Sumate" en Plus Jakarta Sans 800, −0,4px de espaciado, color `ink`.
+- **Ícono de la app** (favicon, pantalla de inicio del teléfono): el mismo cuadrado con la "S"; es el
   único lugar donde se permite el degradé del logo original.
 - Reemplaza el corazón verde actual.
 
@@ -1138,7 +1138,7 @@ Al construir una pantalla con este archivo:
   1. Datos de la organización: CUIT y tipo de personería.
   2. Documentación: estatuto y constancia de inscripción (PDF, misma validación de cabecera que el
      CV).
-  3. Revisión del equipo de VoluntariAR: "Tarda hasta 5 días hábiles. Te avisamos por notificación
+  3. Revisión del equipo de Sumate: "Tarda hasta 5 días hábiles. Te avisamos por notificación
      y por email."
 - **Estados** como chip junto al nombre: "Sin validar" (no se muestra a otros), "En revisión"
   (gris), "Validada" (insignia azul), "Rechazada" (gris, con el motivo y "Volver a enviar").
@@ -1280,7 +1280,7 @@ izquierda del título (en el acuerdo y el historial, "Volver" es texto con flech
   equipos con "Panel" (primario) y "Salir" (texto `critical`), todos de 36px.
 - **Datos de transparencia** (`NGOTransparency`, en los perfiles de la ONG): bloque con el CUIT y el
   enlace "Ver balances y documentos" con ícono de enlace externo, y la aclaración en `ink-muted`
-  "Los carga la organización; VoluntariAR no los verifica". Sin datos, no aparece.
+  "Los carga la organización; Sumate no los verifica". Sin datos, no aparece.
 - **Certificado de participación** (`/certificado/:enrollmentId`): una hoja de hasta 720px con
   fondo blanco fijo y texto gris oscuro en los dos temas (es para imprimir), borde doble, todo
   centrado: "Certificado de participación", el nombre en 30px, el voluntariado, la ONG, las horas

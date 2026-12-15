@@ -26,7 +26,7 @@ import { compactNumber } from '../../lib/format';
 
 const stats = vi.mocked(api.stats);
 const mount = () => render(<MemoryRouter><PublicFeed /></MemoryRouter>);
-const statsRow = () => screen.queryByRole('list', { name: 'VoluntariAR en números' });
+const statsRow = () => screen.queryByRole('list', { name: 'Sumate en números' });
 
 // Con llaves: mockReset() devuelve el propio mock, y una función devuelta por beforeEach vitest la toma como
 // limpieza y la EJECUTA después de cada test (llamaba a stats() sin catch y el rechazo caía en otro test; §129).

@@ -178,7 +178,7 @@ Fire-and-forget: nunca lanza ni demora la respuesta, y la configuración se lee 
 | Variable | Efecto |
 |---|---|
 | `RESEND_API_KEY` | Sin ella, los mails se omiten. Los tests la fijan en `''` |
-| `EMAIL_FROM` | Remitente; por defecto `VoluntariAR <onboarding@resend.dev>` |
+| `EMAIL_FROM` | Remitente; por defecto `Sumate <onboarding@resend.dev>` |
 | `EMAIL_REDIRECT_TO` | Modo prueba: todo va a esa casilla, con el destinatario real en el asunto. Si no parece un email, no se manda nada |
 
 Con `onboarding@resend.dev`, Resend solo entrega a la casilla de la cuenta (403 `Testing domain restriction`). Para mandar a cada usuario hace falta un dominio verificado.

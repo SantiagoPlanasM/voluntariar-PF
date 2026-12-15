@@ -16,7 +16,7 @@ Búsqueda web del 2026-11-26, para la sección de antecedentes del IPI. "Activa"
 | Benevity | Canadá, global | Sí | Voluntariado corporativo | Sí | Sí | NE | ONG verificadas (reseña de usuario) | Registro de horas | [benevity.com](https://benevity.com/products/volunteering) |
 | Donar Online (Wingu) | AR, LatAm | Sí | No | Sí | NE | No | NE | No | [MIT Solve](https://solve.mit.edu/solutions/6803) |
 
-## Qué diferencia a VoluntariAR (con lo encontrado)
+## Qué diferencia a Sumate (con lo encontrado)
 - Ninguna de las revisadas junta matching, donaciones por Mercado Pago a la cuenta de cada ONG, patrocinio de empresas, feed y horas verificadas con certificado.
 - Patrocinio: Helpo es lo más cercano (empresas que patrocinan), pero no se encontró un acuerdo negociado con versiones ni que siga activa.
 - Vinculate ya usaba Mercado Pago, sin empresas ni modelo marketplace.

@@ -5,15 +5,26 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 
 const BLUE = [0x24, 0x57, 0xd6];
 const WHITE = [255, 255, 255];
-const V = [[9, 10], [16, 22], [23, 10]];   // en la grilla de 32 del SVG
-const HALF = 1.7;                          // medio trazo
+// La "S" del favicon: curvas de Bézier (inicio, dos controles, fin) en su grilla de 24, corrida 4 para centrarla en 32.
+const CURVES = [
+  [[17, 8.2], [17, 5.8], [14.8, 4.5], [12, 4.5]], [[12, 4.5], [9.2, 4.5], [7, 5.9], [7, 8.2]],
+  [[7, 8.2], [7, 10.6], [9, 11.4], [12, 12]], [[12, 12], [15, 12.6], [17, 13.4], [17, 15.8]],
+  [[17, 15.8], [17, 18.1], [14.8, 19.5], [12, 19.5]], [[12, 19.5], [9.2, 19.5], [7, 18.2], [7, 15.8]],
+];
+const STEPS = 12;                          // segmentos rectos por curva
+const LINE = CURVES.flatMap(([a, b, c, d]) => Array.from({ length: STEPS + 1 }, (_, i) => {
+  const t = i / STEPS, u = 1 - t;
+  return [0, 1].map((k) => 4 + u ** 3 * a[k] + 3 * u * u * t * b[k] + 3 * u * t * t * c[k] + t ** 3 * d[k]);
+}));
+const HALF = 1.6;                          // medio trazo
 const SS = 4;                              // muestras por lado de cada píxel (bordes suaves)
 
 const toSegment = (x, y, [ax, ay], [bx, by]) => {
-  const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2)));
+  const len2 = (bx - ax) ** 2 + (by - ay) ** 2;
+  const t = len2 ? Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / len2)) : 0;
   return Math.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay));
 };
-const inV = (x, y) => Math.min(toSegment(x, y, V[0], V[1]), toSegment(x, y, V[1], V[2])) <= HALF;
+const inS = (x, y) => LINE.some((p, i) => i > 0 && toSegment(x, y, LINE[i - 1], p) <= HALF);
 const inRounded = (x, y, r) =>
   Math.hypot(Math.max(r - x, x - (32 - r), 0), Math.max(r - y, y - (32 - r), 0)) <= r;
 
@@ -36,7 +47,7 @@ const chunk = (type, data) => {
   return out;
 };
 
-/** radius: esquinas del fondo (null = sin fondo). scale: tamaño de la V respecto del SVG. */
+/** radius: esquinas del fondo (null = sin fondo). scale: tamaño de la S respecto del SVG. */
 function png(size, { radius, scale = 1 }) {
   const row = size * 4 + 1;
   const raw = Buffer.alloc(size * row);
@@ -48,7 +59,7 @@ function png(size, { radius, scale = 1 }) {
         const x = ((px + ((i % SS) + 0.5) / SS) / size) * 32;
         const y = ((py + (Math.floor(i / SS) + 0.5) / SS) / size) * 32;
         let color = null;
-        if (inV((x - 16) / scale + 16, (y - 16) / scale + 16)) color = WHITE;
+        if (inS((x - 16) / scale + 16, (y - 16) / scale + 16)) color = WHITE;
         else if (radius !== null && (radius === 0 || inRounded(x, y, radius))) color = BLUE;
         if (color) {
           hits++;
@@ -75,7 +86,7 @@ mkdirSync(dir, { recursive: true });
 const files = {
   'icon-192.png': [192, { radius: 9 }],
   'icon-512.png': [512, { radius: 9 }],
-  'maskable-512.png': [512, { radius: 0, scale: 0.85 }],   // Android lo recorta: fondo entero y la V en el centro
+  'maskable-512.png': [512, { radius: 0, scale: 0.85 }],   // Android lo recorta: fondo entero y la S en el centro
   'apple-touch-icon.png': [180, { radius: 0 }],            // iOS redondea las esquinas
   'badge-96.png': [96, { radius: null, scale: 1.5 }],      // barra de estado de Android: solo la silueta
 };

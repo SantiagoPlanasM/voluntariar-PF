@@ -1797,8 +1797,32 @@ Pedido por el usuario el 15/12, con los tres niveles. La app se instala con el n
 - `DATABASE_CONTEXT.md` decía 40 tablas y 39 índices; contados en `migrate.js` con esta, son 44 y 43.
 
 ### ⚠️ NO verificado
-- `npm run test:pg`: Docker estaba cerrado. Lo corre el CI; conviene correrlo antes del push.
 - Celulares reales: instalar en Android y iPhone, push en iPhone (Apple), el ingreso con Google y la vuelta de Mercado Pago desde la app instalada.
 - Render: que sirva `sw.js` y `manifest.webmanifest` como archivos y no por la regla que manda todo a `index.html`.
-- La sección nueva y los avisos en modo claro (las capturas salieron en oscuro).
+- SonarCloud y el CI: sin push.
+
+## 366. La app pasa a llamarse Sumate
+
+Decidido por el usuario y su compañero el 15/12 (VoluntariAR se parecía a voluntari.ar). Avisado antes: "Súmate" es también una organización política venezolana y la palabra es genérica en los pedidos de voluntarios.
+
+### Qué se hizo
+- El nombre en todas las pantallas, el certificado, el calendario, los mails, el asistente y los documentos de estado actual. Logo, favicon e íconos: una "S" del mismo trazo, en lugar de la "V".
+- `migrate.js` renombra la pregunta "¿Voluntariar tiene costo?": las FAQs se buscan por su texto y una base ya migrada quedaba con las dos.
+- `render.yaml`, con el OK del usuario: solo `EMAIL_FROM`.
+- **No cambian:** el repo, la base, los servicios y las URL de Render, la carpeta de Cloudinary, los UID de los eventos (cambiarlos duplicaría los ya agendados) ni la bitácora, el TP de Calidad y lo archivado.
+- "Notificaciones" en Configuración dice "Activando… La primera vez puede tardar." mientras el navegador se registra.
+
+### Verificación
+- Rojo → verde: FAQs (incluye migrar dos veces una base con el nombre viejo), remitente y textos de los mails, y un test que recorre el frontend y falla si vuelve a aparecer el nombre viejo.
+- Backend SQLite **1425**/1425, con `TZ=America/Argentina/Cordoba` 1425, Postgres 18 **1427**/1427, 0 cancelados. Frontend **1868**/1868, `typecheck` en 0, `npm audit` en 0. El sitio compilado no contiene el nombre viejo.
+- **Chrome headless a 375 px, en claro:** inicio con el logo nuevo, Configuración y el aviso de versión nueva. Push real: 3 de 3.
+- Sin mutación: son textos y una línea de migración.
+
+### Errores propios
+- §365 no avisaba nada mientras se activaba el push. En un perfil nuevo de Chrome el registro con Google tardó 30 a 35 s y la pantalla parecía rota; en la primera prueba había tardado menos de 5 s y no se notó.
+
+### ⚠️ NO verificado
+- Si Render vuelve a leer `render.yaml` con los deploy hooks: revisar `EMAIL_FROM` en el panel.
+- El certificado impreso y los mails reales con el nombre nuevo.
+- INPI y nic.ar. El título del trabajo ante la facultad y el IPI siguen con VoluntariAR.
 - SonarCloud y el CI: sin push.

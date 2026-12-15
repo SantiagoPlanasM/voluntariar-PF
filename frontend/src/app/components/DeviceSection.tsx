@@ -46,6 +46,7 @@ export function DeviceSection() {
     }
   };
 
+  const activating = busy && push === 'off';
   const canInstall = install === 'ready' || install === 'ios';
   if (!canInstall && push === 'unavailable') return null;
 
@@ -68,7 +69,8 @@ export function DeviceSection() {
           <div className={ROW}>
             <div>
               <p id="push-label">Notificaciones</p>
-              <p id="push-help" className="text-[13px] text-ink-muted">{HELP[push]}</p>
+              {!activating && <p id="push-help" className="text-[13px] text-ink-muted">{HELP[push]}</p>}
+              <p role="status" className="text-[13px] text-ink-muted">{activating ? 'Activando… La primera vez puede tardar.' : ''}</p>
             </div>
             {(push === 'on' || push === 'off') && (
               <button type="button" role="switch" aria-checked={push === 'on'} aria-labelledby="push-label" aria-describedby="push-help"
