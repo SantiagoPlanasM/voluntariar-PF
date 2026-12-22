@@ -23,7 +23,7 @@ Respondé en español rioplatense (voseo).
 - **Backend:** `npm test`. Un `before()` que falla deja los tests como **cancelled**, no `fail`: mirá ese número y el código de salida.
   - `npm run test:pg` si tocaste consultas, tipos, fechas, concurrencia o `migrate.js` (regla 22). Necesita Postgres en
     `localhost:5432`: `docker run --rm -d -p 5432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=voluntariar_test postgres:18`.
-  - Si tocaste fechas, también con `TZ=America/Argentina/Cordoba`. Todas las combinaciones las corre el CI en cada push.
+  - Si tocaste fechas, también con `TZ=America/Argentina/Cordoba`. Todas las combinaciones las corre el CI en cada pull request.
 - **Frontend:** `npm test`, **solo** (a la par del backend varios pasan los 5 s), y `npm run typecheck`. Nunca `npx tsc`: ese
   paquete de npm no es TypeScript.
 - **Lo visual** se mira en Chrome headless contra una API local, a 375 px y en escritorio, claro y oscuro. Lo que necesita un
@@ -39,8 +39,9 @@ Respondé en español rioplatense (voseo).
 - Bitácora: una sección corta (hasta 10 líneas) solo si hubo una decisión, un error que enseña algo o algo sin verificar que
   haya que retomar. Lo demás va en el mensaje del commit.
 - Los comentarios del código explican el porqué de hoy, no la historia.
-- Commits chicos, uno por tarea, sin línea `Co-Authored-By` ni ninguna atribución a Claude. Commit y push solo si te lo pido:
-  cada push a `main` despliega.
+- Commits chicos, uno por tarea, sin línea `Co-Authored-By` ni ninguna atribución a Claude. Commit, push, pull request
+  y merge, solo si te lo pido.
+- `main` está protegida: una rama por tarea y un pull request, que se mergea con "Todo en verde" aprobado. Mergear despliega.
 
 ## Honestidad
 - Decí qué verificaste y qué no. Los números salen de una corrida real.

@@ -10,8 +10,8 @@
 ## Estado de producción
 
 - **Versión:** el campo `commit` de <https://voluntariar-api-lxq7.onrender.com/health>.
-- **Deploy:** el automático de Render está apagado. Si el CI de un push a `main` da verde, `deploy.yml` despliega y corre
-  el smoke y el E2E, **aunque el push sea solo de documentación**.
+- **Deploy:** el automático de Render está apagado. A `main` se entra con un pull request; al mergear, si el CI da
+  verde, `deploy.yml` despliega y corre el smoke y el E2E, **aunque el cambio sea solo de documentación**.
 - **Base:** Neon, Postgres 18, plan gratis sin vencimiento. `DATABASE_URL` es la cadena directa, sin pooling.
 - **Variables que se cargan a mano en el panel de Render:** `DATABASE_URL`, `RESEND_API_KEY`, `CLOUDINARY_*`, `MP_*`,
   `ADMIN_EMAILS`, `EMAIL_REDIRECT_TO`, `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY`. Render guarda las comillas como parte del valor.
@@ -54,15 +54,20 @@
      [tarifas](https://www.mercadopago.com.ar/herramientas-para-vender/suscripciones): 6,99 % + IVA al instante, 4,49 % a 10 días,
      3,39 % a 18 y 1,49 % a 35 (sin contrastar). Informe propio: [opciones de Mercado Pago](https://claude.ai/artifact/WF4evt666tG7cXNkGWJGc2).
 3. **Pago del patrocinio:** por la pasarela (6,60 % al instante en Córdoba) o por transferencia.
-4. **Pipeline:** hoy solo hay producción. Propuesta: un entorno de prueba y aprobar a mano el paso a producción. Se espera
-   la idea de tu compañero.
-5. **Chicas:** el "Aceptado" de un patrocinio sigue en verde (el verde es para personas); al editar un voluntariado, "Guardar
+4. **Chicas:** el "Aceptado" de un patrocinio sigue en verde (el verde es para personas); al editar un voluntariado, "Guardar
    cambios" está en todos los pasos y los campos obligatorios no llevan "*"; las categorías de los filtros (7, con
    "Construcción") no son las del alta (8, con "Arte y Cultura" y "Deportes").
 
 ## Para hacer (con tu OK)
 
-1. **Revisión del 22/12.** Confirmado en el código y sin tocar:
+1. **Pipeline, pasos 2 a 4** (decididos con tu compañero el 22/12; el 1, etapas y pull requests, ya está: §368):
+   - **Docker y solo Postgres.** Un `docker compose up` con la base, la API y el sitio. Después, sacar SQLite: el adaptador
+     (`db/index.js`, `sqlTranslate.js`), `migrate.js`, los tests, `load.yml`, las reglas 13, 22 y 23, `GUION_DEFENSA.md` (el
+     plan B sin internet lo usa) y el IPI. La cobertura que lee Sonar sale hoy del trabajo de SQLite.
+   - **End to end:** Playwright contra la app entera en el CI, con capturas de las pantallas en el pull request.
+   - **Sitio de prueba** (Render y una rama de Neon) y aprobar a mano el paso a producción, con la misma imagen de Docker.
+     El E2E de Mercado Pago pasa ahí.
+2. **Revisión del 22/12.** Confirmado en el código y sin tocar:
    - Cancelar un voluntariado no les avisa a los inscriptos, y después se puede seguir aprobando gente.
    - Una persona aprobada no tiene cómo darse de baja en la app, y la ONG no se entera cuando alguien cancela.
    - Con la API dormida o sin conexión, varias pantallas (el ingreso, por ejemplo) muestran el error del navegador, en
@@ -71,15 +76,15 @@
    - Chicas: una fecha de entrevista imposible y algunos parámetros con un tipo raro dan 500 en vez de 400; los avisos usan
      el nombre viejo hasta volver a entrar; un voluntariado cancelado figura en "Realizados"; el envío de mails no tiene
      tiempo máximo; el contador de no leídas pide la lista entera; el JavaScript va en un solo archivo de 876 kB.
-2. **Empleados de empresa, paso 4:** reservar cupos desde el acuerdo de patrocinio (`PLAN_EQUIPOS.md` §2). Toca la regla de
+3. **Empleados de empresa, paso 4:** reservar cupos desde el acuerdo de patrocinio (`PLAN_EQUIPOS.md` §2). Toca la regla de
    cupos y tiene que convivir con los cupos por rol (§360): mostrar el diseño antes de programar.
-3. **`GUION_DEFENSA.md`:** reescribirlo para la presentación final. Siempre que se cite la encuesta, decir el tamaño y la
+4. **`GUION_DEFENSA.md`:** reescribirlo para la presentación final. Siempre que se cite la encuesta, decir el tamaño y la
    calidad de la muestra: 106 respuestas, del 20/03 al 07/04/2026, con sesgo (el 80,2 % ya había hecho voluntariado).
-4. **Del diseño (`DESIGN.md`):** en "Impacto", el gráfico por mes y "Publicar como dato de impacto"; en el mapa, marcadores
+5. **Del diseño (`DESIGN.md`):** en "Impacto", el gráfico por mes y "Publicar como dato de impacto"; en el mapa, marcadores
    con la foto; mirar si falta la insignia de ONG validada en empresa, patrocinio, equipo, mapa y certificado.
-5. **Mostrarle a la ONG cuánto recibe** de una donación según el plazo de acreditación. Depende de su provincia: cada una ve sus
+6. **Mostrarle a la ONG cuánto recibe** de una donación según el plazo de acreditación. Depende de su provincia: cada una ve sus
    tasas en "Costos y cuotas" de Mercado Pago.
-6. **Si sobra tiempo:** paginar los listados. **No hacer:** escalar a varias instancias.
+7. **Si sobra tiempo:** paginar los listados. **No hacer:** escalar a varias instancias.
 
 ## Te toca a vos
 
