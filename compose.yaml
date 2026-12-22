@@ -1,0 +1,75 @@
+# La app entera en una PC, con datos de prueba: base, API y sitio.
+#
+#   docker compose up --build     → http://localhost:8080 (los usuarios de prueba están en el README)
+#   docker compose down           apaga todo; con -v, además borra la base
+#
+# La API corre la misma imagen que se publica, en modo producción. No lleva claves: sin ellas no manda mails, no sube
+# archivos y no cobra donaciones.
+name: voluntariar
+
+x-api-build: &api-build
+  context: backend
+  args:
+    COMMIT: ${COMMIT:-}
+
+x-api-base: &api-base
+  USE_POSTGRES: "true"
+  DB_HOST: db
+  DB_NAME: voluntariar
+  DB_USER: postgres
+
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: voluntariar
+      POSTGRES_HOST_AUTH_METHOD: trust   # sin contraseña: no abre ningún puerto, solo la ven los otros contenedores
+    volumes:
+      - base:/var/lib/postgresql
+    healthcheck:
+      # Por TCP: mientras crea la base, Postgres ya contesta por el socket pero todavía no está lista.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "voluntariar"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  datos:   # crea las tablas y carga los usuarios y voluntariados de prueba (sin duplicarlos), y termina
+    image: voluntariar-api
+    build: *api-build
+    command: npm run db:reset
+    environment:
+      <<: *api-base
+      NODE_ENV: development   # en modo producción, el seed se niega a correr
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    image: voluntariar-api
+    build: *api-build
+    init: true   # sin esto, Node no atiende el pedido de apagarse y Docker espera 10 segundos para cortarlo
+    environment:
+      <<: *api-base
+      JWT_SECRET: solo-para-esta-pc   # no es un secreto: firma las sesiones de esta base de prueba
+      CORS_ORIGINS: http://localhost:8080
+      APP_URL: http://localhost:8080
+    ports:
+      - "127.0.0.1:3001:3001"
+    depends_on:
+      datos:
+        condition: service_completed_successfully
+
+  web:
+    image: voluntariar-web
+    build:
+      context: frontend
+      args:
+        VITE_API_URL: http://localhost:3001/api
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  base:
