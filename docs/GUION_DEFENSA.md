@@ -95,7 +95,7 @@
 
 ### Plan B local: cómo se usa
 
-Necesita **Docker Desktop** abierto, solo para la base. Levantala una vez antes, con internet: la primera descarga PostgreSQL.
+Necesita **Docker Desktop** abierto, solo para la base. Levantala una vez en tu casa, con internet: esa primera vez descarga PostgreSQL.
 
 ```bash
 # En la raíz del repo
