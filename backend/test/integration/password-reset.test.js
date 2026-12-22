@@ -12,7 +12,7 @@
 const { test, describe, before, after, beforeEach, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
-const { setupTestServer } = require('./helpers');
+const { setupTestServer, waitUntil } = require('./helpers');
 
 describe('Recuperar la contraseña por email', () => {
   let server, baseUrl, db, email, sent, sendResult, savedKey;
@@ -128,7 +128,7 @@ describe('Recuperar la contraseña por email', () => {
       sendResult = { ok: false, error: 'resend_500' };
       assert.deepEqual((await forgot('olvido-cuatro@example.com')).body, SENT);
       await waitForEmails(1);
-      await settle();
+      await waitUntil(async () => (await tokensOf(id)).length === 0);
       assert.equal((await tokensOf(id)).length, 0);
     });
 

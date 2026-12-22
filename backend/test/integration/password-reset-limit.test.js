@@ -5,7 +5,7 @@
 // Todos los pedidos de este archivo salen de la misma IP (localhost) y en un proceso propio (node --test).
 const { test, describe, before, after, mock } = require('node:test');
 const assert = require('node:assert/strict');
-const { setupTestServer } = require('./helpers');
+const { setupTestServer, waitUntil } = require('./helpers');
 
 describe('Límites de "¿Olvidaste tu contraseña?"', () => {
   let server, email, sent, savedKey;
@@ -37,7 +37,8 @@ describe('Límites de "¿Olvidaste tu contraseña?"', () => {
       assert.match(statuses[3].body.error, /muchas veces/i);
       assert.ok(Number(statuses[3].retryAfter) > 0 && Number(statuses[3].retryAfter) <= 3600);
     }
-    await settle();
+    await waitUntil(() => sent.length >= 3);
+    await settle();   // y que no salga ninguno de más
     assert.equal(sent.length, 3, 'solo los 3 permitidos de la cuenta que existe');
   });
 

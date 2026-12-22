@@ -122,4 +122,11 @@ async function setupTestServer({ seed = false } = {}) {
   };
 }
 
-module.exports = { setupTestServer, setupTestDb, pgConfig, USE_PG_TESTS };
+// Espera a que se cumpla una condición. Para comprobar algo que pasa después de responder (un mail, un borrado): una
+// espera fija alcanza en una PC y no en un servidor cargado. Si no se cumple a tiempo, falla la comprobación del test.
+async function waitUntil(cond, ms = 5000) {
+  const end = Date.now() + ms;
+  while (!(await cond()) && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
+}
+
+module.exports = { setupTestServer, setupTestDb, pgConfig, USE_PG_TESTS, waitUntil };
