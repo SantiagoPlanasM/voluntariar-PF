@@ -15,7 +15,7 @@
 //       si ninguna es gestionable → 404 y la base igual;
 //     - rechazar una aprobada libera el cupo; decidir cancela la entrevista programada (como PATCH /:id);
 //     - avisa (notificación) solo a las que cambiaron; valida status, ids (1 a 500, strings) y repetidos.
-//     - en Postgres, dos lotes a la vez sobre un voluntariado de 1 cupo aprueban una sola (la prueba importa en test:pg).
+//     - dos lotes a la vez sobre un voluntariado de 1 cupo aprueban una sola.
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
@@ -57,7 +57,7 @@ describe('Postulaciones de toda la ONG y decisión en lote (§319)', () => {
       [id, ngoId, title, cupos]);
     return id;
   }
-  /** Postulaciones pendientes de gente nueva, creadas de a una (created_at distinto en SQLite: 1 s de resolución). */
+  /** Postulaciones pendientes de gente nueva, cada una con su created_at. */
   async function applicants(projectId, count, status = 'pending') {
     const ids = [];
     for (let i = 0; i < count; i += 1) {
@@ -309,7 +309,7 @@ describe('Postulaciones de toda la ONG y decisión en lote (§319)', () => {
       assert.deepEqual(sent, ['c']);
     });
 
-    test('dos lotes a la vez sobre 1 cupo: aprueban una sola (regla 20; importa en test:pg)', async () => {
+    test('dos lotes a la vez sobre 1 cupo: aprueban una sola (regla 20)', async () => {
       const p = await project('ngo-1', 1);
       const ids = await applicants(p, 2);
       const [a, b] = await Promise.all([bulk({ ids: [ids[0]], status: 'approved' }), bulk({ ids: [ids[1]], status: 'approved' })]);

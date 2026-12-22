@@ -140,7 +140,7 @@ describe('Notificaciones instantáneas por el WebSocket', () => {
   test('lib/notify: si no se puede guardar, rechaza y no avisa', async () => {
     const { notify } = require('../../src/lib/notify');
     const ngoWs = await open(ngo.token);
-    // user_id y title son NOT NULL: el alta falla en los dos motores. La segunda es para la ONG, que está conectada:
+    // user_id y title son NOT NULL: el alta falla. La segunda es para la ONG, que está conectada:
     // si avisara antes de guardar, le llegaría un aviso de algo que no existe.
     await assert.rejects(() => notify(null, 'new_follower', 't', 'b', {}));
     await assert.rejects(() => notify(ngo.id, 'new_follower', null, 'b', {}));
@@ -150,8 +150,7 @@ describe('Notificaciones instantáneas por el WebSocket', () => {
     const row = await db.get(
       `SELECT type, title, body, data FROM notifications WHERE user_id=$1 AND type='sponsor_proposal' AND title='Título'`, [ngo.id]);
     assert.equal(row.body, 'Cuerpo');
-    const data = typeof row.data === 'string' ? JSON.parse(row.data) : row.data;
-    assert.deepEqual(data, { project_id: 'x' });
+    assert.deepEqual(row.data, { project_id: 'x' });
   });
 
   test('en el código: solo lib/notify.js inserta en `notifications`', () => {

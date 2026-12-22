@@ -2,7 +2,7 @@
 //
 // Decisiones del usuario (10/11):
 //   - Admins: los mails de ADMIN_EMAILS (separados por coma; sin importar mayúsculas ni espacios). No hay un rol
-//     'admin': users.role tiene un CHECK que en SQLite no se puede cambiar sin rehacer la tabla (regla 12).
+//     'admin' en users.role.
 //   - "Validada" es solo la insignia: no habilita ni bloquea nada. Se calcula (verifiedSql), no se guarda en ngos.
 // Base en español, API en inglés: los mapas de acá son el puente.
 
@@ -13,9 +13,9 @@ const LEGAL_TYPES = { civil_association: 'asociacion_civil', foundation: 'fundac
 const LEGAL_TYPES_EN = Object.fromEntries(Object.entries(LEGAL_TYPES).map(([en, es]) => [es, en]));
 
 /**
- * La insignia de la ONG cuyo id está en la columna `ngoIdCol` ('n.id', 'p.ngo_id'), como expresión SQL: 0/1 en SQLite,
- * boolean en Postgres (usar Boolean()). En una consulta con GROUP BY, pasar una columna agrupada o que dependa de la
- * clave agrupada (p.ngo_id con GROUP BY p.id), o Postgres la rechaza.
+ * La insignia de la ONG cuyo id está en la columna `ngoIdCol` ('n.id', 'p.ngo_id'), como expresión SQL booleana. En una
+ * consulta con GROUP BY, pasar una columna agrupada o que dependa de la clave agrupada (p.ngo_id con GROUP BY p.id), o
+ * Postgres la rechaza.
  */
 const verifiedSql = (ngoIdCol) =>
   `EXISTS (SELECT 1 FROM ngo_validaciones nv WHERE nv.ngo_id = ${ngoIdCol} AND nv.estado = 'aprobada')`;

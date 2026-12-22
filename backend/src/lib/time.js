@@ -1,11 +1,9 @@
 // src/lib/time.js
 //
-// Los timestamps llegan distinto según el motor de base de datos:
-//   - SQLite:   string 'YYYY-MM-DD HH:MM:SS' (UTC, SIN zona horaria)
-//   - Postgres: objeto Date (las columnas son TIMESTAMPTZ)
-// Tratarlos como string (`.replace`, `.localeCompare`, `.includes`...) anda en
-// SQLite y devuelve 500 en Postgres. Todo cálculo con fechas sobre valores que
-// vienen de la base de datos debe pasar por toMillis().
+// Los timestamps de la base llegan como objeto Date (las columnas son TIMESTAMPTZ):
+// tratarlos como string (`.replace`, `.localeCompare`, `.includes`...) da un 500.
+// Todo cálculo con fechas sobre valores que vienen de la base pasa por toMillis(),
+// que también acepta un string.
 
 // Solo se busca zona DESPUÉS de la hora: si no, el "-29" de '2026-09-29' pasaría por un offset.
 // Antes era /T.*(Z|[+-]\d{2}(:?\d{2})?)$/i, cuadrático por el `.*` (SonarCloud S8786, §231). Acepta lo mismo: la
@@ -21,7 +19,7 @@ function hasZone(iso) {
  * Devuelve `null` si el valor es null/undefined o no es una fecha válida
  * (nunca lanza ni devuelve NaN, para que el llamador decida qué hacer).
  *
- * Un string sin zona horaria se interpreta como UTC (así los guarda SQLite).
+ * Un string sin zona horaria se interpreta como UTC.
  */
 function toMillis(value) {
   if (value == null) return null;

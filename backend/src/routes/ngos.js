@@ -267,8 +267,7 @@ router.put('/me', requireAuth, requireRole('ngo'), async (req, res) => {
     // que tuvo PUT /api/auth/me (ver docs/PROJECT_ANALYSIS.md §13, bug B8).
     // Acá pasaba en la práctica incluso desde el formulario real de la app:
     // NGOOwnProfile.tsx nunca manda `logo`/`cover_image`/`alias`/`founded`
-    // en su estado, así que esos campos llegaban `undefined` y SQLite
-    // rechazaba el bind con un 500 en cualquier edición de perfil de ONG.
+    // en su estado, así que cualquier edición de perfil los perdía.
     await db.run(
       `UPDATE ngos SET
          nombre=$1, descripcion=$2, mision=$3, ubicacion=$4,

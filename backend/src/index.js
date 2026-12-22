@@ -9,6 +9,7 @@ const { describeStorageConfig } = require('./lib/storage');
 const { describePaymentsConfig } = require('./lib/payments');
 const { describePushConfig } = require('./lib/push');
 const { errorHandler, corsError } = require('./lib/errorHandler');
+const { connectionMessage } = require('./lib/dbErrors');
 
 const app = express();
 // En producción (Render) hay un proxy delante: sin esto, req.ip sería la IP del proxy y el límite de intentos por IP
@@ -121,11 +122,14 @@ server.listen(PORT, () => {
   console.log(`\n🚀 Sumate API → http://localhost:${PORT}`);
   console.log(`   WebSocket (chat) → ws://localhost:${PORT}/ws`);
   console.log(`   Entorno: ${process.env.NODE_ENV || 'development'}`);
-  console.log(`   DB:      ${process.env.USE_POSTGRES === 'true' ? 'PostgreSQL' : 'SQLite'}`);
   console.log(`   Email:   ${describeEmailConfig()}`);
   console.log(`   Fotos:   ${describeStorageConfig()}`);
   console.log(`   Pagos:   ${describePaymentsConfig()}`);
   console.log(`   Push:    ${describePushConfig()}\n`);
+  // Sin base, la API arranca igual y cada pedido falla: que se vea acá y no recién en la primera pantalla.
+  db.query('SELECT 1')
+    .then(() => console.log('🐘 Conectado a PostgreSQL'))
+    .catch((err) => console.error('❌ Sin conexión a la base:', connectionMessage(err)));
 });
 
 module.exports = app;

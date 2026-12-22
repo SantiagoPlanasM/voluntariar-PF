@@ -9,7 +9,6 @@
 //   5. "Sumar un cupo": +1 al rol y +1 al total (o +1 al total si no hay roles), atómico.
 //   6. "Recibir postulaciones aunque esté completo" (apagado por defecto): prendido, se puede postular con el
 //      voluntariado o el rol completos (queda pendiente).
-// Los casos simultáneos solo pueden fallar en Postgres (pool de conexiones): la prueba que importa es `npm run test:pg`.
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { setupTestServer } = require('./helpers');

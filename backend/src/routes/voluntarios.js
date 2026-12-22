@@ -313,7 +313,6 @@ router.get('/:userId', async (req, res) => {
         approved_enrollments: Number(enrollmentStats?.approved) || 0,
         total_horas: Number(enrollmentStats?.total_horas) || 0,
       },
-      // En SQLite el EXISTS da 0/1: siempre boolean (§354).
       participaciones: participaciones.map((p) => ({ ...p, ngo_verified: Boolean(p.ngo_verified) })),
     });
   } catch (err) {

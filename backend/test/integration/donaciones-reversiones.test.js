@@ -113,8 +113,7 @@ describe('Devoluciones y contracargos', () => {
       assert.equal(notices.length, 1);
       assert.equal(notices[0].user_id, ngoUserId);
       assert.match(notices[0].body, /1\.500/);
-      const data = typeof notices[0].data === 'string' ? JSON.parse(notices[0].data) : notices[0].data;   // JSONB en Postgres
-      assert.deepEqual(data, { project_id: 'proj-1', donation_id: id });
+      assert.deepEqual(notices[0].data, { project_id: 'proj-1', donation_id: id });
     });
 
     test('contracargo perdido (charged_back / settled) → reembolsada y recaudado baja', async () => {

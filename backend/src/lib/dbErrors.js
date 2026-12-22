@@ -2,14 +2,14 @@
 //
 // ¿El error es una violación de UNIQUE / PRIMARY KEY? Pasa cuando dos pedidos simultáneos pasan el mismo
 // chequeo previo ("¿ya existe?") y los dos intentan insertar: la base deja entrar a uno y rechaza al otro.
-// Ese rechazo es un 409 para el cliente, no un 500.
-//   - Postgres: código SQLSTATE 23505 (unique_violation).
-//   - SQLite (better-sqlite3): código SQLITE_CONSTRAINT_UNIQUE / _PRIMARYKEY; por las dudas también el mensaje.
-function isUniqueViolation(err) {
-  if (!err) return false;
-  if (err.code === '23505') return true;
-  if (err.code === 'SQLITE_CONSTRAINT_UNIQUE' || err.code === 'SQLITE_CONSTRAINT_PRIMARYKEY') return true;
-  return typeof err.message === 'string' && err.message.includes('UNIQUE constraint failed');
+// Ese rechazo es un 409 para el cliente, no un 500. 23505 es el SQLSTATE unique_violation.
+const isUniqueViolation = (err) => err?.code === '23505';
+
+// Qué mostrar si no se puede usar la base. Sin nadie en el puerto, `pg` da un error con el mensaje vacío ("localhost"
+// se prueba por IPv6 y por IPv4): se dice qué hacer. Nunca se muestra DATABASE_URL, que lleva la contraseña.
+function connectionMessage(err) {
+  if (err?.code === 'ECONNREFUSED') return 'no hay un Postgres levantado. En tu PC: docker compose up -d db';
+  return err?.message || err?.code || 'error desconocido';
 }
 
-module.exports = { isUniqueViolation };
+module.exports = { isUniqueViolation, connectionMessage };

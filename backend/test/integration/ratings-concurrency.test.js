@@ -7,7 +7,6 @@
 // pero el que perdía la carrera chocaba con ese UNIQUE y respondía 500 "Error al calificar".
 // Hoy es un upsert atómico (INSERT … ON CONFLICT (user_id, project_id) DO UPDATE).
 //
-// Corre en los dos motores; la prueba que importa es `npm run test:pg` (pool, READ COMMITTED).
 // Como en follows-sponsorship-concurrency.test.js, se verifican invariantes (una sola fila, todas
 // 200, el valor guardado es uno de los enviados), no "quién ganó", que no es determinista.
 const { test, describe, before, after } = require('node:test');
@@ -61,8 +60,7 @@ describe('POST /api/projects/:id/ratings concurrente', () => {
 
   test('calificar de nuevo actualiza la misma fila (mismo id y created_at) y el comentario omitido queda en null', async () => {
     const { toMillis } = require('../../src/lib/time');
-    // Fecha vieja conocida: si el upsert pisara created_at se notaría (SQLite guarda segundos y el alta
-    // del test anterior fue en el mismo segundo; String(Date) de Postgres tampoco muestra milisegundos).
+    // Fecha vieja conocida: si el upsert pisara created_at, se nota.
     await db.run(`UPDATE ratings SET created_at='2026-01-02 03:04:05' WHERE user_id=$1 AND project_id='proj-2'`, [luciaId]);
     const [prev] = await rowsOf('proj-2');
     const r = await rate('proj-2', { rating: 3 });

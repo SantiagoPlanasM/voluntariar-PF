@@ -2,26 +2,25 @@
 //
 // Mensajes, comentarios y KPIs devuelven la fila que ACABAN de insertar.
 //
-// Mismo bug que POST /api/projects y POST /api/ngos/:id/empleados (PROJECT_ANALYSIS.md §40): después
-// del INSERT se releía "la última fila del remitente/usuario/proyecto" con
-// ORDER BY created_at DESC LIMIT 1. En SQLite created_at tiene resolución de 1 segundo, así que dos
-// altas dentro del mismo segundo empatan y la consulta devuelve la MÁS VIEJA.
+// Mismo bug que POST /api/projects (PROJECT_ANALYSIS.md §40): después del INSERT se releía "la última
+// fila del remitente/usuario/proyecto" con ORDER BY created_at DESC LIMIT 1, que puede ser otra: dos
+// altas a la vez, o una fila con la fecha adelantada.
 //
 // En el chat es lo más visible: POST /api/messages le empuja `saved` al destinatario por WebSocket,
 // o sea que el receptor veía el mensaje anterior repetido y nunca el nuevo.
 //
-// En Postgres (timestamps con microsegundos) el empate casi no ocurre, así que estos tests pasan
-// ahí con o sin el arreglo; el rojo se ve en SQLite (que es donde se desarrolla y se testea).
+// Para que el error se vea siempre, la primera alta de cada test queda como la más nueva (makeNewest).
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { setupTestServer } = require('./helpers');
 
 describe('Las altas devuelven su propia fila (mensajes, comentarios, KPIs)', () => {
-  let server, baseUrl, maria, juan, ngo1;
+  let server, baseUrl, db, maria, juan, ngo1;
 
   before(async () => {
     server = await setupTestServer({ seed: true });
     baseUrl = server.baseUrl;
+    db = require('../../src/db');
   });
   after(async () => { if (server) await server.close(); });
 
@@ -38,6 +37,9 @@ describe('Las altas devuelven su propia fila (mensajes, comentarios, KPIs)', () 
     return { token: r.body.token, id: r.body.user.id };
   };
 
+  // Desde acá, "la última por created_at" es siempre esta fila.
+  const makeNewest = (table, id) => db.run(`UPDATE ${table} SET created_at = NOW() + INTERVAL '1 hour' WHERE id=$1`, [id]);
+
   // Sesiones para los tests: es preparación, no un test (REVISION T4; antes era un test('setup') sin asserts).
   before(async () => {
     maria = await login('maria@example.com');
@@ -46,13 +48,14 @@ describe('Las altas devuelven su propia fila (mensajes, comentarios, KPIs)', () 
   });
 
   describe('mensajes del chat', () => {
-    test('tres mensajes seguidos (mismo segundo): cada respuesta es el suyo', async () => {
+    test('tres mensajes seguidos: cada respuesta es el suyo', async () => {
       const bodies = ['uno', 'dos', 'tres'];
       const saved = [];
-      for (const body of bodies) {           // secuencial y sin pausas
+      for (const body of bodies) {
         const r = await call('/api/messages', { token: maria.token, method: 'POST', body: { to: juan.id, body } });
         assert.equal(r.status, 201, JSON.stringify(r.body));
         saved.push(r.body.message);
+        if (saved.length === 1) await makeNewest('messages', saved[0].id);
       }
       bodies.forEach((b, i) => assert.equal(saved[i].body, b, `el mensaje ${i + 1} devolvió el contenido equivocado`));
       assert.equal(new Set(saved.map((m) => m.id)).size, 3, 'ids distintos');
@@ -124,6 +127,7 @@ describe('Las altas devuelven su propia fila (mensajes, comentarios, KPIs)', () 
         const r = await call('/api/projects/proj-1/comments', { token: maria.token, method: 'POST', body: { comment } });
         assert.equal(r.status, 201, JSON.stringify(r.body));
         saved.push(r.body.comment);
+        if (saved.length === 1) await makeNewest('comments', saved[0].id);
       }
       texts.forEach((t, i) => assert.equal(saved[i].comment, t, `el comentario ${i + 1} devolvió el texto equivocado`));
       assert.equal(new Set(saved.map((c) => c.id)).size, 3);
@@ -139,6 +143,7 @@ describe('Las altas devuelven su propia fila (mensajes, comentarios, KPIs)', () 
         const r = await call('/api/projects/proj-1/kpis', { token: ngo1.token, method: 'POST', body: { nombre, valor: i + 1 } });
         assert.equal(r.status, 201, JSON.stringify(r.body));
         saved.push(r.body.kpi);
+        if (saved.length === 1) await makeNewest('kpis', saved[0].id);
       }
       names.forEach((n, i) => {
         assert.equal(saved[i].nombre, n, `el KPI ${i + 1} devolvió el nombre equivocado`);

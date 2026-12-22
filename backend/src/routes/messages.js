@@ -41,10 +41,8 @@ async function insertMessage(senderId, receiverId, body) {
   const receiver = await db.get('SELECT id FROM users WHERE id=$1', [receiverId]);
   if (!receiver) throw new MessageInputError('Destinatario no encontrado');
 
-  // id propio, y se relee ESA fila. Antes se hacía "WHERE sender/receiver ORDER BY created_at DESC
-  // LIMIT 1": en SQLite created_at tiene resolución de 1 s, y dos mensajes seguidos del mismo
-  // remitente al mismo destinatario empataban y se devolvía el anterior — que además se le empujaba
-  // al destinatario por WebSocket (PROJECT_ANALYSIS §40).
+  // id propio, y se relee ESA fila (regla 23). Con "el último mensaje por created_at" se podía devolver
+  // otro, que además se le empujaba al destinatario por WebSocket (PROJECT_ANALYSIS §40).
   const id = randomUUID();
   await db.run(
     'INSERT INTO messages (id, sender_id, receiver_id, body) VALUES ($1,$2,$3,$4)',
@@ -128,7 +126,7 @@ router.get('/conversations', requireAuth, async (req, res) => {
       })
       .filter(Boolean);
 
-    // last_at es string en SQLite y Date en Postgres (Date no tiene localeCompare): vía toMillis().
+    // last_at es un Date (no tiene localeCompare): vía toMillis().
     conversations.sort((a, b) => (toMillis(b.last_at) ?? 0) - (toMillis(a.last_at) ?? 0));
     res.json({ conversations });
   } catch (err) {
@@ -147,8 +145,8 @@ router.get('/thread/:userId', requireAuth, async (req, res) => {
 
     // Los 300 MÁS NUEVOS (subconsulta DESC + LIMIT) y después en orden cronológico. Antes era
     // `ORDER BY created_at ASC LIMIT 300`: los 300 más viejos, así que en una conversación larga nunca
-    // se veían los nuevos (REVISION B4). `id` desempata: en SQLite created_at tiene resolución de 1 s;
-    // no es cronológico, pero hace que el corte y el orden sean siempre los mismos.
+    // se veían los nuevos (REVISION B4). `id` desempata: no es cronológico, pero hace que el corte y el
+    // orden sean siempre los mismos.
     const messages = await db.all(
       `SELECT * FROM (
          SELECT id, sender_id, receiver_id, body, read, created_at

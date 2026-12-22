@@ -3,10 +3,11 @@
 // Datos de prueba: 9 cuentas con la contraseña `Password1`, ONGs, empresa, proyectos, inscripciones, equipo...
 // SOLO para desarrollo y tests. Con NODE_ENV=production se niega (REVISION S9): esas cuentas quedarían
 // abiertas en producción. La guarda (al final del archivo) va ANTES de cargar el adaptador de la base, así
-// no se abre ninguna conexión ni se crea el archivo de SQLite.
+// no se abre ninguna conexión.
 require('dotenv').config();
 const bcrypt = require('bcryptjs');
 const { randomUUID } = require('node:crypto');
+const { connectionMessage } = require('../src/lib/dbErrors');
 let db;   // se carga recién después de la guarda de producción (ver el final del archivo)
 
 async function seed() {
@@ -452,7 +453,7 @@ if (process.env.NODE_ENV === 'production') {
 } else {
   db = require('../src/db');
   seed().catch(err => {
-    console.error('❌ Error en seed:', err.message);
+    console.error('❌ Error en seed:', connectionMessage(err));
     process.exit(1);
   });
 }

@@ -3,8 +3,8 @@
 // REVISION S9: `scripts/seed.js` crea 9 cuentas con la contraseña `Password1`. Correrlo contra la base de
 // producción (`npm run db:seed` con el .env de Render) dejaría esas cuentas abiertas. Con
 // NODE_ENV=production tiene que negarse: salir con error y un mensaje claro, SIN tocar la base.
-// Se corre el script de verdad, como proceso hijo, contra la base temporal de los tests (SQLite o el schema
-// propio de Postgres: setupTestDb configura las variables y el hijo las hereda).
+// Se corre el script de verdad, como proceso hijo, contra la base temporal de los tests (setupTestDb configura
+// las variables y el hijo las hereda).
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');

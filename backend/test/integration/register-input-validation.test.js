@@ -2,7 +2,7 @@
 //
 // REVISION A4 (tercera pasada): `POST /api/auth/register` validaba nombre, email, contraseña y rol, pero no
 // `apellido`. Un apellido que no era texto llegaba a `apellido?.trim()` DENTRO de la transacción y reventaba
-// (500 en los dos motores). Ahora es un 400 en español, antes de tocar la base, y con largo máximo.
+// (500). Ahora es un 400 en español, antes de tocar la base, y con largo máximo.
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { setupTestServer } = require('./helpers');

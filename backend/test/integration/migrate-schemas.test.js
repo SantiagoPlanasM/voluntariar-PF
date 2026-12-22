@@ -1,6 +1,6 @@
 // test/integration/migrate-schemas.test.js
 //
-// migrate.js en Postgres con VARIOS schemas en la misma base (solo `npm run test:pg`).
+// migrate.js con VARIOS schemas en la misma base.
 //
 // Bug (PROJECT_ANALYSIS.md §50): columnExists() buscaba la columna en
 // information_schema.columns sin filtrar por schema. Si OTRO schema ya tenía la
@@ -11,46 +11,31 @@ const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { pgConfig, USE_PG_TESTS } = require('./helpers');
+const { createSchema, testDbEnv, admin } = require('./helpers');
 
 const MIGRATE = path.join(__dirname, '../../scripts/migrate.js');
 
-describe('migrate.js con varios schemas en la misma base (Postgres)', { skip: !USE_PG_TESTS && 'solo en test:pg' }, () => {
+describe('migrate.js con varios schemas en la misma base', () => {
   const suffix = `${process.pid}_${Math.random().toString(36).slice(2, 8)}`;
   const schemaA = `test_${suffix}_a`;
   const schemaB = `test_${suffix}_b`;
-  let admin;
 
   // Corre migrate.js en un proceso aparte apuntando SOLO al schema indicado.
-  const migrateInto = (schema) => {
-    const cfg = pgConfig();
-    const env = {
-      ...process.env,
-      USE_POSTGRES: 'true',
-      DB_HOST: cfg.host, DB_PORT: String(cfg.port), DB_NAME: cfg.database,
-      DB_USER: cfg.user, DB_PASSWORD: cfg.password,
-      PGOPTIONS: `-c search_path=${schema}`,
-    };
-    delete env.DATABASE_URL; // nunca apuntar a otra base (ver helpers.js)
-    execFileSync('node', [MIGRATE], { env, stdio: 'pipe' });
-  };
+  const migrateInto = (schema) =>
+    execFileSync('node', [MIGRATE], { env: { ...process.env, ...testDbEnv(schema) }, stdio: 'pipe' });
 
-  const columnsOf = async (schema) => (await admin.query(
+  const columnsOf = async (schema) => (await admin(
     `SELECT table_name, column_name FROM information_schema.columns
-      WHERE table_schema = $1 ORDER BY table_name, column_name`,
-    [schema]
+      WHERE table_schema = '${schema}' ORDER BY table_name, column_name`
   )).rows.map((r) => `${r.table_name}.${r.column_name}`);
 
   before(async () => {
-    const { Pool } = require('pg');
-    admin = new Pool(pgConfig());
-    await admin.query(`CREATE SCHEMA ${schemaA}`);
-    await admin.query(`CREATE SCHEMA ${schemaB}`);
+    await createSchema(schemaA);
+    await createSchema(schemaB);
   });
   after(async () => {
-    await admin.query(`DROP SCHEMA IF EXISTS ${schemaA} CASCADE`);
-    await admin.query(`DROP SCHEMA IF EXISTS ${schemaB} CASCADE`);
-    await admin.end();
+    await admin(`DROP SCHEMA IF EXISTS ${schemaA} CASCADE`);
+    await admin(`DROP SCHEMA IF EXISTS ${schemaB} CASCADE`);
   });
 
   test('migrar un schema nuevo cuando OTRO ya está migrado funciona y crea las mismas columnas', async () => {

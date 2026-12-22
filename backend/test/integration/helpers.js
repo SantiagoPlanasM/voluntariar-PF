@@ -1,31 +1,18 @@
 // test/integration/helpers.js
 //
-// Levanta el servidor Express REAL (con su WebSocket y todo) contra una
-// base de datos SQLite temporal y aislada — nunca toca backend/data/, que
-// es donde vive la base de desarrollo. Cada test file que use esto termina
-// con su propia base descartable.
-//
-// Requiere que SQLITE_PATH (agregado en src/db/index.js específicamente
-// para esto) sea respetado por el adaptador de base de datos.
-//
-// MODO POSTGRES (TEST_DB=postgres, o `npm run test:pg`): corre EXACTAMENTE los
-// mismos tests contra un Postgres real. Existe porque hay bugs que SQLite no
-// puede reproducir (agregados que llegan como string, carreras entre
-// conexiones — ver PROJECT_ANALYSIS.md §33/§34). Seguridad:
-//   - Cada archivo de test crea su PROPIO schema (test_<pid>_<rand>) y lo
-//     borra al terminar. Nunca se toca `public` ni ningún otro dato.
-//   - Se ignora DATABASE_URL a propósito: un test jamás debe poder apuntar a
-//     la base de producción que tengas en tu .env.
-//   - La conexión sale de TEST_PG_HOST / TEST_PG_PORT / TEST_PG_DB /
-//     TEST_PG_USER / TEST_PG_PASSWORD (defaults: localhost, 5432,
-//     voluntariar_test, postgres, ''), no de las DB_* de desarrollo.
+// Levanta el servidor Express REAL (con su WebSocket y todo) contra un Postgres de verdad, el mismo motor que usa
+// producción. En una PC: `docker compose up -d db`. Seguridad (la controla test-database.test.js):
+//   - Cada archivo de test crea su PROPIO schema (test_<pid>_<rand>) en la base voluntariar_test y lo borra al
+//     terminar. Nunca toca la base de desarrollo.
+//   - DATABASE_URL se vacía a propósito: un test jamás debe poder apuntar a producción. Vacía y no borrada: si falta,
+//     dotenv la vuelve a cargar de tu .env.
+//   - La conexión sale de TEST_PG_HOST / TEST_PG_PORT / TEST_PG_DB / TEST_PG_USER / TEST_PG_PASSWORD (por defecto:
+//     localhost, 5432, voluntariar_test, postgres, ''), no de las DB_* de desarrollo.
 
 const path = require('path');
-const os = require('os');
-const fs = require('fs');
 const { execFileSync } = require('child_process');
-
-const USE_PG_TESTS = process.env.TEST_DB === 'postgres';
+const { Client } = require('pg');
+const { connectionMessage } = require('../../src/lib/dbErrors');
 
 const pgConfig = () => ({
   host:     process.env.TEST_PG_HOST     || 'localhost',
@@ -35,56 +22,63 @@ const pgConfig = () => ({
   password: process.env.TEST_PG_PASSWORD || '',
 });
 
-// Configura las variables de entorno para que el adaptador (src/db) apunte a una base
-// descartable del motor elegido. Devuelve lo necesario para limpiarla después.
-async function configureTestDb() {
-  const dbPath = path.join(
-    os.tmpdir(),
-    `voluntariar-test-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.sqlite`
-  );
-  const schema = `test_${process.pid}_${Math.random().toString(36).slice(2, 8)}`;
-
-  if (USE_PG_TESTS) {
-    const cfg = pgConfig();
-    delete process.env.DATABASE_URL;               // ver nota de seguridad arriba
-    process.env.USE_POSTGRES = 'true';
-    process.env.DB_HOST = cfg.host;   process.env.DB_PORT = String(cfg.port);
-    process.env.DB_NAME = cfg.database; process.env.DB_USER = cfg.user;
-    process.env.DB_PASSWORD = cfg.password;
-    const { Pool } = require('pg');
-    const admin = new Pool(cfg);
-    try { await admin.query(`CREATE SCHEMA ${schema}`); } finally { await admin.end(); }
-    process.env.PGOPTIONS = `-c search_path=${schema}`; // lo heredan migrate/seed y el server
-  } else {
-    process.env.SQLITE_PATH  = dbPath;
-    process.env.USE_POSTGRES = 'false';
-  }
-  return { dbPath, schema };
+// Las variables que hacen que el adaptador (src/db) y los scripts usen la base de prueba y el schema indicado.
+function testDbEnv(schema) {
+  const cfg = pgConfig();
+  return {
+    DATABASE_URL: '',
+    DB_HOST: cfg.host, DB_PORT: String(cfg.port), DB_NAME: cfg.database, DB_USER: cfg.user, DB_PASSWORD: cfg.password,
+    PGOPTIONS: `-c search_path=${schema}`,
+  };
 }
 
-// Cierra el pool (Postgres), borra el schema propio / el archivo SQLite.
-async function cleanupTestDb({ dbPath, schema }) {
-  if (USE_PG_TESTS) {
-    try {
-      const { Pool } = require('pg');
-      await require('../../src/db').pool.end();
-      const admin = new Pool(pgConfig());
-      try { await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`); } finally { await admin.end(); }
-    } catch (e) { console.error('cleanup PG falló:', e.message); }
-  } else {
-    try { fs.unlinkSync(dbPath); } catch {}
+// Una sentencia suelta, por fuera del adaptador.
+async function admin(sql, database = pgConfig().database) {
+  const client = new Client({ ...pgConfig(), database });
+  await client.connect();
+  try { return await client.query(sql); } finally { await client.end(); }
+}
+
+// La primera vez también crea la base. Varios archivos arrancan a la vez: si otro la creó recién, se sigue de largo
+// (42P04: ya existe; 23505: la estaban creando).
+async function createSchema(schema) {
+  try {
+    await admin(`CREATE SCHEMA ${schema}`);
+  } catch (err) {
+    if (err.code === 'ECONNREFUSED') throw new Error(`Los tests usan Postgres: ${connectionMessage(err)}`);
+    if (err.code !== '3D000') throw err;   // 3D000: la base no existe
+    await admin(`CREATE DATABASE ${pgConfig().database}`, 'postgres').catch((e) => {
+      if (e.code !== '42P04' && e.code !== '23505') throw e;
+    });
+    await admin(`CREATE SCHEMA ${schema}`);
   }
+}
+
+// Crea el schema del archivo y apunta las variables de entorno ahí: las heredan el adaptador, migrate.js y seed.js.
+async function configureTestDb() {
+  const schema = `test_${process.pid}_${Math.random().toString(36).slice(2, 8)}`;
+  await createSchema(schema);
+  Object.assign(process.env, testDbEnv(schema));
+  return schema;
+}
+
+// Cierra las conexiones y borra el schema propio.
+async function cleanupTestDb(schema) {
+  try {
+    await require('../../src/db').pool.end();
+    await admin(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+  } catch (e) { console.error('No se pudo limpiar la base de prueba:', e.message); }
 }
 
 // Solo el adaptador, sin servidor HTTP: para tests unitarios de src/db.
 async function setupTestDb() {
-  const handle = await configureTestDb();
+  const schema = await configureTestDb();
   const db = require('../../src/db');
-  return { db, engine: USE_PG_TESTS ? 'postgres' : 'sqlite', close: () => cleanupTestDb(handle) };
+  return { db, close: () => cleanupTestDb(schema) };
 }
 
 async function setupTestServer({ seed = false } = {}) {
-  const handle = await configureTestDb();
+  const schema = await configureTestDb();
 
   process.env.JWT_SECRET    = 'test_secret_no_usar_en_produccion';
   process.env.PORT          = '0'; // puerto libre asignado por el SO
@@ -115,9 +109,8 @@ async function setupTestServer({ seed = false } = {}) {
 
   return {
     baseUrl: `http://localhost:${port}`,
-    engine: USE_PG_TESTS ? 'postgres' : 'sqlite',
     close: () => new Promise(resolve => {
-      server.close(async () => { await cleanupTestDb(handle); resolve(); });
+      server.close(async () => { await cleanupTestDb(schema); resolve(); });
     }),
   };
 }
@@ -129,4 +122,4 @@ async function waitUntil(cond, ms = 5000) {
   while (!(await cond()) && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
 }
 
-module.exports = { setupTestServer, setupTestDb, pgConfig, USE_PG_TESTS, waitUntil };
+module.exports = { setupTestServer, setupTestDb, createSchema, testDbEnv, admin, waitUntil };

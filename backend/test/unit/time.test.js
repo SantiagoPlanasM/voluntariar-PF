@@ -6,11 +6,11 @@ const { toMillis } = require('../../src/lib/time');
 const UTC = Date.UTC(2026, 8, 29, 12, 30, 45); // 2026-09-29 12:30:45 UTC
 
 describe('toMillis()', () => {
-  test('string de SQLite ("YYYY-MM-DD HH:MM:SS") se interpreta como UTC', () => {
+  test('string sin zona ("YYYY-MM-DD HH:MM:SS") se interpreta como UTC', () => {
     assert.equal(toMillis('2026-09-29 12:30:45'), UTC);
   });
 
-  test('objeto Date (Postgres) devuelve su valor', () => {
+  test('objeto Date (así llegan de la base) devuelve su valor', () => {
     assert.equal(toMillis(new Date(UTC)), UTC);
   });
 
@@ -21,7 +21,7 @@ describe('toMillis()', () => {
     assert.equal(toMillis('2026-09-29 15:30:45+03:00'), UTC);
   });
 
-  test('un string y un Date del mismo instante dan el mismo resultado en ambos motores', () => {
+  test('un string y un Date del mismo instante dan el mismo resultado', () => {
     assert.equal(toMillis('2026-09-29 12:30:45'), toMillis(new Date('2026-09-29T12:30:45Z')));
   });
 

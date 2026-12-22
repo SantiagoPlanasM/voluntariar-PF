@@ -21,7 +21,7 @@ const ROLE_NOT_IN_PROJECT = 'Ese rol no es de este voluntariado';
 
 const APP_URL = process.env.APP_URL || 'http://localhost:5173';
 
-// Libera un cupo sin dejar el contador en negativo (CASE WHEN: compatible SQLite y PG).
+// Libera un cupo sin dejar el contador en negativo.
 const RELEASE_SLOT_SQL = `UPDATE projects SET cupos_ocupados =
           CASE WHEN cupos_ocupados > 0 THEN cupos_ocupados - 1 ELSE 0 END
          WHERE id=$1`;
@@ -39,8 +39,7 @@ const fmtInterview = (r) => ({
   link: r.link, place: r.lugar, note: r.nota, status: INTERVIEW_STATUS[r.estado],
 });
 
-// La entrevista que muestran las listas de postulaciones (§261): la programada si hay; si no, la última. Subconsulta
-// por id (no LATERAL) para que ande igual en SQLite y en Postgres.
+// La entrevista que muestran las listas de postulaciones (§261): la programada si hay; si no, la última.
 const INTERVIEW_COLS = `r.id AS i_id, r.fecha AS i_fecha, r.horario AS i_horario, r.link AS i_link, r.lugar AS i_lugar,
               r.nota AS i_nota, r.estado AS i_estado`;
 const INTERVIEW_JOIN = `LEFT JOIN reuniones r ON r.id = (
@@ -159,7 +158,6 @@ router.get('/my', requireAuth, async (req, res) => {
        ORDER BY e.created_at DESC`,
       [req.user.id]
     );
-    // El EXISTS llega 0/1 en SQLite y boolean en Postgres: siempre boolean para el frontend.
     res.json({ enrollments: enrollments.map((e) => ({ ...withInterview(e), ngo_verified: Boolean(e.ngo_verified) })) });
   } catch (err) {
     console.error('GET /enrollments/my error:', err);

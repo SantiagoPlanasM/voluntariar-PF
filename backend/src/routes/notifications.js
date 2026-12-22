@@ -7,11 +7,8 @@ const { verifiedSql } = require('../lib/ngoValidation');   // T12 (§347): la in
 const inList = (ids) => ids.map((_, i) => `$${i + 1}`).join(',');
 const textId = (v) => (typeof v === 'string' && v ? v : null);
 
-/** `data` de una notificación: texto JSON en SQLite, objeto (JSONB) en Postgres; {} si falta o no se entiende. */
-function dataOf(n) {
-  if (n.data && typeof n.data === 'object') return n.data;
-  try { return JSON.parse(n.data) || {}; } catch { return {}; }
-}
+/** `data` de una notificación: la columna es JSONB, así que llega como objeto; {} si falta. */
+const dataOf = (n) => (n.data && typeof n.data === 'object' ? n.data : {});
 
 /**
  * T12 (§347): la ONG de la que habla cada notificación, para dibujar su insignia. Sale de `data.ngo_id` o, si no,

@@ -24,9 +24,7 @@ describe('Empleados de la empresa (§355)', () => {
     assert.equal(r.status, 200, `login ${email}`);
     return r.body.token;
   };
-  // `data` llega como texto JSON en SQLite y como objeto en Postgres.
-  const notifs = async (token) => (await call('/api/notifications', { token })).body.notifications
-    .map((n) => ({ ...n, data: typeof n.data === 'string' ? JSON.parse(n.data) : n.data }));
+  const notifs = async (token) => (await call('/api/notifications', { token })).body.notifications;
   const row = (empresaId, userId) =>
     db.get('SELECT estado, cargo FROM empresa_voluntarios WHERE empresa_id=$1 AND user_id=$2', [empresaId, userId]);
   let empresaId;

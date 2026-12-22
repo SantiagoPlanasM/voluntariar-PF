@@ -81,7 +81,7 @@ function requireStorage(req, res, next) {
 
 const isoDate = (v) => {
   const ms = toMillis(v);
-  return ms === null ? null : new Date(ms).toISOString();   // string en SQLite, Date en Postgres → siempre ISO
+  return ms === null ? null : new Date(ms).toISOString();
 };
 
 // Participó = inscripción APROBADA (una pendiente no cuenta). La ONG dueña también puede publicar, y desde §295 los
@@ -97,9 +97,9 @@ async function canPostTo(user, project) {
   ));
 }
 
-// Límite de frecuencia sin depender de aritmética de fechas de cada motor: se traen las últimas N
-// publicaciones del usuario y se cuentan las de la última hora con toMillis(). Persiste entre reinicios
-// del servidor. No es estricto bajo concurrencia (dos pedidos simultáneos podrían pasarse por poco).
+// Límite de frecuencia: se traen las últimas N publicaciones del usuario y se cuentan las de la última
+// hora con toMillis(). Persiste entre reinicios del servidor. No es estricto bajo concurrencia (dos
+// pedidos simultáneos podrían pasarse por poco).
 async function recentPostCount(userId) {
   const rows = await db.all('SELECT created_at FROM posts WHERE user_id=$1 ORDER BY created_at DESC LIMIT $2', [userId, POSTS_PER_HOUR]);
   const since = Date.now() - 60 * 60 * 1000;
