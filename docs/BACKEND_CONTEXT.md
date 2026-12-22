@@ -1,7 +1,7 @@
 # BACKEND_CONTEXT.md — Arquitectura del backend
 
 > Arquitectura, bibliotecas, flujos internos y convenciones. Cada endpoint está en `API_CONTEXT.md`; las tablas, en
-> `DATABASE_CONTEXT.md`. Estado al 30/10/2026; la versión larga con historia está en `archivo/contexto-2026-10-30/`.
+> `DATABASE_CONTEXT.md`. Describe el estado actual; la versión larga del 30/10/2026, con la historia, está en `archivo/contexto-2026-10-30/`.
 
 ## 1. Estructura
 
@@ -18,7 +18,7 @@ backend/
 │   ├── routes/           # ver la tabla
 │   └── lib/              # ver la tabla
 └── scripts/
-    ├── migrate.js        # DDL completo (38 tablas) + datos base (categorías, roles, habilidades, FAQs); idempotente
+    ├── migrate.js        # DDL completo + datos base (categorías, roles, habilidades, FAQs); idempotente
     ├── seed.js           # demo idempotente; se niega con NODE_ENV=production
     ├── run-tests-pg.js   # npm run test:pg
     └── vincular-mp-manual.js # vincula a mano una ONG con un vendedor de prueba de Mercado Pago (--solo-ver)
@@ -26,13 +26,16 @@ backend/
 
 | Ruta (`src/routes/`) | Monta en | Contenido |
 |---|---|---|
-| `auth.js` | `/api/auth` | Registro, login, `me`, foto de perfil, borrar la cuenta; monta `authPassword.js` |
+| `auth.js` | `/api/auth` | Registro, login, `me`, foto de perfil, borrar la cuenta; monta `authGoogle.js` y `authPassword.js` |
+| `authGoogle.js` | `/api/auth/google` | Entrar y registrarse con Google |
 | `authPassword.js` | `/api/auth` | Cambiar la contraseña, "¿Olvidaste tu contraseña?" y el aviso por correo |
 | `projects.js` | `/api/projects` | CRUD, búsqueda, comentarios, calificaciones, KPIs, recomendaciones, estado. Exporta `fmt`, `validateProject`, `hasBadWord` |
 | `projectPhoto.js` | `/api/projects` | `PUT /:id/photo` (foto del voluntariado y su encuadre) |
 | `enrollments.js` | `/api/enrollments` | Postulación, aprobación con cupos, horas, entrevistas |
 | `ngos.js` | `/api/ngos` | Perfil, panel, embudo, patrocinios del lado ONG. Exporta `fmtNgo` |
 | `mercadopago.js` | `/api/ngos/me/mercadopago` | Vincular, ver y desvincular la cuenta de la ONG (OAuth) |
+| `ngoValidacion.js` | `/api/ngos/me/validacion` | La ONG pide su validación: CUIT, personería y dos PDF privados |
+| `admin.js` | `/api/admin` | Panel de administración: ver, aprobar y rechazar validaciones |
 | `empresas.js` | `/api/empresas` | Perfil, patrocinios del lado empresa, panel de impacto |
 | `patrocinios.js` | `/api/patrocinios` | Acuerdo negociado: puntos, versiones, aceptación, charla |
 | `ngoTeam.js` | `/api/equipo` | Invitar, aceptar, salir, cambiar rol, panel del miembro |
@@ -45,8 +48,15 @@ backend/
 | `push.js` | `/api/push` | Clave pública y dispositivos con notificaciones push |
 | `notifications.js`, `faqs.js` | `/api/notifications`, `/api/faqs` | Avisos en la app; asistente por palabras clave |
 
+**Errores en un handler `async`:** Express 4 no los atrapa, y uno suelto termina el proceso. Todo va adentro del `try`, también las
+validaciones; lo controla `test/unit/async-handlers.test.js`. Por lo mismo, el WebSocket y las conexiones de Postgres escuchan `error`.
+
 | Biblioteca (`src/lib/`) | Qué hace |
 |---|---|
+| `accounts.js` | Alta de una cuenta (usuario y perfil de su rol), compartida por el registro con contraseña y el de Google |
+| `googleAuth.js` | `verifyCredential`: verifica el ID token de Google. Sin `GOOGLE_CLIENT_ID`, 503 |
+| `ngoValidation.js` | Estados de la validación, `verifiedSql` (la insignia se calcula, no se guarda) y `requireAdmin` |
+| `roleSlots.js` | Cupos por rol: lugares, aprobadas y el bloqueo contra dos aprobaciones a la vez (§360) |
 | `authCommon.js` | `validateEmail/Name/Password` (iguales a las del frontend), `tooMany` (429), `sha256`, `appUrl` |
 | `jwtSecret.js` | `resolveJwtSecret`: único lugar del secreto (obligatorio en producción) |
 | `ngoAccess.js` | Rol sobre una ONG: `owner` / `coordinador` / `comunicador` / `null`; `managedNgoOfEnrollment` |
@@ -71,7 +81,7 @@ backend/
 
 `USE_POSTGRES = process.env.USE_POSTGRES === 'true' || !!process.env.DATABASE_URL`. Misma interfaz en los dos motores: `query`, `run` (devuelve `changes`), `get`, `all`, `transaction`, `type`.
 
-- **Postgres:** `pg.Pool`, con `ssl: { rejectUnauthorized: false }` si hay `DATABASE_URL`. `get()` agrega `LIMIT 1` si falta.
+- **Postgres:** `pg.Pool`, con `ssl: { rejectUnauthorized: false }` si hay `DATABASE_URL`. `get()` agrega `LIMIT 1` si falta. Si la base corta una conexión, la consulta en curso falla y el pool abre otra: el proceso sigue.
 - **SQLite:** `better-sqlite3` síncrono, `journal_mode = WAL`, `foreign_keys = ON`. `translatePg()` cambia `$N` por `?` (con `remapParams`, así que un `$N` se puede repetir), `CURRENT_TIMESTAMP` y `ILIKE`. **No** traduce `json_agg`, `jsonb_build_object`, `FILTER`, `GREATEST`: lo que los necesite se escribe dos veces (como `GET /api/projects`).
 
 ### Transacciones
@@ -110,9 +120,8 @@ const outcome = await db.transaction(async (tx) => {
 |---|---|
 | `requireAuth` | Exige `Authorization: Bearer <token>`; si no verifica, 401. Si el token es de antes de `users.sesiones_desde` (`lib/sessions.js`, una consulta por pedido), 401 "Tu sesión se cerró…". Deja el payload en `req.user` (`{ id, email, role, name, iat_ms, via? }`) |
 | `optionalAuth` | Igual, pero nunca bloquea (endpoints públicos que personalizan si hay sesión); una sesión cerrada cuenta como sin sesión |
-| `signToken(user, { via })` | Firma el JWT con `iat_ms` (§358) y `via: 'google'` si la sesión empezó con Google (lo exige el admin, §356) |
+| `signToken(user, { via })` | Firma el JWT (`JWT_EXPIRES_IN`, 7 días por defecto; el secreto sale de `jwtSecret.js`) con `iat_ms` (§358) y `via: 'google'` si la sesión empezó con Google (lo exige el admin, §356) |
 | `requireRole(...roles)` | Después de `requireAuth`: 401 sin usuario, 403 con otro rol |
-| `signToken(user)` | JWT con `JWT_EXPIRES_IN` (7 días por defecto) y el secreto de `jwtSecret.js` |
 
 **Propiedad del recurso:** se resuelve en la consulta. Si no es de la ONG de la sesión, no hay fila y se responde 404, que no revela si existe:
 

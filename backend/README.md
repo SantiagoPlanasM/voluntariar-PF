@@ -1,11 +1,11 @@
 # Sumate — Backend
 
 API REST + WebSocket de Sumate. Node ≥ 22 y Express 4, con SQL a mano y parámetros `$1, $2…` (sin ORM).
-Usa **SQLite** en desarrollo y tests, y **Postgres** en producción (Render), con un único adaptador en `src/db/index.js`.
+Usa **SQLite** en desarrollo y tests, y **Postgres** en producción (Neon), con un único adaptador en `src/db/index.js`.
 
-> **Este archivo no lista los endpoints a propósito:** la versión anterior tenía 26 y el código tiene 88. La referencia
-> es [`docs/API_CONTEXT.md`](../docs/API_CONTEXT.md) (cada ruta, con cuerpo, respuestas y errores), y la arquitectura
-> está en [`docs/BACKEND_CONTEXT.md`](../docs/BACKEND_CONTEXT.md). Índice de toda la documentación:
+> **Este archivo no lista los endpoints a propósito.** La referencia es
+> [`docs/API_CONTEXT.md`](../docs/API_CONTEXT.md) (cada ruta, con cuerpo, respuestas y errores), y la arquitectura está en
+> [`docs/BACKEND_CONTEXT.md`](../docs/BACKEND_CONTEXT.md). Índice de toda la documentación:
 > [`docs/README.md`](../docs/README.md).
 
 ## Correr en local
@@ -32,18 +32,18 @@ npm run test:pg            # todo en Postgres (necesita uno en localhost:5432)
 ```
 
 Comandos, cobertura y el Postgres en Docker: [`docs/calidad/COMO_CORRER_PRUEBAS.md`](../docs/calidad/COMO_CORRER_PRUEBAS.md).
-Todo cambio se prueba también con `TZ=America/Argentina/Cordoba` (ver `CLAUDE.md`).
+El CI corre las dos bases, en UTC y con `TZ=America/Argentina/Cordoba`; qué correr en local está en `CLAUDE.md`, "Verificación".
 
 ## Estructura
 
 | Carpeta | Qué hay |
 |---|---|
 | `src/index.js` | Arranque: Express, CORS, rutas, manejador de errores y WebSocket |
-| `src/routes/` | Un archivo por recurso (auth, projects, enrollments, ngos, empresas, voluntarios, follows, posts, messages, notifications, donaciones, mercadopago, faqs) |
+| `src/routes/` | Un archivo por recurso (la lista está en `docs/BACKEND_CONTEXT.md`) |
 | `src/db/` | Adaptador SQLite/Postgres y traducción de SQL |
 | `src/lib/` | Pagos (Mercado Pago), archivos (Cloudinary), email (Resend), validaciones, tiempo |
 | `src/middleware/` | Autenticación (JWT) y roles |
-| `src/ws/` | Chat en tiempo real |
+| `src/ws/` | Chat y avisos en tiempo real |
 | `scripts/` | `migrate.js`, `seed.js` y utilidades (por ejemplo, vincular Mercado Pago a mano) |
 | `test/` | `unit/` e `integration/` (contra una base real temporal) |
 

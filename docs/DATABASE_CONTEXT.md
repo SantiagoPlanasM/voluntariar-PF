@@ -1,8 +1,8 @@
 # DATABASE_CONTEXT.md — Esquema de la base
 
 > La única fuente del esquema es `backend/scripts/migrate.js`, que es idempotente (`CREATE TABLE IF NOT EXISTS` y
-> `addColumnIfNotExists`, regla 12). Corre en SQLite (dev y tests) y en PostgreSQL (producción). Estado al 30/10/2026;
-> la versión larga, con la historia de cada columna, está en `archivo/contexto-2026-10-30/`.
+> `addColumnIfNotExists`, regla 12). Corre en SQLite (dev y tests) y en PostgreSQL (producción). Describe el estado actual;
+> la versión larga del 30/10/2026, con la historia de cada columna, está en `archivo/contexto-2026-10-30/`.
 
 ## 0. Tipos según el motor
 
@@ -13,12 +13,12 @@
 | `BOOL` | `INTEGER` (0/1) | `BOOLEAN` (comparar con `true`/`false`) |
 | `JSONB` | `TEXT` | `JSONB` |
 
-- Las 24 tablas con entidad propia usan `id TEXT` (UUID), pero las altas no usan el default: generan el id con `crypto.randomUUID()` y releen por id (regla 23).
-- Las 10 tablas N:M tienen PK compuesta.
-- Las otras 4 tienen otra PK: los dos tokens de un solo uso y `mp_oauth_states`, el hash del código; `ngo_cuentas_mp`, el `ngo_id`.
+- Las tablas con entidad propia usan `id TEXT` (UUID), pero las altas no usan el default: generan el id con `crypto.randomUUID()` y releen por id (regla 23).
+- Las tablas N:M tienen PK compuesta.
+- Cuatro tienen otra PK: los dos tokens de un solo uso y `mp_oauth_states`, el hash del código; `ngo_cuentas_mp`, el `ngo_id`.
 - En SQLite, dos filas del mismo segundo empatan en `created_at`: no usarlo para identificar ni para ordenar estrictamente.
 
-## 1. Tablas (44)
+## 1. Tablas
 
 | Grupo | Tablas |
 |---|---|
@@ -28,7 +28,7 @@
 | Participación | `enrollments`, `reuniones` (entrevistas), `comments`, `ratings` |
 | Social | `ngo_follows`, `project_follows`, `volunteer_follows`, `messages`, `notifications`, `push_subscriptions`, `posts`, `post_media`, `post_likes` |
 | Dinero | `donaciones`, `ngo_cuentas_mp`, `mp_oauth_states` |
-| Patrocinio | `empresa_voluntariados`, `patrocinio_puntos`, `patrocinio_mensajes` |
+| Patrocinio | `empresa_voluntariados`, `patrocinio_puntos`, `patrocinio_mensajes`, `patrocinio_cambios` (historial), `patrocinio_aceptaciones` |
 | Perfil N:M | `ngo_categorias`, `empresa_categorias`, `voluntario_habilidades` |
 | Seguridad | `account_deletion_tokens`, `password_reset_tokens` |
 

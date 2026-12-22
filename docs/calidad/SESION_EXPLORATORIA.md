@@ -84,7 +84,7 @@ Ninguno se corrigió en la sesión (la exploración informa, no arregla). Despu�
 # Sesión de prueba exploratoria #2 (todo el frontend contra `DESIGN.md`)
 
 > Hecha el 12/11/2026 a pedido del usuario. El detalle de cada tanda, con archivo y línea, está en
-> `docs/PLAN_FEBRERO.md` → "Para retomar" → 2a, 2b y 2c. Detalle técnico en `PROJECT_ANALYSIS.md §330`.
+> `docs/archivo/PLAN_FEBRERO_hasta_2026-12-15.md` → "Para retomar" → 2a, 2b y 2c. Detalle técnico en `PROJECT_ANALYSIS.md §330`.
 
 ## 1. Charter
 
@@ -167,4 +167,4 @@ Ninguno se corrigió en la sesión (la exploración informa, no arregla). Despu�
 
 ## 7. Qué se hizo con los hallazgos
 
-Ninguno se corrigió en la sesión. Los 8 defectos quedaron en `REGISTRO_DEFECTOS.md` como D33–D40 (Issues #34–#41). **Después de la sesión:** D33–D36 y D39 se corrigieron el 12/11 (§331) y D37, D38 y D40 el 13/11 (§333): no queda ninguno abierto. La deuda de diseño no se registra como defecto: se arregla por tandas que elige el usuario (`PLAN_FEBRERO.md`, paso 2e).
+Ninguno se corrigió en la sesión. Los 8 defectos quedaron en `REGISTRO_DEFECTOS.md` como D33–D40 (Issues #34–#41). **Después de la sesión:** D33–D36 y D39 se corrigieron el 12/11 (§331) y D37, D38 y D40 el 13/11 (§333): no queda ninguno abierto. La deuda de diseño no se registra como defecto: se arregla por tandas que elige el usuario (`archivo/PLAN_FEBRERO_hasta_2026-12-15.md`, paso 2e).

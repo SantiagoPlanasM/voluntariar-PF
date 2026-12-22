@@ -18,8 +18,8 @@ const router = express.Router();
 // ── PUT /api/auth/me/password ──────────────────────────────────────────────
 // Cambiar la contraseña (§272): la actual tiene que ser la correcta y la nueva cumple las reglas del registro. Una
 // actual equivocada da 400, no 401: el frontend cierra la sesión ante un 401. Límite de intentos fallidos por usuario,
-// para que no se pueda adivinar la actual con una sesión robada. Límite conocido: los JWT ya emitidos (otros
-// dispositivos) siguen valiendo hasta que vencen; no hay revocación de sesiones.
+// para que no se pueda adivinar la actual con una sesión robada. Cierra las demás sesiones de la cuenta (§358): la
+// respuesta trae el token nuevo para seguir en esta.
 const PASSWORD_FAILS_PER_USER = createLimiter({ max: 5, windowMs: 15 * 60 * 1000 });
 
 // Aviso por email de que la contraseña cambió (§278): lo usan PUT /me/password y POST /reset-password, DESPUÉS de
@@ -72,7 +72,7 @@ router.put('/me/password', requireAuth, async (req, res) => {
 // 2) POST /reset-password { token, new_password } (sin sesión): las reglas del registro se validan ANTES de gastar el
 //    código; el código se consume con compare-and-swap (DELETE … y mirar `changes`) en la misma transacción que fija la
 //    contraseña, así dos pedidos a la vez con el mismo link la cambian una sola vez. No inicia sesión.
-// Límite conocido (como en PUT /me/password): los JWT ya emitidos siguen valiendo hasta que vencen.
+// Como PUT /me/password, cierra las sesiones abiertas (§358); acá, todas.
 const RESET_TTL_MS = 60 * 60 * 1000;
 const RESETS_PER_EMAIL = createLimiter({ max: 3, windowMs: 60 * 60 * 1000 });
 const RESETS_PER_IP    = createLimiter({ max: 20, windowMs: 60 * 60 * 1000 });

@@ -1,8 +1,8 @@
 # AI_RULES.md — Reglas para trabajar sobre Sumate
 
-> Obligatorias para cualquier IA o persona que modifique el código. Leer junto con `PROJECT_CONTEXT.md`. Si un pedido
-> choca con una regla, avisar antes de seguir. Los números se citan como "regla N": no renumerar. Versión larga, con
-> la historia de cada regla: `archivo/contexto-2026-10-30/AI_RULES.md`.
+> Obligatorias para cualquier IA o persona que modifique el código. El panorama del proyecto está en `PROJECT_CONTEXT.md`.
+> Si un pedido choca con una regla, avisar antes de seguir. Los números se citan como "regla N": no renumerar. Versión
+> larga, con la historia de cada regla: `archivo/contexto-2026-10-30/AI_RULES.md`.
 
 ## Base
 

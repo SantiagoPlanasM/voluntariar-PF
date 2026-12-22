@@ -1,8 +1,8 @@
 # API_CONTEXT.md — API REST de Sumate
 
-> Base: `http://localhost:3001/api` (local) · `https://voluntariar-api.onrender.com/api` (prod; `VITE_API_URL`).
+> Base: `http://localhost:3001/api` (local) · `https://voluntariar-api-lxq7.onrender.com/api` (prod; `VITE_API_URL`).
 > JSON siempre. Errores: `{ "error": "mensaje en español" }` con su código. "Auth" = `Authorization: Bearer <jwt>`;
-> "opcional" = funciona sin token y personaliza con uno válido. Estado al 30/10/2026; la versión larga, con la
+> "opcional" = funciona sin token y personaliza con uno válido. Describe el estado actual; la versión larga del 30/10/2026, con la
 > historia de cada endpoint, está en `archivo/contexto-2026-10-30/API_CONTEXT.md`.
 
 **Convenciones comunes**
@@ -49,7 +49,7 @@
 | GET | `/api/empresas`, `/api/empresas/:id` | No | — |
 | GET, PUT · GET | `/api/empresas/me` · `/me/dashboard` | Sí | company |
 | GET, POST · DELETE | `/api/empresas/me/patrocinios` · `/me/patrocinios/:projectId` | Sí | company |
-| GET | `/api/patrocinios/:empresaId/:projectId` | Sí | una de las partes |
+| GET | `/api/patrocinios/:empresaId/:projectId`, `…/historial` | Sí | una de las partes |
 | POST | `…/cambios`, `…/aceptar`, `…/rechazar`, `…/mensajes` | Sí | una de las partes |
 | GET, POST · PATCH, DELETE | `/api/equipo/miembros` · `/miembros/:userId` | Sí | ngo |
 | GET · POST · DELETE | `/api/equipo/mias` · `/mias/:ngoId/aceptar` · `/mias/:ngoId` | Sí | volunteer |
@@ -124,7 +124,6 @@
   - 400 si la nueva no cumple las reglas, o "La nueva contraseña tiene que ser distinta de la actual".
   - 429 tras 5 intentos fallidos en 15 minutos por usuario.
 - **200:** `{ message: "Contraseña actualizada", token }`. Cierra las demás sesiones (§358): esta sigue con el `token` nuevo, que conserva `via: 'google'` si la sesión era de Google. Después avisa por mail ("Tu contraseña de Sumate cambió").
-- Los JWT ya emitidos siguen valiendo: no hay revocación.
 
 ### Borrar la cuenta
 - **`POST /me/delete-request`** (con sesión): manda el link `APP_URL/cuenta/borrar?token=…`, que vence en 1 hora y es de un solo uso. Se guarda solo el sha256 y un pedido nuevo invalida el anterior.
@@ -603,14 +602,14 @@ Solo cuentan los activos. Editar voluntariados, KPIs, Mercado Pago, patrocinios 
   - `unread`: el total sin leer, contado en SQL.
 - **`PATCH /:id/read`** → `{ message: 'Marcada como leída' }`. Una notificación ajena o inexistente da 200 sin tocar nada.
 - **`PATCH /read-all`** → `{ message: 'Todas marcadas como leídas' }`.
+- **Al instante:** cada notificación que se crea le avisa a su destinatario por el WebSocket (ver arriba), si tiene una conexión abierta. Sin conexión no se pierde nada: queda guardada y se ve al pedir la lista.
+
 ### Push (`routes/push.js`, §365)
 - **`GET /api/push/key`** → `{ key }`: la clave pública VAPID, o `null` si el servidor no tiene las dos claves (el frontend no ofrece la opción).
 - **`POST /api/push/subscriptions`**: el cuerpo es `PushSubscription.toJSON()` (`{ endpoint, keys: { p256dh, auth } }`). **201** `{ message }`.
   - 503 sin claves en el servidor · 400 si las claves no miden 65 y 16 bytes o el `endpoint` no es de un servicio de push conocido (`PUSH_HOSTS` en `lib/push.js`: el servidor le pega a esa URL, así que sin la lista sería un SSRF).
   - Un `endpoint` repetido no se duplica: queda a nombre de quien lo manda. Hasta 10 dispositivos por cuenta; sale el más viejo.
 - **`DELETE /api/push/subscriptions`** `{ endpoint }` → 200, exista o no; solo borra si es de quien lo pide.
-
-- **Al instante:** cada notificación que se crea le avisa a su destinatario por el WebSocket (ver arriba), si tiene una conexión abierta. Sin conexión no se pierde nada: queda guardada y se ve al pedir la lista.
 
 ## FAQs (`routes/faqs.js`; sin IA)
 

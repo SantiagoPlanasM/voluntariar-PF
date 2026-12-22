@@ -1,7 +1,7 @@
 # FRONTEND_CONTEXT.md — Frontend (React + Vite)
 
 > Estructura, rutas, pantallas y convenciones. El diseño visual está en `DESIGN.md`; el contrato con el backend, en
-> `API_CONTEXT.md`. Estado al 30/10/2026; la versión larga con historia está en `archivo/contexto-2026-10-30/`.
+> `API_CONTEXT.md`. Describe el estado actual; la versión larga del 30/10/2026, con la historia, está en `archivo/contexto-2026-10-30/`.
 
 ## 1. Arquitectura
 
@@ -62,7 +62,7 @@ frontend/src/
 | `/messages`, `/messages/:userId`, `/messages/asistente` (y los mismos en `/ngo/…`, `/company/…`) | `MessagesScreen`, `ChatThread`, `AssistantScreen` | con sesión |
 | `/profile` | `VolunteerProfile` (con `TeamSection`, ancla `#equipos`, y `CompanySection`, ancla `#empresas`) | volunteer |
 | `/volunteer/:id`, `/ngo/:id`, `/company/:id` | perfiles públicos | público |
-| `/settings` | `SettingsScreen`: CV, Mercado Pago (link), "En este dispositivo" (instalar la app y notificaciones push), tema, contraseña, Equipos/Acceso del equipo, Validación de la ONG, el panel de admin (con `isAdmin`), privacidad, cerrar sesión y borrar la cuenta | con sesión |
+| `/settings` | `SettingsScreen`: CV, Mercado Pago (link), "En este dispositivo" (`DeviceSection`: instalar la app y notificaciones push), tema, contraseña, Equipos/Acceso del equipo, Validación de la ONG, el panel de admin (con `isAdmin`), privacidad, cerrar sesión y borrar la cuenta | con sesión |
 | `/admin/validaciones` | `AdminValidations` (panel de administración) | con sesión; la API exige `ADMIN_EMAILS` y sesión con Google (403 → "solo para el equipo de Sumate", o "cerrá sesión y entrá con Google" si el mail es de admin) |
 | `/equipo/:ngoId` | `TeamPanel` | miembro activo |
 | `/equipo/:ngoId/project/:projectId` | `NGOProjectDetail team` (sin editar, Impacto ni estado) | coordinación |
@@ -162,7 +162,7 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
   - Botones "Editar" e "Impacto" (va a `NGOKPIs`), y "Estado del voluntariado": Finalizar y Cancelar con `useConfirm`; "Volver a activar" sin confirmación.
   - Con `?postulacion=<id>`, resalta esa fila, la lleva a la vista y abre el formulario de la entrevista.
 - **`InterviewPanel`:** agendar, reprogramar, cancelar o marcar realizada (`interviewPassed`, en UTC-3). Los mensajes del backend se muestran tal cual.
-- **`NGOOwnProfile`:** edita el perfil, con CUIT y "Link a balances y documentos". Incluye `MercadoPagoAccountSection` (ancla `#mercadopago`; vincular, volver a vincular o desvincular, con confirmación en la página).
+- **`NGOOwnProfile`:** edita el perfil, con CUIT y "Link a balances y documentos". Incluye `MercadoPagoAccountSection` (de `MercadoPagoAccount.tsx`; ancla `#mercadopago`; vincular, volver a vincular o desvincular, con confirmación en la página).
 - **`NGOTransparency`:** muestra los datos con "Los carga la organización; Sumate no los verifica".
 - **`MercadoPagoReturn`:** manda `code` y `state` **una sola vez** (un ref la protege de StrictMode).
 - **`NGOTeam`:** invita, cambia el rol o saca. Se llega por "Equipo" en la barra lateral (escritorio), por el acceso del Panel y por Configuración.

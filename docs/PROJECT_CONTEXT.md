@@ -1,7 +1,8 @@
 # PROJECT_CONTEXT.md — Sumate
 
-> Documento maestro: leer primero. Cada capa se detalla en `BACKEND_CONTEXT.md`, `API_CONTEXT.md`,
-> `DATABASE_CONTEXT.md` y `FRONTEND_CONTEXT.md`; las reglas de trabajo están en `AI_RULES.md`. Estado al 4/11/2026.
+> Panorama para quien llega por primera vez. Cada capa se detalla en `BACKEND_CONTEXT.md`, `API_CONTEXT.md`,
+> `DATABASE_CONTEXT.md` y `FRONTEND_CONTEXT.md`; las reglas de trabajo están en `AI_RULES.md`; el estado de producción y lo
+> que falta, en `PLAN_FEBRERO.md`.
 
 ## Qué es
 
@@ -9,9 +10,11 @@
 
 | Rol | Qué hace |
 |---|---|
-| `volunteer` | Explora (lista, mapa, "Para vos"), se postula (con teléfono opcional), ve sus participaciones, horas y certificados, comenta y califica, sigue ONG, proyectos y voluntarios, sube su CV privado, dona, chatea. Puede ser **miembro del equipo** de una o varias ONG |
-| `ngo` | Publica y edita voluntariados (foto con encuadre, cupos, roles, requisitos, lugar en el mapa), aprueba o rechaza postulaciones, agenda entrevistas, carga horas, ve KPIs y el embudo, publica Momentos, vincula Mercado Pago, negocia patrocinios, muestra datos de transparencia e invita a su equipo (coordinación o comunicación) |
-| `company` | Propone y negocia patrocinios con las ONG (acuerdo por puntos y versiones), tiene un panel de impacto y figura como patrocinadora en público |
+| `volunteer` | Explora (lista, mapa, "Para vos"), se postula (con teléfono opcional), ve sus participaciones, horas y certificados, comenta y califica, sigue ONG, proyectos y voluntarios, sube su CV privado, dona, chatea. Puede ser **miembro del equipo** de una o varias ONG y figurar como **empleado** de una empresa |
+| `ngo` | Publica y edita voluntariados (foto con encuadre, cupos por rol, requisitos, lugar en el mapa, a qué se destina el dinero), aprueba o rechaza postulaciones (de a una o en lote), agenda entrevistas, carga horas, ve KPIs y el embudo, publica Momentos, vincula Mercado Pago, negocia patrocinios, muestra datos de transparencia, pide su validación (CUIT y documentos) e invita a su equipo (coordinación o comunicación) |
+| `company` | Propone y negocia patrocinios con las ONG (acuerdo por puntos y versiones), tiene un panel de impacto, suma a sus empleados y figura como patrocinadora en público |
+
+El **admin** no es un rol: son los mails de `ADMIN_EMAILS` que entraron con Google. Decide las validaciones de ONG.
 
 Cualquier visitante puede explorar sin cuenta (`optionalAuth`).
 
@@ -21,21 +24,21 @@ Monorepo con dos paquetes npm (`backend/`, `frontend/`) y `render.yaml` para Ren
 
 ```
 React 18 SPA (Vite, React Router 7, Tailwind 4) ── lib/api.ts (fetch + JWT) ──► Express 4 (Node ≥22)
-                                               ◄── WebSocket (chat) ──────────  ws, mismo JWT
+                                               ◄── WebSocket (chat y avisos) ─  ws, mismo JWT
 Express ── adaptador dual (src/db/index.js) ──► SQLite (dev y tests) | PostgreSQL (prod)
-        ── servicios externos ──► Cloudinary (archivos), Resend (correo), Mercado Pago (pagos)
+        ── servicios externos ──► Cloudinary (archivos), Resend (correo), Mercado Pago (pagos), Google (ingreso), Web Push
 ```
 
-- **Backend:** rutas en `/api/auth`, `/projects` (y la foto en `projectPhoto.js`), `/enrollments`, `/ngos` (y `/ngos/me/mercadopago`), `/empresas`, `/voluntarios`, `/follows`, `/messages`, `/posts`, `/notifications`, `/faqs`, `/donaciones`, `/patrocinios`, `/equipo`. Bibliotecas en `src/lib/` (ver `BACKEND_CONTEXT.md`).
-- **Base:** **38 tablas**, todas en `backend/scripts/migrate.js` (idempotente). `seed.js` carga datos de demo con ids legibles (`user-vol-1`, `ngo-1`).
-- **Frontend:** un layout único, `app/layout/AppShell.tsx` (barra inferior en el celular, lateral en escritorio), usado por `Root` (`/`), `NGOLayout` (`/ngo/*`) y `CompanyLayout` (`/company/*`), estos dos con `RequireRole`. Pantallas en `app/components/`, kit en `app/ui/`, lógica pura en `app/volunteering/` y `app/team/`. Estado global: solo `AuthContext` y `ChatContext`.
+- **Backend:** rutas en `/api/auth`, `/projects` (y la foto en `projectPhoto.js`), `/enrollments`, `/ngos` (y `/ngos/me/mercadopago`, `/ngos/me/validacion`), `/admin`, `/empresas`, `/empleados`, `/voluntarios`, `/follows`, `/messages`, `/posts`, `/notifications`, `/push`, `/faqs`, `/donaciones`, `/patrocinios`, `/equipo`. Bibliotecas en `src/lib/` (ver `BACKEND_CONTEXT.md`).
+- **Base:** todo el esquema está en `backend/scripts/migrate.js` (idempotente). `seed.js` carga datos de demo con ids legibles (`user-vol-1`, `ngo-1`).
+- **Frontend:** un layout único, `app/layout/AppShell.tsx` (barra inferior en el celular, lateral en escritorio), usado por `Root` (`/`), `NGOLayout` (`/ngo/*`) y `CompanyLayout` (`/company/*`), estos dos con `RequireRole`. Pantallas en `app/components/`, kit en `app/ui/`, lógica pura en `app/volunteering/` y `app/team/`, PWA en `src/pwa/`. Estado global: solo `AuthContext` y `ChatContext`.
 
 ## Stack
 
 | Capa | Tecnologías |
 |---|---|
-| Backend | Express 4.19, `jsonwebtoken` 9, `bcryptjs` 2.4, `better-sqlite3` 13 (binarios precompilados; `backend/.npmrc` con `ignore-scripts=true`), `pg` 8, `multer` 2 (subidas), `ws` 8 (chat), `google-auth-library` 11.3.1 (login con Google, versión fija), `cors`, `dotenv`. Sin devDependencies: tests con `node:test`, recarga con `node --watch` |
-| Frontend | React 18.3, React Router 7.13, Vite 6, Tailwind 4.1, `lucide-react`, `leaflet` (mapas con OpenStreetMap). TypeScript 7 con `strict` (`npm run typecheck`; Vite no chequea tipos). Vitest 5 + Testing Library 16 |
+| Backend | Express 4.19, `jsonwebtoken` 9, `bcryptjs` 2.4, `better-sqlite3` 13 (binarios precompilados; `backend/.npmrc` con `ignore-scripts=true`), `pg` 8, `multer` 2 (subidas), `ws` 8 (chat y avisos), `web-push` 4 (notificaciones push), `google-auth-library` 11.3.1 (login con Google, versión fija), `cors`, `dotenv`. Sin devDependencies: tests con `node:test`, recarga con `node --watch-path=./src` |
+| Frontend | React 18.3, React Router 7, Vite 6, Tailwind 4.1, `lucide-react`, `leaflet` (mapas con OpenStreetMap). TypeScript 7 con `strict` (`npm run typecheck`; Vite no chequea tipos). Vitest 5 + Testing Library 16 |
 | Infra | Render (API y sitio estático gratis) y Postgres 18 en Neon (gratis, no vence). CI y deploy en GitHub Actions; SonarCloud |
 
 **No se usa** (regla 18): ORM, migraciones versionadas, Redux/Zustand, React Query, linter.
@@ -50,10 +53,11 @@ Express ── adaptador dual (src/db/index.js) ──► SQLite (dev y tests) |
 
 ## Sesión y permisos
 
-- `POST /api/auth/register` y `/login` devuelven `{ token, user }`. JWT de 7 días (`JWT_EXPIRES_IN`), sin refresh ni revocación: cerrar sesión borra el token del navegador (`localStorage`, `v_token`). El secreto sale solo de `src/lib/jwtSecret.js`.
+- `POST /api/auth/register`, `/login` y `/google` devuelven `{ token, user }` (`/google`, con un mail sin cuenta, pide antes el rol). JWT de 7 días (`JWT_EXPIRES_IN`), sin refresh. Cerrar sesión borra el token del navegador (`localStorage`, `v_token`). Cambiar o recuperar la contraseña, o vincular Google a una cuenta con contraseña, **cierra las sesiones anteriores** (`users.sesiones_desde`, `src/lib/sessions.js`). El secreto sale solo de `src/lib/jwtSecret.js`.
 - Al cargar, `AuthContext` revalida con `GET /api/auth/me` y cierra la sesión solo ante 401 o 404 (no ante un 502 de Render dormido).
 - `middleware/auth.js`: `requireAuth`, `optionalAuth`, `requireRole(rol)`. La propiedad de cada recurso se verifica en el endpoint (`WHERE ... AND ngo_id = $n`).
 - **Equipo de la ONG:** `src/lib/ngoAccess.js` decide qué puede hacer sobre una ONG su cuenta o un miembro (`ngo_miembros`, roles coordinación y comunicación). Editar voluntariados, Mercado Pago y patrocinios es solo de la cuenta de la ONG.
+- **Admin:** `requireAdmin` (`src/lib/ngoValidation.js`) pide un mail de `ADMIN_EMAILS` y una sesión iniciada con Google.
 - Las guardas de la UI (`RequireRole`) son cosméticas: la autorización real está en el backend (regla 15).
 
 ## Riesgos y deuda conocidos

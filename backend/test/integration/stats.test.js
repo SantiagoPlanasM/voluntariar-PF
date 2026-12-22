@@ -2,7 +2,7 @@
 //
 // GET /api/stats (§129): los números de la portada (PublicFeed) estaban fijos en el código ("24 proyectos
 // activos", "2.4k voluntarios", "12 ONGs aliadas") y en producción, con la base vacía, mentían. Ahora salen de la
-// base. Ojo con Postgres: COUNT llega como string y tiene que salir como número (CLAUDE.md, trampas).
+// base. Ojo con Postgres: COUNT llega como string y tiene que salir como número (regla 13).
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { setupTestServer } = require('./helpers');

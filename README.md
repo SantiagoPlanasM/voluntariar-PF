@@ -36,7 +36,7 @@ Sumate es una plataforma web que permite:
 - **Momentos:** fotos de las jornadas, con "me gusta", de quien participó o de la ONG
 - **Mensajes:** chat en tiempo real y un **Asistente** de preguntas frecuentes (sin IA)
 - **Perfiles con foto y CV:** el CV es un PDF privado, que solo abren las ONG donde la persona se postuló, con un link que vence
-- **Notificaciones** que llevan a su pantalla, **tema claro u oscuro**, y **privacidad**: "Privacidad y términos" y "Borrar mi cuenta" en Configuración, con confirmación por email
+- **Notificaciones** que llevan a su pantalla (también push, y la app se puede instalar en el celular), **tema claro u oscuro**, y **privacidad**: "Privacidad y términos" y "Borrar mi cuenta" en Configuración, con confirmación por email
 
 ### Roles del sistema
 
@@ -68,13 +68,14 @@ Sumate es una plataforma web que permite:
 | pg / better-sqlite3 | PostgreSQL en producción, SQLite en desarrollo y tests |
 | jsonwebtoken + bcryptjs | Sesión con JWT y hash de contraseñas |
 | multer | Subida de archivos (fotos y CV) |
-| ws | Chat en tiempo real (WebSocket) |
+| ws | Chat y avisos en tiempo real (WebSocket) |
+| google-auth-library · web-push | Iniciar sesión con Google y notificaciones push |
 
 **Integraciones, por su API REST y sin SDK:** Mercado Pago (pagos y OAuth del marketplace), Cloudinary (fotos y CV privados) y Resend (emails).
 
 ### Base de datos
 - **Local y tests:** SQLite (archivo generado automáticamente)
-- **Producción:** PostgreSQL (Render)
+- **Producción:** PostgreSQL 18 (Neon)
 
 El adaptador de `backend/src/db/index.js` cambia según `USE_POSTGRES` y traduce las diferencias entre los dos motores.
 
@@ -98,14 +99,14 @@ El adaptador de `backend/src/db/index.js` cambia según `USE_POSTGRES` y traduce
 │ /ngos /empresas /voluntarios         │      └──────────────────────┘
 │ /follows /posts /messages            │
 │ /notifications /donaciones /faqs     │
-│ /patrocinios /equipo                 │
-│ /ngos/me/mercadopago · /ws (chat)    │
+│ /patrocinios /equipo /empleados      │
+│ /push /admin · /ws (chat y avisos)   │
 └──────────────┬───────────────────────┘
                │ SQL
                ▼
 ┌──────────────────────────────────────┐
 │ SQLite (local) · PostgreSQL (prod)   │
-│ 38 tablas                            │
+│ esquema en scripts/migrate.js        │
 └──────────────────────────────────────┘
 ```
 
@@ -115,7 +116,7 @@ El adaptador de `backend/src/db/index.js` cambia según `USE_POSTGRES` y traduce
 
 ```
 voluntariar-PF/
-├── render.yaml                     ← Servicios de Render (API, sitio y base)
+├── render.yaml                     ← Servicios de Render (API y sitio)
 ├── .github/workflows/              ← ci.yml (tests, cobertura, SonarCloud), deploy.yml (deploy + smoke + E2E), load.yml (k6)
 ├── load/                           ← Pruebas de carga con k6 (stress, sostenido, producción)
 ├── docs/                           ← Documentación (índice en docs/README.md)
@@ -166,7 +167,7 @@ cd backend
 npm install
 
 cp .env.example .env       # sirve como está para desarrollo
-npm run db:reset           # 38 tablas + datos base + usuarios y proyectos de prueba
+npm run db:reset           # tablas + datos base + usuarios y proyectos de prueba
 npm run dev                # → API en http://localhost:3001
 ```
 
@@ -225,9 +226,9 @@ npm run build
 
 ## Calidad y CI/CD
 
-Al 31/10/2026 (CI de `f4e2995`): **1092 tests de backend en SQLite y 1094 en PostgreSQL** (en UTC y con la zona horaria
-de Córdoba; el conteo incluye `helpers.js`, que no es un test), **1213 de frontend**, cobertura de líneas del 94,19 % y
-del 93,40 %, SonarCloud con 0 issues abiertas y `npm audit` en 0. El informe del TP quedó congelado en el corte del CI #41.
+Más de **1400 tests de backend**, que corren en SQLite y en PostgreSQL, en UTC y con la zona horaria de Córdoba, y más de
+**1800 de frontend**. Cobertura por encima del 90 %, SonarCloud con quality gate y 0 issues abiertas, y `npm audit` en 0
+(diciembre de 2026). El informe del TP quedó congelado en el corte del CI #41.
 
 - **CI** (`.github/workflows/ci.yml`, en cada push): tipos y build del frontend, todas las suites, cobertura con umbral,
   SonarCloud con quality gate y `npm audit`.
@@ -249,8 +250,9 @@ La API corre `npm run db:migrate && npm start` al arrancar.
 
 - **El auto-deploy de Render está apagado.** Despliega `deploy.yml` con los deploy hooks de los dos servicios
   (secrets `RENDER_DEPLOY_HOOK_API` y `RENDER_DEPLOY_HOOK_WEB`), y el E2E usa sus propios secrets de la cuenta de prueba.
-- **Las variables secretas** (`sync: false` en `render.yaml`) se cargan en el panel de cada servicio: `RESEND_API_KEY`,
-  las tres `CLOUDINARY_*` y las de Mercado Pago (ver la tabla de abajo).
+- **Las variables secretas** (`sync: false` en `render.yaml`) se cargan en el panel de cada servicio: `DATABASE_URL`,
+  `RESEND_API_KEY`, las tres `CLOUDINARY_*` y las de Mercado Pago. También van en el panel, aunque no figuran en
+  `render.yaml`, `ADMIN_EMAILS` y las de push (ver la tabla de abajo).
 
 ### ⚠️ Plan gratuito de Render
 
@@ -284,6 +286,9 @@ La API corre `npm run db:migrate && npm start` al arrancar.
 | `MP_TOKEN_KEY` | opcional | Clave (32 bytes en base64) para cifrar los tokens de las ONG. **Tiene que ser la misma en Render y en el `.env` local** |
 | `MP_CLIENT_ID`, `MP_CLIENT_SECRET`, `MP_OAUTH_REDIRECT_URI` | opcionales | OAuth para que cada ONG vincule su cuenta (hecho, sin probar en vivo) |
 | `GOOGLE_CLIENT_ID` | opcional (sin él, no hay login con Google) | ID de cliente de OAuth de Google (no es secreto; el mismo que `VITE_GOOGLE_CLIENT_ID`) |
+| `ADMIN_EMAILS` | opcional (sin ella, no hay admin) | Mails que deciden la validación de las ONG, separados por coma. Solo cuentan si entraron con Google |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | opcionales (sin las dos, no hay push) | Firman las notificaciones push. Cambiarlas obliga a activar de nuevo |
+| `VAPID_SUBJECT` | opcional | Contacto que ven los servicios de push; por defecto, `APP_URL` |
 
 ### Frontend (`frontend/.env`)
 
@@ -301,39 +306,43 @@ Cada ruta, con su autenticación, cuerpo, respuestas y errores, está en [`docs/
 
 | Prefijo | Archivo | Qué hace |
 |---|---|---|
-| `/api/auth` | `routes/auth.js`, `routes/authPassword.js` | Registro, login, perfil propio, foto, borrar la cuenta, cambiar y recuperar la contraseña |
+| `/api/auth` | `routes/auth.js`, `routes/authGoogle.js`, `routes/authPassword.js` | Registro, login (también con Google), perfil propio, foto, borrar la cuenta, cambiar y recuperar la contraseña |
 | `/api/projects` | `routes/projects.js`, `routes/projectPhoto.js` | Voluntariados: listado y búsqueda, detalle, alta y edición, foto, comentarios, reseñas, recomendaciones, KPIs |
 | `/api/enrollments` | `routes/enrollments.js` | Inscripciones: postularse, cancelar, aceptar o rechazar (ONG), entrevistas y certificar horas (ONG) |
-| `/api/ngos` | `routes/ngos.js` | Perfil de ONG, panel, fichas de empleados (sin uso desde el equipo) |
+| `/api/ngos` | `routes/ngos.js` | Perfil de ONG, panel, propuestas de patrocinio |
 | `/api/ngos/me/mercadopago` | `routes/mercadopago.js` | Vincular y desvincular la cuenta de Mercado Pago de la ONG |
+| `/api/ngos/me/validacion` | `routes/ngoValidacion.js` | Pedir la validación de la ONG |
+| `/api/admin` | `routes/admin.js` | Aprobar o rechazar validaciones (mails de `ADMIN_EMAILS`) |
 | `/api/empresas` | `routes/empresas.js` | Perfil de empresa, panel |
 | `/api/patrocinios` | `routes/patrocinios.js` | Acuerdo de patrocinio: puntos de cada parte, charla y aceptación por versión |
 | `/api/equipo` | `routes/ngoTeam.js` | Equipo de la ONG: invitar, aceptar, roles y panel del miembro |
+| `/api/empleados` | `routes/companyEmployees.js` | Empleados de la empresa: invitar, aceptar, cargo y horas |
 | `/api/voluntarios` | `routes/voluntarios.js` | Perfil de voluntario, habilidades, CV |
 | `/api/follows` | `routes/follows.js` | Seguir ONG, voluntariados y voluntarios; el Inicio |
 | `/api/posts` | `routes/posts.js` | Momentos: publicar fotos, "me gusta", moderación |
 | `/api/messages` | `routes/messages.js` | Chat (REST); los mensajes nuevos llegan por WebSocket en `/ws` |
 | `/api/notifications` | `routes/notifications.js` | Notificaciones y no leídas |
+| `/api/push` | `routes/push.js` | Dispositivos con notificaciones push |
 | `/api/donaciones` | `routes/donaciones.js` | Donar con Mercado Pago, la vuelta del pago y el aviso (webhook) |
 | `/api/faqs` | `routes/faqs.js` | El Asistente de preguntas frecuentes |
-| `/api/categorias`, `/api/roles`, `/api/habilidades` | `src/index.js` | Catálogos |
+| `/api/categorias`, `/api/roles`, `/api/habilidades`, `/api/stats` | `src/index.js` | Catálogos y cifras de la portada |
 | `/health` | `src/index.js` | Estado y commit desplegado |
 
 ---
 
 ## Base de datos
 
-**38 tablas**, creadas por `scripts/migrate.js`, que también agrega columnas e índices y actualiza los datos base sin
-borrar nada. Detalle de cada tabla y columna: [`docs/DATABASE_CONTEXT.md`](docs/DATABASE_CONTEXT.md).
+Las tablas las crea `scripts/migrate.js`, que también agrega columnas e índices y actualiza los datos base sin borrar
+nada. Detalle de cada tabla y columna: [`docs/DATABASE_CONTEXT.md`](docs/DATABASE_CONTEXT.md).
 
 | Grupo | Tablas |
 |---|---|
-| Usuarios y perfiles | `users`, `voluntarios`, `ngos`, `empresas`, `ngo_miembros`, `empleados`, `account_deletion_tokens`, `password_reset_tokens` |
+| Usuarios y perfiles | `users`, `voluntarios`, `ngos`, `empresas`, `ngo_miembros`, `empresa_voluntarios`, `ngo_validaciones`, `empleados` (sin uso), `account_deletion_tokens`, `password_reset_tokens` |
 | Catálogos | `categorias`, `habilidades`, `roles`, `faqs` |
-| Voluntariados | `projects`, `requisitos`, `kpis`, `enrollments`, `comments`, `ratings`, `reuniones` |
+| Voluntariados | `projects`, `requisitos`, `kpis`, `project_destinos`, `enrollments`, `comments`, `ratings`, `reuniones` |
 | Plata | `donaciones`, `ngo_cuentas_mp`, `mp_oauth_states` |
-| Patrocinio | `empresa_voluntariados`, `patrocinio_puntos`, `patrocinio_mensajes` |
-| Social | `posts`, `post_media`, `post_likes`, `messages`, `notifications` |
+| Patrocinio | `empresa_voluntariados`, `patrocinio_puntos`, `patrocinio_mensajes`, `patrocinio_cambios`, `patrocinio_aceptaciones` |
+| Social | `posts`, `post_media`, `post_likes`, `messages`, `notifications`, `push_subscriptions` |
 | Relaciones N:M | `ngo_categorias`, `empresa_categorias`, `project_categorias`, `project_roles`, `voluntario_habilidades`, `ngo_follows`, `project_follows`, `volunteer_follows` |
 
 ---

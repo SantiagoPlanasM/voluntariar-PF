@@ -85,7 +85,7 @@ app.get('/api/habilidades', async (_, res) => {
 });
 
 // Números de la portada (PublicFeed). Antes estaban fijos en el frontend y mentían (§129).
-// COUNT llega como string en Postgres: Number(x) || 0 (CLAUDE.md, trampas).
+// COUNT llega como string en Postgres: Number(x) || 0 (regla 13).
 app.get('/api/stats', async (_, res) => {
   try {
     const row = await db.get(

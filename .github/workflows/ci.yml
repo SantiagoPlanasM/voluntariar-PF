@@ -120,7 +120,7 @@ jobs:
         if: always()
         run: |
           {
-            echo "### Backend · Postgres 16 · $TZ"
+            echo "### Backend · Postgres 18 · $TZ"
             echo '```'
             grep -E '^# (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms) ' reports/tap.txt || echo 'sin reporte TAP'
             echo '```'
