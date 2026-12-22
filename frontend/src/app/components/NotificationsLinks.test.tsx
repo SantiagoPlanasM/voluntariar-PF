@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { notificationHref } from './NotificationsScreen';
 
-const n = (type: string, data?: unknown) => ({ type, data: data === undefined ? null : (typeof data === 'string' ? data : JSON.stringify(data)) });
+const n = (type: string, data: Record<string, unknown> | null = null) => ({ type, data });
 
 describe('notificationHref', () => {
   it('una solicitud de inscripción lleva al voluntariado en el panel de la ONG', () => {
@@ -34,7 +34,8 @@ describe('notificationHref', () => {
   });
   it('sin ids o con datos rotos no inventa un destino', () => {
     expect(notificationHref(n('new_follower', {}))).toBeNull();
-    expect(notificationHref(n('new_enrollment', 'no es json'))).toBe('/ngo/dashboard');
+    expect(notificationHref(n('new_enrollment'))).toBe('/ngo/dashboard');
+    expect(notificationHref(n('new_enrollment', { project_id: 5 }))).toBe('/ngo/dashboard');
     expect(notificationHref(n('algo_nuevo', { project_id: 'p1' }))).toBeNull();
     // La invitación al equipo lleva a "Equipos" en el perfil (antes, a Configuración: §296); al dueño, quien se
     // sumó lo lleva a su equipo.
@@ -47,9 +48,6 @@ describe('notificationHref', () => {
   });
   it('escapa el id para que no rompa la ruta', () => {
     expect(notificationHref(n('new_enrollment', { project_id: 'a/b' }))).toBe('/ngo/dashboard/project/a%2Fb');
-  });
-  it('acepta `data` ya parseado (objeto)', () => {
-    expect(notificationHref({ type: 'new_follower', data: { follower_id: 'u3' } })).toBe('/volunteer/u3');
   });
 });
 

@@ -138,13 +138,13 @@ describe('formatTime', () => {
     new Date(utcMs).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
   const T_1530_UTC = Date.UTC(2026, 7, 10, 15, 30);
 
-  // En Postgres `created_at` llega como Date y viaja como ISO con "Z". Antes formatTime le pegaba otra "Z"
+  // `created_at` viaja como ISO con "Z". Antes formatTime le pegaba otra "Z"
   // ("...000ZZ") y cada burbuja del chat mostraba "Invalid Date" (REVISION.md F1).
-  test('acepta ISO 8601 con Z y milisegundos (lo que manda el chat en Postgres)', () => {
+  test('acepta ISO 8601 con Z y milisegundos (lo que manda el chat)', () => {
     expect(formatTime('2026-08-10T15:30:00.000Z')).toBe(hora(T_1530_UTC));
   });
 
-  test('el formato viejo sin zona se toma como UTC (lo que manda SQLite)', () => {
+  test('una fecha sin zona se toma como UTC', () => {
     expect(formatTime('2026-08-10 15:30:00')).toBe(hora(T_1530_UTC));
   });
 

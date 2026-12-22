@@ -1,7 +1,7 @@
 // src/app/components/NotificationsTime.test.tsx
 //
-// REVISION.md F11: NotificationsScreen tenía su propia copia de timeAgo con `new Date(fecha)`. El formato
-// de SQLite ("YYYY-MM-DD HH:MM:SS", UTC sin zona) se interpretaba como hora LOCAL: en Córdoba (UTC-3) una
+// REVISION.md F11: NotificationsScreen tenía su propia copia de timeAgo con `new Date(fecha)`. Una fecha
+// sin zona ("YYYY-MM-DD HH:MM:SS", en UTC) se interpretaba como hora LOCAL: en Córdoba (UTC-3) una
 // notificación de hace 5 minutos quedaba 3 horas "en el futuro" y se mostraba "ahora". Ahora usa el
 // timeAgo compartido de lib/format.ts (parseBackendDate).
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -19,7 +19,7 @@ vi.mock('../../lib/api', async () => {
 import { api } from '../../lib/api';
 import { NotificationsScreen } from './NotificationsScreen';
 
-describe('NotificationsScreen: "hace cuánto" con timestamps de SQLite y de Postgres', () => {
+describe('NotificationsScreen: "hace cuánto"', () => {
   let prevTZ: string | undefined;
   beforeEach(() => {
     prevTZ = process.env.TZ;
@@ -40,12 +40,12 @@ describe('NotificationsScreen: "hace cuánto" con timestamps de SQLite y de Post
     await waitFor(() => expect(screen.getByText('Te aprobaron')).toBeInTheDocument());
   };
 
-  test('formato SQLite (UTC sin zona) de hace 5 minutos → "5 min", no "ahora"', async () => {
+  test('una fecha sin zona (UTC) de hace 5 minutos → "5 min", no "ahora"', async () => {
     await withNotif('2026-10-14 12:00:00');
     expect(screen.getByText('5 min')).toBeInTheDocument();
   });
 
-  test('ISO con Z (Postgres) de hace 3 horas → "3 h"', async () => {
+  test('ISO con Z de hace 3 horas → "3 h"', async () => {
     await withNotif('2026-10-14T09:05:00.000Z');
     expect(screen.getByText('3 h')).toBeInTheDocument();
   });

@@ -693,9 +693,9 @@ export interface Rating {
 }
 export interface AppNotification {
   id: string; type: string; title: string;
-  body?: string; read: boolean | number; created_at: string;
-  /** JSON con los ids de lo que la originó (`project_id`, `follower_id`…). Llega como texto en SQLite y Postgres. */
-  data?: string | Record<string, unknown> | null;
+  body?: string; read: boolean; created_at: string;
+  /** Los ids de lo que la originó (`project_id`, `follower_id`…). */
+  data?: Record<string, unknown> | null;
   /** La ONG de la que habla (por `data.ngo_id` o la de `data.project_id`) y su insignia (T12); sin ONG, no llegan. */
   ngo_name?: string;
   ngo_verified?: boolean;

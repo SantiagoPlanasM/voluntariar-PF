@@ -40,15 +40,13 @@ export const KIND: Record<string, { icon: typeof Bell; badge: string }> = {
   ngo_validation_rejected: { icon: X,     badge: 'bg-ink-muted text-on-ink' },
 };
 
-// "Hace cuánto": el timeAgo compartido (lib/format.ts). Antes había una copia acá con `new Date(fecha)`, que
-// leía el formato de SQLite (UTC sin zona) como hora local: 3 h de desfase en Córdoba (REVISION F11).
+// "Hace cuánto": el timeAgo compartido (lib/format.ts), nunca `new Date(fecha)`: una fecha sin zona es UTC y la
+// leería como hora local, 3 h de desfase en Córdoba (REVISION F11).
 
 /** A dónde lleva cada notificación, según su tipo y los ids que guardó el backend en `data`. Sin destino → null. */
 /** `role`: el de quien la recibe. Los avisos del acuerdo de patrocinio van a la pantalla de la ONG o a la de la empresa. */
 export function notificationHref(n: Pick<AppNotification, 'type' | 'data'>, role?: string): string | null {
-  let d: Record<string, unknown> = {};
-  if (typeof n.data === 'string' && n.data) { try { d = JSON.parse(n.data) ?? {}; } catch { d = {}; } }
-  else if (n.data && typeof n.data === 'object') d = n.data;
+  const d = n.data ?? {};
   const id = (k: string) => (typeof d[k] === 'string' && d[k] ? encodeURIComponent(d[k] as string) : null);
   const project = id('project_id');
   switch (n.type) {
@@ -170,7 +168,7 @@ export function NotificationsScreen(_props: { inPanel?: boolean } = {}) {
 
   // Al tocar una notificación se marca como leída (sin esperar la respuesta) y se navega a su destino.
   const open = (n: AppNotification) => {
-    if (n.read || n.read === 1) return;
+    if (n.read) return;
     setNotifs(prev => prev.map(x => (x.id === n.id ? { ...x, read: true } : x)));
     setUnread(u => Math.max(0, u - 1));
     api.notifications.markRead(n.id).catch(() => {});
@@ -234,7 +232,7 @@ export function NotificationsScreen(_props: { inPanel?: boolean } = {}) {
                 <h2 id={`ng-${g}`} className="px-4 pb-1 text-[15px] font-bold">{GROUP_LABEL[g]}</h2>
                 <ul>
                   {groups[g].map(n => {
-                    const isUnread = !n.read && n.read !== 1;
+                    const isUnread = !n.read;
                     const kind = KIND[n.type];
                     const Icon = kind?.icon ?? Bell;
                     const href = notificationHref(n, user?.role);
