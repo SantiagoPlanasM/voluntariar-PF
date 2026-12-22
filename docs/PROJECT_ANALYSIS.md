@@ -33,3 +33,12 @@
 - **El pull request es obligatorio; la aprobación de otra persona, no:** con dos personas, y una que commitea poco, trabaría todo. La rama tiene que estar al día con `main`: dos cambios que andan por separado se pueden romper juntos.
 - **`main` exige un solo control, "Todo en verde"**, así la protección no se toca cada vez que cambia un trabajo. Corre siempre y mira el resultado de todos, porque para GitHub un trabajo salteado cuenta como aprobado. Comprobado con un test roto a propósito (run 51170861912): se corta en 30 s y el control queda en rojo.
 - **Costo:** ninguno a la vista. La primera corrida en etapas tardó 232 s; la última sin etapas, 233.
+
+## 369. Docker: la misma imagen para probar y para publicar (pipeline, paso 2 de 4)
+
+- **La imagen de la API** lleva Node, las librerías y el código, y corre en modo producción. Es la que se va a publicar en el paso 4; hasta entonces, Render compila por su cuenta.
+- **La del sitio es solo para las pruebas y `compose.yaml`.** En Render sigue como sitio estático: un servicio con imagen, en el plan gratis, se duerme a los 15 minutos sin visitas y tarda cerca de un minuto en despertar.
+- **Sin claves adentro:** `.dockerignore` dice qué entra, no qué queda afuera, así un archivo nuevo no se cuela. El CI pone un `.env` de mentira y controla que no esté; sin el `.dockerignore`, ese control lo encuentra.
+- **El smoke mira dos cosas más, también en producción:** que la API acepte al sitio (CORS) y que el sitio apunte a esa API. Comprobado con las dos mal puestas a propósito.
+- **Para el paso 4 (documentación de Render, sin probar):** el deploy hook acepta la imagen por digest (`imgURL`), pero un deploy posterior sin ese dato usa la que diga la configuración del servicio. Para volver atrás, la imagen vieja tiene que seguir en `ghcr.io`.
+- **Un pull request entra como un solo commit:** en GitHub quedó habilitado nada más "Squash and merge".

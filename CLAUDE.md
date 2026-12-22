@@ -7,6 +7,8 @@ Respondé en español rioplatense (voseo).
 - Backend: Node ≥22 + Express 4, SQL crudo con parámetros `$1, $2...` (sin ORM). SQLite en dev y tests; Postgres en prod
   (API en Render, base en Neon). Adaptador dual en `backend/src/db/index.js`.
 - Frontend: React 18 + Vite + Tailwind 4, tests con vitest. Cliente HTTP y tipos en `frontend/src/lib/api.ts`.
+- Docker: `docker compose up --build` levanta base, API y sitio en http://localhost:8080, con datos de prueba y sin claves.
+  El CI arma y prueba esas imágenes. Render todavía compila por su cuenta.
 - DB en español, API y frontend en inglés; el puente es `fmt()`/`fmtNgo()`.
 - La marca es **Sumate**; el repo, la base, los servicios de Render y los identificadores internos siguen con `voluntariar`.
 

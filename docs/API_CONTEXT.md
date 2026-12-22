@@ -624,7 +624,7 @@ Solo cuentan los activos. Editar voluntariados, KPIs, Mercado Pago, patrocinios 
 
 - **`/api/categorias`** → `{ categorias }` · **`/api/roles`** → `{ roles }` · **`/api/habilidades`** → `{ habilidades }`.
 - **`/api/stats`** → `{ active_projects, volunteers, ngos }`, normalizados con `Number`.
-- **`GET /health`** → `{ status: 'ok', timestamp, commit }`. `commit` es `RENDER_GIT_COMMIT`, que el deploy espera ver. No consulta la base.
+- **`GET /health`** → `{ status: 'ok', timestamp, commit }`. `commit` es `RENDER_GIT_COMMIT`, que el deploy espera ver; en la imagen de Docker queda fijo al armarla. No consulta la base.
 
 ---
 
