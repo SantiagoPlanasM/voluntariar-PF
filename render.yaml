@@ -17,8 +17,6 @@ services:
         value: "22"
       - key: NODE_ENV
         value: production
-      - key: USE_POSTGRES
-        value: "true"
       # Base en Neon (plan gratis, no vence; la base gratuita de Render vencía el 14/11/2026).
       # Cadena directa, sin pooling. Se carga en el panel de Render, nunca en este archivo.
       - key: DATABASE_URL
