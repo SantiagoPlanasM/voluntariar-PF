@@ -6,16 +6,15 @@
 ## Requisitos
 
 - **Node ≥ 22** e instalar las dependencias: `npm install` en `backend/` y en `frontend/`.
-- **Para Postgres:** un Postgres 18 (la versión de producción) en `localhost:5432`, por ejemplo
-  `docker run --rm -d -p 5432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=voluntariar_test postgres:18`.
+- **Para los tests del backend:** la base levantada, con `docker compose up -d db` en la raíz (PostgreSQL 18, la versión de
+  producción, en `localhost:5432`).
 - **Para la carga:** [k6](https://k6.io) instalado, o Docker con la imagen `grafana/k6` (abajo).
 
 ## Comandos
 
 | Tipo | Comando | Dónde | Qué corre |
 |---|---|---|---|
-| **Unitarias + integración (API) del backend, SQLite** | `npm test` | `backend/` | `node --test`: `test/unit/` y `test/integration/` contra una base SQLite temporal (808 en el CI #15; 807 reales) |
-| **Las mismas contra Postgres** | `npm run test:pg` | `backend/` | Toda la suite contra Postgres 18 (810: +2 de concurrencia real) |
+| **Unitarias + integración (API) del backend** | `npm test` | `backend/` | `node --test`: `test/unit/` y `test/integration/` contra PostgreSQL 18. Hasta el 22/12/2026 corrían también contra SQLite, y el informe habla de las dos (808 y 810 en el CI #15) |
 | Con la zona horaria de Córdoba | `TZ=America/Argentina/Cordoba npm test` (en PowerShell: `$env:TZ='America/Argentina/Cordoba'; npm test`) | `backend/` | Detecta fechas corridas un día |
 | **Cobertura del backend** | `node --test --experimental-test-coverage --test-coverage-include='src/**' --test-coverage-include='scripts/**'` | `backend/` | La misma medición que el CI |
 | **Unitarias / componentes del frontend** | `npm test` | `frontend/` | Vitest + Testing Library (699) |
@@ -34,20 +33,21 @@
 docker run --rm -v "$PWD:/work" -w /work grafana/k6:2.3.0 run -e BASE_URL=http://host.docker.internal:3001 load/stress.js
 ```
 
-**La API local para la carga** (base temporal con datos de demo, sin servicios externos):
+**La API local para la carga** (una base aparte con datos de demo, sin servicios externos):
 
 ```
+docker compose exec db createdb -U postgres carga
 cd backend
-SQLITE_PATH=/tmp/carga.sqlite NODE_ENV=development node scripts/migrate.js
-SQLITE_PATH=/tmp/carga.sqlite NODE_ENV=development node scripts/seed.js
-SQLITE_PATH=/tmp/carga.sqlite NODE_ENV=development PORT=3001 node src/index.js
+DB_NAME=carga NODE_ENV=development node scripts/migrate.js
+DB_NAME=carga NODE_ENV=development node scripts/seed.js
+DB_NAME=carga NODE_ENV=development PORT=3001 node src/index.js
 ```
 
 ## En el pipeline
 
 | Workflow | Cuándo | Qué hace |
 |---|---|---|
-| **CI** (`ci.yml`) | Cada push a `main` y cada PR | Backend en SQLite y Postgres × UTC y Córdoba, con cobertura (umbral 80 %); frontend (tests, cobertura, tipos y build); `npm audit`; SonarCloud + el gate del TP |
+| **CI** (`ci.yml`) | Cada push a `main` y cada PR | Backend contra PostgreSQL 18 × UTC y Córdoba, con cobertura (umbral 80 %); frontend (tests, cobertura, tipos y build); `npm audit`; SonarCloud + el gate del TP |
 | **Deploy** (`deploy.yml`) | Cuando el CI de un push a `main` termina en verde (o a mano) | Deploy hooks de Render → espera el commit nuevo en `/health` → smoke → E2E de Mercado Pago |
 | **Carga** (`load.yml`) | A mano ("Run workflow") | Stress + esfuerzo sostenido contra la API del runner; con la opción `produccion`, además la carga corta en Render |
 

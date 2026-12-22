@@ -55,14 +55,14 @@
 
 ## 4. Qué contar de lo técnico (si preguntan)
 
-- **Arquitectura:** React + Vite en el frontend; Express con SQL a mano (sin ORM) en el backend. **SQLite** en desarrollo y tests, **Postgres** en producción, con un adaptador único.
+- **Arquitectura:** React + Vite en el frontend; Express con SQL a mano (sin ORM) en el backend. **PostgreSQL** en todos lados: en Docker para programar y para los tests, y en Neon en producción. Hasta diciembre se programaba y se probaba con SQLite; se sacó para probar contra la misma base que usa la web (§370).
 - **Calidad (TP de Calidad, `docs/calidad/informe/`):** el informe tiene el corte del 23/10 (**932 tests de backend en SQLite y 934 en Postgres**, y **954 de frontend**); al 31/10, con las entrevistas, el patrocinio negociado, las contraseñas, la foto del voluntariado, el embudo, la transparencia, el teléfono, el equipo de la ONG, el encuadre de la foto y los refactors del frontend (§261–§305), son **1092, 1094 y 1213** (1091 reales en SQLite: el runner cuenta `helpers.js`). Todos corren en UTC y con la zona horaria de Córdoba, en cada push (GitHub Actions). Cobertura de líneas al 31/10 (CI): backend 94,19 % y frontend 93,40 %. SonarCloud con 0 issues abiertas, 3 aceptadas con su motivo y quality gate en verde (`docs/calidad/METRICAS.md §9`).
   **Complejidad:** el archivo más complejo (`routes/projects.js`, 342 de complejidad cognitiva) bajó a 257 al sacar el puntaje de las recomendaciones a funciones puras (`lib/recommender.js`, con 15 tests unitarios y una prueba diferencial: 65 recomendaciones iguales antes y después, §287), y hoy está en 265 por los permisos del equipo. Las contraseñas salieron de `routes/auth.js`, que bajó de 108 a 74 (§290). La lógica de los formularios del frontend pasó a módulos con tests y mutación: `CreateVoluntariado.tsx` bajó de 124 a 84 y `ProjectDetails.tsx` de 112 a 105 (§298–§299; último corte en `docs/calidad/METRICAS.md §9`). Deploy con smoke y E2E contra Mercado Pago. Tipos de TypeScript sin errores y `npm audit` en 0.
   Además, **mutation testing** en cada cambio (se rompe el código a propósito y se comprueba que algún test lo detecte), **32 defectos registrados** en GitHub Issues, todos corregidos, y una **sesión exploratoria** que encontró 8 defectos que la suite no veía (contraste en modo oscuro, textos viejos del asistente).
 - **Concurrencia y plata:** las acreditaciones van en una transacción, con *compare-and-swap*. Un aviso repetido o cinco a la vez acreditan una sola vez, y eso está probado contra Postgres con conexiones en paralelo. Lo mismo en el acuerdo de patrocinio (las dos partes aceptando a la vez lo cierran una sola vez, §264) y en las entrevistas (una sola programada por postulación, con un índice único parcial, §261).
 - **Integraciones sin SDK:** Cloudinary y Mercado Pago van por su API REST, con `fetch`. La firma y las rutas se verificaron contra la documentación oficial y el **código del SDK oficial**, sin sumar dependencias.
 - **Privacidad por diseño:** las listas blancas de columnas en los endpoints públicos; el CV privado con link que vence; el 404 uniforme para no revelar quién cargó un CV; el borrado con un código de un solo uso, del que solo se guarda el hash.
-- **Trampas resueltas:** las fechas (string en SQLite y `Date` en Postgres; los días que salían corridos por la zona horaria), los agregados de Postgres que llegan como texto y los montos en `float4` (por eso se dona en pesos enteros).
+- **Trampas resueltas:** las fechas (llegan como `Date`; los días que salían corridos por la zona horaria), los agregados de Postgres que llegan como texto y los montos en `float4` (por eso se dona en pesos enteros).
 
 ## 5. Limitaciones, contadas con honestidad (preguntas esperables)
 
@@ -95,9 +95,12 @@
 
 ### Plan B local: cómo se usa
 
-Probado el 4/11 con Node 24, en SQLite y con la API local (§308).
+Necesita **Docker Desktop** abierto, solo para la base. Levantala una vez antes, con internet: la primera descarga PostgreSQL.
 
 ```bash
+# En la raíz del repo
+docker compose up -d db
+
 # Terminal 1
 cd backend
 npm run db:reset
@@ -108,6 +111,7 @@ cd frontend
 npm run dev      # → http://localhost:5173
 ```
 
+- **Qué está probado:** el recorrido entero, el 4/11 y con SQLite (§308). Con PostgreSQL, el 22/12: levantar la base, cargar los datos, entrar, postularse y ver las notificaciones. Falta un ensayo completo.
 - **Usá `npm start`:** es lo mismo que corre producción. `npm run dev` vigila solo `src` y reinicia la API cuando cambia el código.
 - **Las cuentas son las del seed** (`README.md`, "Usuarios de prueba"), no las de `DEMO_DATOS`:
 
@@ -121,7 +125,7 @@ npm run dev      # → http://localhost:5173
   | Postulación con entrevista | **Juan** en "Reforestación Urbana" |
 
 - **Lo que el seed no trae y hay que hacer en vivo o antes:** la entrevista de Juan (1 minuto) y el acuerdo de patrocinio (2 minutos). Tampoco hay Momentos ni conversaciones.
-- **`db:reset` no vuelve a cero:** solo agrega lo que falta. Después de un ensayo, Lucía sigue aceptada y la entrevista y el acuerdo siguen ahí. Para empezar de nuevo, con la API apagada, renombrá `backend/data/voluntariar.sqlite` (y sus `-wal` y `-shm`, si están) y corré `npm run db:reset`.
+- **`db:reset` no vuelve a cero:** solo agrega lo que falta. Después de un ensayo, Lucía sigue aceptada y la entrevista y el acuerdo siguen ahí. Para empezar de nuevo, con la API apagada: `docker compose down -v` (borra la base), `docker compose up -d db` y `npm run db:reset`.
 - **Donar no funciona:** falta `MP_ACCESS_TOKEN` en el `.env` local, y el detalle dice "Esta ONG todavía no recibe donaciones". Mostrá las capturas de una donación en producción.
 - **Fotos y mails usan tus claves reales del `.env`:** una foto subida va al Cloudinary de verdad, y los mails llegan a tu casilla de prueba.
 - **Sin internet:** los datos cargan, pero las fotos de ejemplo, los avatares y el mapa vienen de servicios externos y no se van a ver. Eso no se probó.

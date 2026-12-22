@@ -25,7 +25,7 @@ Monorepo con dos paquetes npm (`backend/`, `frontend/`), `render.yaml` para Rend
 ```
 React 18 SPA (Vite, React Router 7, Tailwind 4) ── lib/api.ts (fetch + JWT) ──► Express 4 (Node ≥22)
                                                ◄── WebSocket (chat y avisos) ─  ws, mismo JWT
-Express ── adaptador dual (src/db/index.js) ──► SQLite (dev y tests) | PostgreSQL (prod)
+Express ── src/db/index.js (pg) ──► PostgreSQL 18 (Docker en una PC y en el CI, Neon en producción)
         ── servicios externos ──► Cloudinary (archivos), Resend (correo), Mercado Pago (pagos), Google (ingreso), Web Push
 ```
 
@@ -37,7 +37,7 @@ Express ── adaptador dual (src/db/index.js) ──► SQLite (dev y tests) |
 
 | Capa | Tecnologías |
 |---|---|
-| Backend | Express 4.19, `jsonwebtoken` 9, `bcryptjs` 2.4, `better-sqlite3` 13 (binarios precompilados; `backend/.npmrc` con `ignore-scripts=true`), `pg` 8, `multer` 2 (subidas), `ws` 8 (chat y avisos), `web-push` 4 (notificaciones push), `google-auth-library` 11.3.1 (login con Google, versión fija), `cors`, `dotenv`. Sin devDependencies: tests con `node:test`, recarga con `node --watch-path=./src` |
+| Backend | Express 4.19, `jsonwebtoken` 9, `bcryptjs` 2.4, `pg` 8, `multer` 2 (subidas), `ws` 8 (chat y avisos), `web-push` 4 (notificaciones push), `google-auth-library` 11.3.1 (login con Google, versión fija), `cors`, `dotenv`. Sin devDependencies: tests con `node:test`, recarga con `node --watch-path=./src` |
 | Frontend | React 18.3, React Router 7, Vite 6, Tailwind 4.1, `lucide-react`, `leaflet` (mapas con OpenStreetMap). TypeScript 7 con `strict` (`npm run typecheck`; Vite no chequea tipos). Vitest 5 + Testing Library 16 |
 | Infra | Render (API y sitio estático gratis) y Postgres 18 en Neon (gratis, no vence). CI y deploy en GitHub Actions; SonarCloud. Docker: el CI arma las dos imágenes, las prueba juntas y guarda la de la API en ghcr.io; Render todavía no la usa |
 
@@ -47,7 +47,7 @@ Express ── adaptador dual (src/db/index.js) ──► SQLite (dev y tests) |
 
 - **DB en español, API y frontend en inglés.** El puente son `fmt()` / `fmtNgo()` / `fmtEmpresa()`, listas blancas: un campo nuevo que no se agregue ahí no llega al frontend.
 - **IDs:** `TEXT` con UUID; las altas lo generan con `crypto.randomUUID()` y releen por id.
-- **SQL:** parámetros `$1, $2...` siempre; el adaptador los traduce para SQLite (`translatePg`).
+- **SQL:** parámetros `$1, $2...` siempre; nunca un valor pegado en el texto de la consulta.
 - **Errores:** `{ error: "mensaje en español" }` con su código HTTP; nunca stack traces. El cliente los relanza como `ApiError` con `status`.
 - **Esquema:** solo aditivo (`CREATE TABLE IF NOT EXISTS`, `addColumnIfNotExists`).
 

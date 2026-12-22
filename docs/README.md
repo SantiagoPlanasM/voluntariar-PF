@@ -21,7 +21,7 @@ cumplió su función: se conserva sin cambios porque la bitácora y el informe l
 | [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) | Qué es, roles, stack, módulos y estado |
 | [`BACKEND_CONTEXT.md`](BACKEND_CONTEXT.md) | Arquitectura del backend, bibliotecas, flujos y convenciones |
 | [`API_CONTEXT.md`](API_CONTEXT.md) | Cada endpoint: auth, cuerpo, respuestas y errores |
-| [`DATABASE_CONTEXT.md`](DATABASE_CONTEXT.md) | Tablas, columnas, migraciones y diferencias SQLite/Postgres |
+| [`DATABASE_CONTEXT.md`](DATABASE_CONTEXT.md) | Tablas, columnas y migraciones |
 | [`FRONTEND_CONTEXT.md`](FRONTEND_CONTEXT.md) | Rutas, pantallas, layout, kit `ui/` y tokens |
 | [`DESIGN.md`](DESIGN.md) | Sistema de diseño 1.1: colores, tipografía, componentes |
 | [`PROJECT_ANALYSIS.md`](PROJECT_ANALYSIS.md) | Bitácora: decisiones y lo que enseñó algo |

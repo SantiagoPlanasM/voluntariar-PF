@@ -4,11 +4,11 @@ Proyecto final de tesis (UCC): red social de voluntariados (voluntarios, ONGs, e
 Respondé en español rioplatense (voseo).
 
 ## Stack
-- Backend: Node ≥22 + Express 4, SQL crudo con parámetros `$1, $2...` (sin ORM). SQLite en dev y tests; Postgres en prod
-  (API en Render, base en Neon). Adaptador dual en `backend/src/db/index.js`.
+- Backend: Node ≥22 + Express 4, SQL crudo con parámetros `$1, $2...` (sin ORM). PostgreSQL 18 en desarrollo, en los tests y
+  en producción (API en Render, base en Neon). Único acceso: `backend/src/db/index.js`.
 - Frontend: React 18 + Vite + Tailwind 4, tests con vitest. Cliente HTTP y tipos en `frontend/src/lib/api.ts`.
-- Docker: `docker compose up --build` levanta base, API y sitio en http://localhost:8080, con datos de prueba y sin claves.
-  El CI arma y prueba esas imágenes. Render todavía compila por su cuenta.
+- Docker: `docker compose up --build` levanta base, API y sitio en http://localhost:8080, con datos de prueba y sin claves;
+  `docker compose up -d db`, solo la base (para `npm run dev` y los tests). El CI arma y prueba esas imágenes. Render todavía compila por su cuenta.
 - DB en español, API y frontend en inglés; el puente es `fmt()`/`fmtNgo()`.
 - La marca es **Sumate**; el repo, la base, los servicios de Render y los identificadores internos siguen con `voluntariar`.
 
@@ -22,9 +22,9 @@ Respondé en español rioplatense (voseo).
 
 ## Verificación
 - Mientras trabajás, los tests de lo que tocás. Al terminar, la suite completa del lado que cambió.
-- **Backend:** `npm test`. Un `before()` que falla deja los tests como **cancelled**, no `fail`: mirá ese número y el código de salida.
-  - `npm run test:pg` si tocaste consultas, tipos, fechas, concurrencia o `migrate.js` (regla 22). Necesita Postgres en
-    `localhost:5432`: `docker run --rm -d -p 5432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=voluntariar_test postgres:18`.
+- **Backend:** `npm test`, con la base levantada (`docker compose up -d db`). Un `before()` que falla deja los tests como
+  **cancelled**, no `fail`: mirá ese número y el código de salida.
+  - Solo los unitarios, que no usan la base: `node --test "test/unit/*.test.js"`.
   - Si tocaste fechas, también con `TZ=America/Argentina/Cordoba`. Todas las combinaciones las corre el CI en cada pull request.
 - **Frontend:** `npm test`, **solo** (a la par del backend varios pasan los 5 s), y `npm run typecheck`. Nunca `npx tsc`: ese
   paquete de npm no es TypeScript.
@@ -58,7 +58,7 @@ Respondé en español rioplatense (voseo).
 - Notificaciones: siempre `notify()` de `lib/notify.js`, después del COMMIT; nunca un `INSERT INTO notifications` suelto.
 - Búsquedas de texto: `ILIKE`, no `LIKE`.
 - La subida multipart no fija `Content-Type` (`req()` fuerza JSON y rompería el upload).
-- `migrate.js` en Postgres: toda consulta a `information_schema` filtra por `table_schema = current_schema()`.
+- `migrate.js`: toda consulta a `information_schema` filtra por `table_schema = current_schema()`.
 - Estilos (los controlan tests): texto de color con `text-people-text`/`text-brand-text`; sobre `bg-ink`/`bg-critical`,
   `text-on-ink`; toda raíz de pantalla con `mx-auto` lleva `w-full`; botones de ícono, `w-11 h-11 flex-shrink-0`.
 - Varios archivos son CRLF (`git ls-files --eol`): no los conviertas. `sed -i` de Git Bash los pasa a LF.

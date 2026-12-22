@@ -1,22 +1,20 @@
 # DATABASE_CONTEXT.md — Esquema de la base
 
 > La única fuente del esquema es `backend/scripts/migrate.js`, que es idempotente (`CREATE TABLE IF NOT EXISTS` y
-> `addColumnIfNotExists`, regla 12). Corre en SQLite (dev y tests) y en PostgreSQL (producción). Describe el estado actual;
+> `addColumnIfNotExists`, regla 12). PostgreSQL 18 en desarrollo, en los tests y en producción. Describe el estado actual;
 > la versión larga del 30/10/2026, con la historia de cada columna, está en `archivo/contexto-2026-10-30/`.
 
-## 0. Tipos según el motor
+## 0. Tipos
 
-| En `migrate.js` | SQLite | PostgreSQL |
-|---|---|---|
-| `UUID_PK` | `TEXT PRIMARY KEY DEFAULT (randomblob…)` | `TEXT PRIMARY KEY DEFAULT gen_random_uuid()` |
-| `NOW` | `DATETIME DEFAULT (datetime('now'))`, string UTC con resolución de 1 s | `TIMESTAMPTZ DEFAULT NOW()`, `Date` |
-| `BOOL` | `INTEGER` (0/1) | `BOOLEAN` (comparar con `true`/`false`) |
-| `JSONB` | `TEXT` | `JSONB` |
+| En `migrate.js` | Definición |
+|---|---|
+| `UUID_PK` | `TEXT PRIMARY KEY DEFAULT gen_random_uuid()` |
+| `NOW` | `TIMESTAMPTZ DEFAULT NOW()`; llega como `Date` |
 
 - Las tablas con entidad propia usan `id TEXT` (UUID), pero las altas no usan el default: generan el id con `crypto.randomUUID()` y releen por id (regla 23).
 - Las tablas N:M tienen PK compuesta.
 - Cuatro tienen otra PK: los dos tokens de un solo uso y `mp_oauth_states`, el hash del código; `ngo_cuentas_mp`, el `ngo_id`.
-- En SQLite, dos filas del mismo segundo empatan en `created_at`: no usarlo para identificar ni para ordenar estrictamente.
+- `created_at` no identifica una fila (regla 23), y para ordenar lleva un desempate: dos filas de una misma transacción tienen la misma fecha.
 
 ## 1. Tablas
 
@@ -56,7 +54,7 @@ Notación: `FK→tabla` con su `ON DELETE` (CASCADE si no se dice otra cosa). To
 
 ### Catálogos
 - **`categorias`**: id · nombre UNIQUE · descripcion · icono. **`habilidades`** y **`roles`**: id · nombre UNIQUE · descripcion.
-- **`faqs`**: id · categoria · pregunta · respuesta · keywords (todas NOT NULL salvo categoria) · orden · activo (BOOL).
+- **`faqs`**: id · categoria · pregunta · respuesta · keywords (todas NOT NULL salvo categoria) · orden · activo (BOOLEAN).
 
 ### Voluntariados
 - **`projects`** (upd): id · ngo_id FK→ngos · titulo, descripcion, ubicacion NOT NULL · descripcion_full · foto_perfil · banner · alias UNIQUE · fechas `fecha_inicio`, `fecha_fin` (TEXT `YYYY-MM-DD`) y horas `hora_inicio`, `hora_fin` (TEXT `HH:MM`, hora de Argentina; §315), todas opcionales · followers.
@@ -85,8 +83,8 @@ Notación: `FK→tabla` con su `ON DELETE` (CASCADE si no se dice otra cosa). To
 
 ### Social
 - **`ngo_follows`** (user_id, ngo_id), **`project_follows`** (user_id, project_id) y **`volunteer_follows`** (follower_id, following_id, con CHECK de que sean distintos).
-- **`messages`**: id · sender_id FK · receiver_id FK · body NOT NULL · read (BOOL).
-- **`notifications`**: id · user_id FK · type · title · body · read (BOOL) · data (JSONB/TEXT, siempre `JSON.stringify`).
+- **`messages`**: id · sender_id FK · receiver_id FK · body NOT NULL · read (BOOLEAN).
+- **`notifications`**: id · user_id FK · type · title · body · read (BOOLEAN) · data (JSONB; se guarda con `JSON.stringify` y se lee como objeto).
 - **`push_subscriptions`** (§365): id · user_id FK (CASCADE) · endpoint UNIQUE · p256dh · auth. Un dispositivo con push por fila. Se borran al desactivar, al cerrar las sesiones de la cuenta (§358) y cuando el servicio de push responde 404/410.
 - **`posts`** (Momentos): id · user_id FK · project_id FK · caption (≤ 500 por la API).
   - Pueden publicar quien tiene la inscripción aprobada, la ONG dueña y su comunicación. El límite de 10 por hora se impone en la ruta.
@@ -148,4 +146,3 @@ No hay índices de texto: las búsquedas `ILIKE` sobre título y descripción re
 - `cupos_ocupados <= cupos` no tiene CHECK.
 - Sin soft-delete ni auditoría.
 - Sin índices de texto (`pg_trgm`) para la búsqueda.
-- `notifications.data` es TEXT en SQLite, sin validación de JSON.
