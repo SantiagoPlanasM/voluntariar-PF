@@ -9,7 +9,9 @@
 const CONTROL = /[\u0000-\u001f\u007f\u2028\u2029]/g;
 
 function forLog(value, max = 300) {
-  const text = String(value).replace(CONTROL, ' ');
+  let raw;
+  try { raw = String(value); } catch { raw = '[objeto]'; }   // hay objetos que no se pueden pasar a texto
+  const text = raw.replace(CONTROL, ' ');
   return text.length > max ? `${text.slice(0, max)}…` : text;
 }
 

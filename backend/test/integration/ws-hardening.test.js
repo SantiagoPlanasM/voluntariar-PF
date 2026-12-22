@@ -6,9 +6,12 @@
 // queda SOLO para recibir. Lo que se prueba ahora:
 //   - un `type: 'send'` (o cualquier otra cosa que mande el cliente) no se guarda ni se reenvía;
 //   - maxPayload: un frame enorme igual cierra la conexión (1009) en vez de procesarse;
+//   - un frame inválido cierra esa conexión y nada más, haya sesión o no;
 //   - REST valida los errores del usuario (los MessageInputError de §87 siguen ahí).
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const net = require('node:net');
 const WebSocket = require('ws');
 const { setupTestServer } = require('./helpers');
 
@@ -93,5 +96,33 @@ describe('WebSocket del chat: solo recepción, tamaño acotado', () => {
     s.ws.send(JSON.stringify({ type: 'send', to: juan.id, body: 'x'.repeat(200 * 1024) }));
     await until(() => s.closed !== null);
     assert.equal(s.closed, 1009);
+  });
+
+  // Por TCP (el cliente de `ws` no deja mandar frames inválidos) y en un solo envío con el saludo, para que el frame
+  // llegue mientras se valida la sesión. Devuelve el código con el que el servidor cierra la conexión.
+  const sendRaw = (token, frame) => new Promise((resolve, reject) => {
+    const { hostname, port } = new URL(baseUrl);
+    const hello = [`GET /ws?token=${token} HTTP/1.1`, 'Host: localhost', 'Connection: Upgrade', 'Upgrade: websocket',
+      `Sec-WebSocket-Key: ${crypto.randomBytes(16).toString('base64')}`, 'Sec-WebSocket-Version: 13', '', ''].join('\r\n');
+    let got = Buffer.alloc(0);
+    const s = net.connect(Number(port), hostname, () => s.write(Buffer.concat([Buffer.from(hello), frame])));
+    s.setTimeout(3000, () => s.destroy(new Error('el servidor no cerró la conexión')));
+    s.on('error', reject);
+    s.on('data', (d) => {
+      got = Buffer.concat([got, d]);
+      let i = got.indexOf('\r\n\r\n') + 4;
+      if (i < 4) return;
+      while (got.length >= i + 2 && got.length >= i + 2 + got[i + 1]) {   // los del servidor: cortos y sin máscara
+        if (got[i] === 0x88) { resolve(got.readUInt16BE(i + 2)); s.destroy(); return; }
+        i += 2 + got[i + 1];
+      }
+    });
+  });
+
+  test('un frame inválido cierra esa conexión y el servidor sigue andando, con sesión o sin ella', async () => {
+    const invalid = Buffer.from([0xf1, 0x80, 0, 0, 0, 0]);   // bits reservados prendidos: `ws` lo rechaza
+    assert.equal(await sendRaw('', invalid), 4001, 'sin sesión');
+    assert.equal(await sendRaw(juan.token, invalid), 1002, 'con sesión');
+    assert.equal((await call('/health')).status, 200);
   });
 });

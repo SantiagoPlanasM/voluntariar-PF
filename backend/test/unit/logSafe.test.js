@@ -35,5 +35,7 @@ describe('forLog', () => {
   test('cualquier valor se convierte a texto sin romper', () => {
     assert.deepEqual([forLog(null), forLog(undefined), forLog(42), forLog({ a: 1 })],
       ['null', 'undefined', '42', '[object Object]']);
+    // Los que String() no puede convertir: escribir un log no puede tirar el pedido.
+    assert.deepEqual([forLog({ toString: 1 }), forLog(Object.create(null))], ['[objeto]', '[objeto]']);
   });
 });

@@ -62,7 +62,15 @@ describe('Desvinculación de Mercado Pago (aviso mp-connect)', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-signature': signature ?? sign(dataId, requestId), 'x-request-id': requestId },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(5000),
     }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => ({})) }));
+
+  test('un user_id que no es texto ni número → 200, y el vendedor firmado se prueba igual', async () => {
+    await link();
+    userImpl = revoked;
+    assert.equal((await notify({ body: { user_id: { toString: 1 } } })).status, 200);
+    assert.equal(await state(), 'requiere_reconexion');
+  });
 
   test('Mercado Pago ya no acepta el token → requiere reconexión, aviso a la ONG y sin botón de donar', async () => {
     await link();

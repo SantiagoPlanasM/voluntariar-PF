@@ -69,6 +69,9 @@ function initWebSocket(server) {
 
   wss.on('connection', async (ws, req) => {
     let userId = null;
+    // Primero esto, antes de cualquier await o return: un frame inválido emite 'error', y sin nadie escuchándolo Node
+    // termina el proceso. La conexión la cierra `ws`.
+    ws.on('error', () => removeClient(userId, ws));
     try {
       const url = new URL(req.url, 'http://localhost');
       const token = url.searchParams.get('token');
@@ -85,7 +88,6 @@ function initWebSocket(server) {
     ws.send(JSON.stringify({ type: 'connected' }));
 
     ws.on('close', () => removeClient(userId, ws));
-    ws.on('error', () => removeClient(userId, ws));
 
     // Sin listener de 'message': hasta §100 aceptaba { type: 'send', to, body } como atajo para mandar; desde §92 ningún
     // cliente lo usaba (el chat manda por REST) y se sacó para que el socket sea solo de recepción.

@@ -106,7 +106,7 @@ async function formatAgreement(a) {
 
 /** Valida tipo, detalle y monto ya combinados (en el alta, o lo existente + lo que cambia). Devuelve el error o null. */
 function pointError({ type, detail, amount }) {
-  if (!TYPE_DB[type]) return 'Tipo de punto inválido';
+  if (typeof type !== 'string' || !Object.hasOwn(TYPE_DB, type)) return 'Tipo de punto inválido';
   const detailErr = checkText(detail, { label: 'El detalle', max: 300, required: true });
   if (detailErr) return detailErr;
   if (type === 'money') {
@@ -236,8 +236,7 @@ router.get('/:empresaId/:projectId', requireAuth, agreementParty, async (req, re
   }
 });
 
-// Las rutas de a un punto (POST …/puntos, PATCH y DELETE …/puntos/:puntoId) se sacaron en §349: los puntos se
-// cambian solo con POST …/cambios (un lote = una versión, con compare-and-swap).
+// Los puntos se cambian solo con POST …/cambios: un lote = una versión, con compare-and-swap (§350).
 
 // ── Etapa 2 (§264): aceptar, rechazar y la charla ─────────────────────────
 
@@ -375,11 +374,11 @@ function batchError(version, changes) {
 }
 
 router.post('/:empresaId/:projectId/cambios', requireAuth, agreementParty, async (req, res) => {
-  const { version, changes } = req.body || {};
-  const error = batchError(version, changes);
-  if (error) return res.status(400).json({ error });
-  const a = req.agreement;
   try {
+    const { version, changes } = req.body || {};
+    const error = batchError(version, changes);
+    if (error) return res.status(400).json({ error });
+    const a = req.agreement;
     await db.transaction(async (tx) => {
       const bump = await tx.run(
         `UPDATE empresa_voluntariados SET version = version + 1, updated_at = CURRENT_TIMESTAMP

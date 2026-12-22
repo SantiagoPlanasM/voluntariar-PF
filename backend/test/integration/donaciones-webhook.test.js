@@ -78,6 +78,7 @@ describe('Aviso de Mercado Pago y conciliación', () => {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...headers },
     body: JSON.stringify(body ?? {}),
+    signal: AbortSignal.timeout(5000),
   }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => ({})) }));
   const signedPaymentNotice = (paymentId, requestId = 'req-1') => notify(`type=payment&data.id=${paymentId}`, {
     headers: { 'x-signature': sign(paymentId, requestId), 'x-request-id': requestId },
@@ -153,6 +154,27 @@ describe('Aviso de Mercado Pago y conciliación', () => {
       assert.deepEqual(r.body, { received: true });
       assert.deepEqual(lookups, []);
       assert.equal((await row(id)).estado, 'pendiente');
+    });
+
+    // Es público: nada de lo que traiga el aviso puede lanzar antes de que se responda.
+    test('objetos donde van textos o números → se responde igual, sin consultar nada', async () => {
+      const cases = [
+        ['type=payment&data.id=119', { body: { user_id: { toString: 1 } } }, 401],
+        ['topic[toString]=1', {}, 200],
+        ['type[toString]=1&data.id=119', { headers: { 'x-signature': sign('119', 'req-1'), 'x-request-id': 'req-1' } }, 200],
+      ];
+      for (const [query, opts, status] of cases) assert.equal((await notify(query, opts)).status, status, query);
+      assert.deepEqual(lookups, []);
+    });
+
+    test('firmado, con un user_id que no es texto ni número → el pago se acredita igual', async () => {
+      const id = await newDonation();
+      payment = approved(id);
+      const r = await notify('type=payment&data.id=120', {
+        headers: { 'x-signature': sign('120', 'req-1'), 'x-request-id': 'req-1' }, body: { user_id: { toString: 1 } },
+      });
+      assert.equal(r.status, 200);
+      assert.equal((await row(id)).estado, 'completada');
     });
 
     test('firmado pero sin data.id → 400', async () => {

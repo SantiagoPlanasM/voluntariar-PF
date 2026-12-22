@@ -236,6 +236,9 @@ async function applyPayment(paymentId, { expectDonationId, accessToken, mpUserId
   return { result: 'credited', donationId: d.id };
 }
 
+/** Un id de Mercado Pago (solo dígitos) como texto, o null. El cuerpo de un aviso puede traer cualquier cosa. */
+const mpId = (v) => ((typeof v === 'string' || typeof v === 'number') && /^\d{1,20}$/.test(String(v)) ? String(v) : null);
+
 // ── POST /api/donaciones/webhook — aviso de Mercado Pago (§171) ────────────
 // Público: Mercado Pago no manda sesión. Formatos (doc oficial de notificaciones):
 //   - webhook: `?type=payment&data.id=<id>` + headers `x-signature`/`x-request-id` → se verifica la firma (el id que se
@@ -248,46 +251,47 @@ async function applyPayment(paymentId, { expectDonationId, accessToken, mpUserId
 // Respuestas: 200 si se procesó o no hay nada que hacer; 401 firma inválida; 500 si falló Mercado Pago o la base, para
 // que Mercado Pago reintente (lo hace cada 15 minutos). applyPayment es idempotente: un reintento no suma dos veces.
 router.post('/webhook', async (req, res) => {
-  const q = req.query || {};
-  // Una línea por aviso (§173): sin esto no había forma de saber en producción si un aviso llegó y salió bien. Nunca
-  // se loguean la firma, los headers ni el secreto.
-  if (q.topic !== undefined && q.type === undefined) {   // IPN: sin firma posible
-    console.log(`[donaciones] aviso IPN ignorado (topic=${forLog(q.topic, 40)})`);
-    return res.json({ received: true });
-  }
-
-  const dataId = typeof q['data.id'] === 'string' ? q['data.id'].trim() : '';
-  const valid = payments.verifyWebhookSignature({
-    xSignature: req.get('x-signature'), xRequestId: req.get('x-request-id'), dataId,
-  });
-  if (!valid) {
-    // Diagnóstico (§175): solo datos que no son secretos, y solo si tienen la forma esperada (números o booleanos).
-    const tsMatch = /(?:^|,)\s*ts=(\d{1,20})\s*(?:,|$)/i.exec(req.get('x-signature') || '');
-    const body = req.body || {};
-    // §288 (S5145): constantes, no String(body.live_mode): Sonar seguía el valor del cuerpo a través de String().
-    const liveMode = body.live_mode === true ? 'true' : body.live_mode === false ? 'false' : '?';
-    const userId = typeof body.user_id === 'number' || /^\d{1,20}$/.test(String(body.user_id)) ? String(body.user_id) : '?';
-    // §287 (S5145): un id de pago es solo dígitos; cualquier otra cosa no se escribe (como user_id).
-    const safeDataId = /^\d{1,20}$/.test(dataId) ? dataId : '?';
-    console.warn(`[donaciones] aviso con firma inválida (data.id=${safeDataId}; request-id: ${req.get('x-request-id') ? 'sí' : 'no'}; `
-      + `ts=${tsMatch ? forLog(tsMatch[1]) : '?'}; live_mode=${liveMode}; user_id=${forLog(userId)})`);   // ya son solo dígitos; forLog para que todo valor externo pase por el mismo lugar (S5145)
-    return res.status(401).json({ error: 'Firma inválida' });
-  }
-  // §311: contracargos. La guía de Checkout Pro nombra el tópico `topic_chargebacks_wh`; `chargebacks` es el nombre
-  // viejo. data.id es el id del contracargo (lo firmado): se consulta y se repasa cada pago con applyPayment.
-  const isChargeback = q.type === 'topic_chargebacks_wh' || q.type === 'chargebacks';
-  if (q.type === 'mp-connect') return handleMpConnect(req, res, dataId);
-  if (q.type !== 'payment' && !isChargeback) {   // merchant_order, …: no se usan
-    console.log(`[donaciones] aviso de tipo ${forLog(q.type, 40)} ignorado`);
-    return res.json({ received: true });
-  }
-  if (!dataId) return res.status(400).json({ error: isChargeback ? 'Falta el id del contracargo' : 'Falta el id del pago' });
-  const what = isChargeback ? `contracargo ${forLog(dataId, 40)}` : `pago ${forLog(dataId, 40)}`;
-
+  let what = 'sin identificar';
   try {
+    const q = req.query || {};
+    // Una línea por aviso (§173): sin esto no había forma de saber en producción si un aviso llegó y salió bien. Nunca
+    // se loguean la firma, los headers ni el secreto.
+    if (q.topic !== undefined && q.type === undefined) {   // IPN: sin firma posible
+      console.log(`[donaciones] aviso IPN ignorado (topic=${forLog(q.topic, 40)})`);
+      return res.json({ received: true });
+    }
+
+    const dataId = typeof q['data.id'] === 'string' ? q['data.id'].trim() : '';
+    const valid = payments.verifyWebhookSignature({
+      xSignature: req.get('x-signature'), xRequestId: req.get('x-request-id'), dataId,
+    });
+    if (!valid) {
+      // Diagnóstico (§175): solo datos que no son secretos, y solo si tienen la forma esperada (números o booleanos).
+      const tsMatch = /(?:^|,)\s*ts=(\d{1,20})\s*(?:,|$)/i.exec(req.get('x-signature') || '');
+      const body = req.body || {};
+      // §288 (S5145): constantes, no String(body.live_mode): Sonar seguía el valor del cuerpo a través de String().
+      const liveMode = body.live_mode === true ? 'true' : body.live_mode === false ? 'false' : '?';
+      const userId = mpId(body.user_id) ?? '?';
+      // §287 (S5145): un id de pago es solo dígitos; cualquier otra cosa no se escribe (como user_id).
+      const safeDataId = /^\d{1,20}$/.test(dataId) ? dataId : '?';
+      console.warn(`[donaciones] aviso con firma inválida (data.id=${safeDataId}; request-id: ${req.get('x-request-id') ? 'sí' : 'no'}; `
+        + `ts=${tsMatch ? forLog(tsMatch[1]) : '?'}; live_mode=${liveMode}; user_id=${forLog(userId)})`);   // ya son solo dígitos; forLog para que todo valor externo pase por el mismo lugar (S5145)
+      return res.status(401).json({ error: 'Firma inválida' });
+    }
+    // §311: contracargos. La guía de Checkout Pro nombra el tópico `topic_chargebacks_wh`; `chargebacks` es el nombre
+    // viejo. data.id es el id del contracargo (lo firmado): se consulta y se repasa cada pago con applyPayment.
+    const isChargeback = q.type === 'topic_chargebacks_wh' || q.type === 'chargebacks';
+    if (q.type === 'mp-connect') return await handleMpConnect(req, res, dataId);
+    if (q.type !== 'payment' && !isChargeback) {   // merchant_order, …: no se usan
+      console.log(`[donaciones] aviso de tipo ${forLog(q.type, 40)} ignorado`);
+      return res.json({ received: true });
+    }
+    if (!dataId) return res.status(400).json({ error: isChargeback ? 'Falta el id del contracargo' : 'Falta el id del pago' });
+    what = isChargeback ? `contracargo ${forLog(dataId, 40)}` : `pago ${forLog(dataId, 40)}`;
+
     // Marketplace (§217): `user_id` (el vendedor) viene en el cuerpo, que NO está firmado: solo elige con qué token
     // consultar. applyPayment exige además que la donación se haya cobrado con esa misma cuenta.
-    const sellerId = /^\d{1,20}$/.test(String(req.body?.user_id ?? '')) ? String(req.body.user_id) : null;
+    const sellerId = mpId(req.body?.user_id);
     const ngoId = sellerId ? await sellerAccounts.findNgoByMpUser(sellerId) : null;
     const seller = ngoId ? await sellerAccounts.getValidToken(ngoId) : null;   // si la cuenta cayó, lanza → 500 y reintento
     const account = seller ? { accessToken: seller.accessToken, mpUserId: seller.mpUserId } : {};
@@ -303,6 +307,7 @@ router.post('/webhook', async (req, res) => {
       const { result } = await applyPayment(dataId, account);
       console.log(`[donaciones] aviso del ${what}: ${result}`);
     }
+    res.json({ received: true });
   } catch (err) {
     if (err?.code === 'not_found') {   // reintentar no lo va a encontrar
       console.log(`[donaciones] aviso del ${what}: Mercado Pago no lo encuentra`);
@@ -311,7 +316,6 @@ router.post('/webhook', async (req, res) => {
     console.error('POST /donaciones/webhook: no se pudo procesar el aviso:', forLog(err.message));
     return res.status(500).json({ error: 'No pudimos procesar el aviso' });
   }
-  res.json({ received: true });
 });
 
 // §313: aviso `mp-connect` (una ONG vinculó o desvinculó la aplicación). Ya pasó la firma. La documentación no
@@ -319,12 +323,8 @@ router.post('/webhook', async (req, res) => {
 // cuerpo, que no lo está), y por cada uno que sea de una ONG vinculada se le pregunta a Mercado Pago si su token sigue
 // valiendo (sellerAccounts.checkRevoked). El aviso solo dispara la verificación: uno falso no corta nada.
 async function handleMpConnect(req, res, dataId) {
-  const ids = [];
-  for (const v of [dataId, req.body?.user_id]) {
-    const id = String(v ?? '');
-    if (/^\d{1,20}$/.test(id) && !ids.includes(id)) ids.push(id);
-  }
   try {
+    const ids = new Set([dataId, req.body?.user_id].map(mpId).filter(Boolean));
     for (const mpUserId of ids) {
       const ngoId = await sellerAccounts.findNgoByMpUser(mpUserId);
       if (!ngoId) continue;

@@ -61,6 +61,11 @@ if (USE_POSTGRES) {
         }
   );
 
+  // Postgres puede cortar una conexión (se reinicia, Neon se suspende). `pg` lo avisa con un evento 'error': sin nadie
+  // escuchándolo, Node termina el proceso. El pool ya la descarta y abre otra.
+  pool.on('error', (err) => console.error('Postgres cortó una conexión sin uso:', err.message));
+  pool.on('connect', (client) => client.on('error', () => { /* en uso: la consulta en curso ya falla con este error */ }));
+
   // Test de conexión al arrancar
   pool.query('SELECT 1').then(() => {
     if (!quiet) console.log('🐘 Conectado a PostgreSQL');

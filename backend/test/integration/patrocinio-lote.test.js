@@ -23,6 +23,7 @@ const call = (path, { token, method = 'GET', body } = {}) =>
     method,
     headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(10000),
   }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => ({})) }));
 async function login(email) {
   const r = await call('/api/auth/login', { method: 'POST', body: { email, password: 'Password1' } });
@@ -132,6 +133,8 @@ describe('Acuerdo de patrocinio: guardar un lote de cambios', () => {
       [{ version: 1, changes: [{ action: 'mover', point_id: 'x' }] }, 'Cambio inválido'],
       [{ version: 1, changes: [add('Bien'), { action: 'add', type: 'money', detail: 'Sin monto' }] }, 'Un punto de dinero necesita un monto mayor a 0'],
       [{ version: 1, changes: [add('Bien'), { action: 'add', type: 'nada', detail: 'x' }] }, 'Tipo de punto inválido'],
+      [{ version: 1, changes: [{ action: 'add', type: { toString: 1 }, detail: 'x' }] }, 'Tipo de punto inválido'],
+      [{ version: 1, changes: [{ action: 'add', type: 'constructor', detail: 'x' }] }, 'Tipo de punto inválido'],
       [{ version: 1, changes: [add('   ')] }, 'El detalle no puede estar vacío'],
       [{ version: 1, changes: [{ action: 'edit' }] }, 'Cambio inválido'],
     ];

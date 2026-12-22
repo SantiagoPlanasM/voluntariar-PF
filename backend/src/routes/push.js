@@ -12,10 +12,10 @@ router.get('/key', (_, res) => res.json({ key: push.isConfigured() ? push.public
 // ── POST /api/push/subscriptions ──────────────────────────────────────────
 // Cuerpo: PushSubscription.toJSON() del navegador.
 router.post('/subscriptions', requireAuth, async (req, res) => {
-  if (!push.isConfigured()) return res.status(503).json({ error: 'Las notificaciones en el celular no están disponibles.' });
-  const device = push.parseSubscription(req.body);
-  if (!device) return res.status(400).json({ error: 'No pudimos reconocer este dispositivo. Probá de nuevo.' });
   try {
+    if (!push.isConfigured()) return res.status(503).json({ error: 'Las notificaciones en el celular no están disponibles.' });
+    const device = push.parseSubscription(req.body);
+    if (!device) return res.status(400).json({ error: 'No pudimos reconocer este dispositivo. Probá de nuevo.' });
     await push.saveDevice(req.user.id, device);
     res.status(201).json({ message: 'Notificaciones activadas' });
   } catch (err) {
@@ -27,9 +27,9 @@ router.post('/subscriptions', requireAuth, async (req, res) => {
 // ── DELETE /api/push/subscriptions ────────────────────────────────────────
 // Solo borra si es de quien lo pide; si no existe, también 200 (ya está desactivado).
 router.delete('/subscriptions', requireAuth, async (req, res) => {
-  const endpoint = req.body?.endpoint;
-  if (typeof endpoint !== 'string' || !endpoint) return res.status(400).json({ error: 'Falta el dispositivo' });
   try {
+    const endpoint = req.body?.endpoint;
+    if (typeof endpoint !== 'string' || !endpoint) return res.status(400).json({ error: 'Falta el dispositivo' });
     await push.removeDevice(req.user.id, endpoint);
     res.json({ message: 'Notificaciones desactivadas' });
   } catch (err) {
