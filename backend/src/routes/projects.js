@@ -16,8 +16,8 @@ const { projectAccess, canManageEnrollments } = require('../lib/ngoAccess');
 const router = express.Router();
 
 // ── Helpers ───────────────────────────────────────────────────────────────
-// En Postgres, `pg` ya entrega las columnas json/jsonb (el json_agg del listado) como array:
-// se devuelve tal cual. Antes se le hacía JSON.parse(array), fallaba y quedaba [] (REVISION B2).
+// `pg` ya entrega las columnas json/jsonb (el json_agg del listado) como array: se devuelve tal cual.
+// El detalle los manda como texto (REVISION B2).
 const parseJson = (val) => { if (Array.isArray(val)) return val; try { return JSON.parse(val || '[]'); } catch { return []; } };
 
 // Forma de una reseña (interface Rating de frontend/src/lib/api.ts). La usan GET /projects/:id y el feed
@@ -105,7 +105,7 @@ function fmt(p) {
     roles_needed:       parseJson(p.roles_json),
     // §360: cada rol con sus lugares y aprobados. Solo en el detalle, el alta y la edición (las listas no lo piden).
     ...(p.roles_detail ? { roles: p.roles_detail } : {}),
-    // §360: "Recibir postulaciones aunque esté completo" (0/1 en SQLite, boolean en Postgres).
+    // §360: "Recibir postulaciones aunque esté completo".
     accepts_when_full:  Boolean(p.recibe_si_completo),
     requirements:       parseJson(p.requisitos_json),
     followers:          p.followers != null ? Number(p.followers) : 0,
@@ -148,8 +148,7 @@ function parseImagePosition(b, current) {
   return { error: 'image_position tiene que ser top, center o bottom' };
 }
 
-// modality y modalidad (alta y edición): si vienen y no están vacías, de la lista. Antes el PUT no lo miraba y un
-// objeto daba 500 en SQLite (B3).
+// modality y modalidad (alta y edición): si vienen y no están vacías, de la lista. Antes el PUT no lo miraba (B3).
 const modalityError = (b) => ([b.modality, b.modalidad].some((m) => m != null && m !== '' && !MODALITIES.includes(m))
   ? 'Modalidad inválida: tiene que ser presencial, remoto o hibrido' : null);
 
@@ -314,8 +313,6 @@ function parseAcceptsWhenFull(b, current) {
   if (typeof b.accepts_when_full === 'boolean') return { value: b.accepts_when_full };
   return { error: 'accepts_when_full tiene que ser true o false' };
 }
-// BOOLEAN como literal (regla 13): better-sqlite3 no acepta un boolean como parámetro.
-const boolSql = (v) => (v ? 'true' : 'false');
 
 // Los roles se crean en el catálogo si no existen (ON CONFLICT: otra alta concurrente pudo crearlos recién) y se
 // releen por nombre (es UNIQUE). Alta y edición.
@@ -372,15 +369,7 @@ router.get('/', optionalAuth, async (req, res) => {
       ) DESC, p.created_at DESC, p.id`; // p.id: desempate, para que las páginas no se pisen (§96)
     }
 
-    // Roles y requisitos como arrays de strings, la misma forma que arma la rama SQLite y GET /:id
-    const rolesAgg = db.type === 'postgres'
-      ? `COALESCE(json_agg(DISTINCT ro.nombre) FILTER (WHERE ro.nombre IS NOT NULL), '[]'::json) AS roles_json`
-      : `'[]' AS roles_json`;
-
-    const reqAgg = db.type === 'postgres'
-      ? `COALESCE(json_agg(DISTINCT req.descripcion) FILTER (WHERE req.descripcion IS NOT NULL), '[]'::json) AS requisitos_json`
-      : `'[]' AS requisitos_json`;
-
+    // Roles y requisitos como arrays de strings, la misma forma que arma GET /:id
     let sql = `
       SELECT
         p.*,
@@ -391,8 +380,8 @@ router.get('/', optionalAuth, async (req, res) => {
         c.nombre    AS category_name,
         COALESCE(r.avg_rating, 0) AS avg_rating,
         COALESCE(r.ratings_count, 0) AS ratings_count,
-        ${rolesAgg},
-        ${reqAgg}
+        COALESCE(json_agg(DISTINCT ro.nombre) FILTER (WHERE ro.nombre IS NOT NULL), '[]'::json) AS roles_json,
+        COALESCE(json_agg(DISTINCT req.descripcion) FILTER (WHERE req.descripcion IS NOT NULL), '[]'::json) AS requisitos_json
       FROM projects p
       JOIN ngos n ON n.id = p.ngo_id
       LEFT JOIN project_categorias pc ON pc.project_id = p.id
@@ -422,8 +411,8 @@ router.get('/', optionalAuth, async (req, res) => {
     } else {
       sql += ` AND p.status <> 'cancelled'`;
     }
-    // ILIKE y no LIKE: en Postgres LIKE distingue mayúsculas ("maratón" no encontraba "Maratón" y
-    // "%remoto%" no reconocía "Remoto"). translatePg lo vuelve LIKE en SQLite, que ya no distingue (solo ASCII). REVISION B8.
+    // ILIKE y no LIKE, que distingue mayúsculas ("maratón" no encontraba "Maratón" y "%remoto%" no reconocía
+    // "Remoto"). REVISION B8.
     if (modFilter && modFilter !== 'all' && modFilter !== 'Todos') {
       if (modFilter === 'remoto') {
         sql += ` AND (p.modalidad = 'remoto' OR p.ubicacion ILIKE '%remoto%' OR p.ubicacion ILIKE '%virtual%')`;
@@ -444,86 +433,7 @@ router.get('/', optionalAuth, async (req, res) => {
     sql += ` ORDER BY ${orderSql} LIMIT $${i++} OFFSET $${i++}`;
     params.push(limit, offset);
 
-    // SQLite no soporta JOINs con aggregation igual que PG → fallback simple
-    let rows;
-    if (db.type === 'postgres') {
-      const result = await db.query(sql, params);
-      rows = result.rows;
-    } else {
-      // SQLite: query simple sin agregación, roles y requisitos se cargan aparte
-      let simpleSql = `
-        SELECT p.*, n.nombre AS ngo_name, n.foto_perfil AS ngo_logo, ${verifiedSql('p.ngo_id')} AS ngo_verified,
-               COALESCE(n.followers, 0) AS ngo_followers,
-               '[]' AS roles_json, '[]' AS requisitos_json, NULL AS category_name,
-               COALESCE(r.avg_rating, 0) AS avg_rating,
-               COALESCE(r.ratings_count, 0) AS ratings_count
-        FROM projects p
-        JOIN ngos n ON n.id = p.ngo_id
-        LEFT JOIN (
-          SELECT project_id, AVG(rating) AS avg_rating, COUNT(*) AS ratings_count
-          FROM ratings
-          GROUP BY project_id
-        ) r ON r.project_id = p.id
-        WHERE 1=1
-      `;
-      const simpleParams = [];
-      let si = 1;
-      if (category && category !== 'Todos') {
-        // En SQLite buscamos en tabla project_categorias
-        simpleSql += ` AND p.id IN (SELECT project_id FROM project_categorias pc2 JOIN categorias c2 ON c2.id=pc2.categoria_id WHERE c2.nombre=$${si++})`;
-        simpleParams.push(category);
-      }
-      if (type && type !== 'Todos')  { simpleSql += ` AND p.tipo=$${si++}`;   simpleParams.push(type); }
-      if (status)                    { simpleSql += ` AND p.status=$${si++}`; simpleParams.push(status); }
-      else                           { simpleSql += ` AND p.status <> 'cancelled'`; }
-      if (modFilter && modFilter !== 'all' && modFilter !== 'Todos') {
-        if (modFilter === 'remoto') {
-          simpleSql += ` AND (p.modalidad = 'remoto' OR p.ubicacion ILIKE '%remoto%' OR p.ubicacion ILIKE '%virtual%')`;
-        } else if (modFilter === 'presencial') {
-          simpleSql += ` AND (p.modalidad = 'presencial' AND (p.ubicacion NOT ILIKE '%remoto%' AND p.ubicacion NOT ILIKE '%virtual%'))`;
-        } else if (modFilter === 'hibrido') {
-          simpleSql += ` AND p.modalidad = 'hibrido'`;
-        }
-      }
-      if (search && search.trim()) {
-        const q = `%${search.trim()}%`;
-        // Mismos campos que la rama Postgres, categoría incluida (REVISION A7: antes acá faltaba). Esta rama no
-        // hace JOIN con categorias, así que se busca con una subconsulta, como el filtro `category` de arriba.
-        simpleSql += ` AND (p.titulo ILIKE $${si} OR p.descripcion ILIKE $${si+1} OR n.nombre ILIKE $${si+2}`
-          + ` OR p.id IN (SELECT pc3.project_id FROM project_categorias pc3 JOIN categorias c3 ON c3.id=pc3.categoria_id WHERE c3.nombre ILIKE $${si+3})`
-          + ` OR p.ubicacion ILIKE $${si+4})`;
-        simpleParams.push(q, q, q, q, q); si += 5;
-      }
-      simpleSql += ` ORDER BY ${orderSql} LIMIT $${si++} OFFSET $${si++}`;
-      simpleParams.push(limit, offset);
-      rows = await db.all(simpleSql, simpleParams);
-
-      // Enriquecer con roles, requisitos y categoría — en batch (antes era
-      // N+1: hasta 3 queries por fila, es decir hasta 60 queries extra para
-      // una página de 20 proyectos). Ahora son 3 queries fijas sin importar
-      // cuántas filas traiga la página.
-      const ids = rows.map(r => r.id);
-      if (ids.length) {
-        const ph = ids.map((_, i) => `$${i + 1}`).join(',');
-        const [allRoles, allReqs, allCats] = await Promise.all([
-          db.all(`SELECT pr.project_id, ro.nombre FROM project_roles pr JOIN roles ro ON ro.id=pr.rol_id WHERE pr.project_id IN (${ph})`, ids),
-          db.all(`SELECT project_id, descripcion FROM requisitos WHERE project_id IN (${ph})`, ids),
-          db.all(`SELECT pc.project_id, c.nombre FROM project_categorias pc JOIN categorias c ON c.id=pc.categoria_id WHERE pc.project_id IN (${ph})`, ids),
-        ]);
-
-        const rolesByProject = {}, reqsByProject = {}, catByProject = {};
-        for (const r of allRoles) (rolesByProject[r.project_id] ||= []).push(r.nombre);
-        for (const r of allReqs)  (reqsByProject[r.project_id]  ||= []).push(r.descripcion);
-        for (const r of allCats)  if (!catByProject[r.project_id]) catByProject[r.project_id] = r.nombre; // primera categoría (mismo criterio que el LIMIT 1 anterior)
-
-        for (const row of rows) {
-          row.roles_json      = JSON.stringify(rolesByProject[row.id] || []);
-          row.requisitos_json = JSON.stringify(reqsByProject[row.id]  || []);
-          row.category_name   = catByProject[row.id] || '';
-        }
-      }
-    }
-
+    const rows = await db.all(sql, params);
     res.json({ projects: rows.map(fmt) });
   } catch (err) {
     console.error('GET /projects error:', err);
@@ -870,11 +780,9 @@ router.post('/', requireAuth, requireRole('ngo'), async (req, res) => {
     if (accepts.error) return res.status(400).json({ error: accepts.error });
     const categoryName = category?.trim() || '';
 
-    // El id se genera acá (UUID v4: mismo formato que el default de la base en ambos motores) y se
-    // usa para releer la fila y para todas las asociaciones. Antes se hacía el INSERT y después
-    // "SELECT ... WHERE ngo_id=$1 ORDER BY created_at DESC LIMIT 1": en SQLite created_at tiene
-    // resolución de 1 segundo, así que dos altas de la misma ONG en el mismo segundo empataban,
-    // devolvía el proyecto más viejo y le enganchaba categoría/roles/requisitos (PROJECT_ANALYSIS §40).
+    // El id se genera acá (UUID v4: mismo formato que el default de la base) y se usa para releer la
+    // fila y para todas las asociaciones (regla 23). Con "el último proyecto de la ONG por created_at"
+    // se podía releer otro y engancharle categoría, roles y requisitos ajenos (PROJECT_ANALYSIS §40).
     const projectId = randomUUID();
 
     // Proyecto + categoría + roles + requisitos en UNA transacción (regla 21): antes eran queries sueltas
@@ -887,14 +795,14 @@ router.post('/', requireAuth, requireRole('ngo'), async (req, res) => {
           tipo, status, ubicacion, duracion, cupos, cupos_ocupados,
           meta_financiera, recaudado, costo, horas_semanales, latitud, longitud, modalidad, foto_posicion,
           fecha_inicio, fecha_fin, hora_inicio, hora_fin, recibe_si_completo)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,'active',$8,$9,$10,0,$11,0,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,${boolSql(accepts.value)})`,
+         VALUES ($1,$2,$3,$4,$5,$6,$7,'active',$8,$9,$10,0,$11,0,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`,
         [projectId, ngo.id, title.trim(), description.trim(), full_description?.trim() || null,
          image || null, tipo, location.trim(), duration?.trim() || null,
          toStrictInt(cupos), meta.value,
          costo.value,
          tipo === 'sostenido' ? toStrictInt(hours_per_week) : null,
          lat.value, lng.value, mod, pos.value,
-         when.start_date, when.end_date, when.start_time, when.end_time]
+         when.start_date, when.end_date, when.start_time, when.end_time, accepts.value]
       );
 
       // Categoría y roles: se crean en el catálogo si no existen (ON CONFLICT: otra alta concurrente
@@ -1020,7 +928,7 @@ router.put('/:id', requireAuth, requireRole('ngo'), async (req, res) => {
          ubicacion=$5, tipo=$6, status=$7, duracion=$8, cupos=$9, meta_financiera=$10,
          costo=$11, horas_semanales=$12, latitud=$13, longitud=$14, modalidad=$15, foto_posicion=$16,
          fecha_inicio=$18, fecha_fin=$19, hora_inicio=$20, hora_fin=$21,
-         recibe_si_completo=${boolSql(accepts.value)}, updated_at=CURRENT_TIMESTAMP
+         recibe_si_completo=$22, updated_at=CURRENT_TIMESTAMP
          WHERE id=$17 AND cupos_ocupados <= $9`,
         [m.titulo.trim(), m.descripcion.trim(),
          has('full_description') ? (b.full_description?.trim() || null) : project.descripcion_full,
@@ -1030,7 +938,7 @@ router.put('/:id', requireAuth, requireRole('ngo'), async (req, res) => {
          m.tipo === 'sostenido' ? toStrictInt(m.horas) : null,
          lat.value, lng.value, mod, pos.value,
          req.params.id,
-         when.start_date, when.end_date, when.start_time, when.end_time]
+         when.start_date, when.end_date, when.start_time, when.end_time, accepts.value]
       );
       if (upd.changes === 0) return { capacity: true };
 
@@ -1163,8 +1071,7 @@ router.post('/:id/comments', requireAuth, async (req, res) => {
     const project = await db.get('SELECT id FROM projects WHERE id=$1', [req.params.id]);
     if (!project) return res.status(404).json({ error: 'Proyecto no encontrado' });
 
-    // id propio: ver POST / (PROJECT_ANALYSIS §40). Antes se releía "el último comentario de este
-    // usuario en este proyecto" por created_at, que en SQLite empata dentro del mismo segundo.
+    // id propio (regla 23): ver POST / (PROJECT_ANALYSIS §40).
     const commentId = randomUUID();
     await db.run(
       `INSERT INTO comments (id, project_id, user_id, comment) VALUES ($1,$2,$3,$4)`,
@@ -1188,7 +1095,7 @@ router.post('/:id/ratings', requireAuth, async (req, res) => {
   try {
     const { comment } = req.body;
     // Entero de 1 a 5 (también llega como "4" desde un form). Antes "abc" pasaba la validación ("abc" < 1 es
-    // false) y reventaba en el CHECK; 3.5 lo guardaba SQLite y en Postgres (INTEGER) daba 500. REVISION B10.
+    // false) y reventaba en el CHECK; 3.5 daba 500 (la columna es INTEGER). REVISION B10.
     // toStrictInt (lib/inputs.js) es la misma regla, compartida con los cupos y horas de proyectos (B3).
     const rating = toStrictInt(req.body.rating);
     if (!Number.isInteger(rating) || rating < 1 || rating > 5)
@@ -1211,7 +1118,7 @@ router.post('/:id/ratings', requireAuth, async (req, res) => {
     // Upsert atómico sobre UNIQUE(user_id, project_id) (está en el esquema desde el principio). Antes era
     // "SELECT ¿ya calificó?" + UPDATE o INSERT: dos primeras calificaciones simultáneas pasaban las dos el
     // SELECT, la segunda chocaba con el UNIQUE y respondía 500 (PROJECT_ANALYSIS §154). Re-calificar pisa
-    // nota y comentario y conserva id y created_at, como el UPDATE de antes. Mismo SQL en los dos motores.
+    // nota y comentario y conserva id y created_at, como el UPDATE de antes.
     await db.run(
       `INSERT INTO ratings (project_id, user_id, rating, comment) VALUES ($1,$2,$3,$4)
        ON CONFLICT (user_id, project_id) DO UPDATE SET rating = excluded.rating, comment = excluded.comment`,

@@ -75,7 +75,7 @@ describe('Cuenta de Mercado Pago de la ONG (Marketplace)', () => {
   const stateCount = async () => Number((await db.get('SELECT COUNT(*) AS n FROM mp_oauth_states')).n);
 
   describe('migración', () => {
-    test('las tablas existen y se pueden consultar en los dos motores', async () => {
+    test('las tablas existen y se pueden consultar', async () => {
       assert.equal(Number((await db.get('SELECT COUNT(*) AS n FROM ngo_cuentas_mp')).n), 0);
       assert.equal(await stateCount(), 0);
     });

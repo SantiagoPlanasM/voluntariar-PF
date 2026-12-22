@@ -2,7 +2,7 @@
 //
 // T12 (§347): la insignia de ONG validada en los endpoints que nombran una ONG y no mandaban el dato.
 // La forma es la de §317: `verified` cuando el objeto ES la ONG (o su usuario) y `ngo_verified` cuando la ONG es de
-// otro recurso (voluntariado, postulación, notificación). Siempre boolean (en SQLite el EXISTS da 0/1).
+// otro recurso (voluntariado, postulación, notificación). Siempre boolean.
 // Sustentando (ngo-1) queda aprobada; Green Córdoba (ngo-2), en revisión: no alcanza con haber pedido la validación.
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');

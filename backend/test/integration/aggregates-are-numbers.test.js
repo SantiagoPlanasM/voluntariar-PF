@@ -1,7 +1,7 @@
 // test/integration/aggregates-are-numbers.test.js
 //
-// En Postgres COUNT/SUM llegan como string (bigint/numeric); en SQLite como número. Los endpoints
-// tienen que normalizarlos (AI_RULES regla 13, PROJECT_ANALYSIS §33). Quedaban dos sin hacerlo
+// COUNT/SUM llegan de la base como string (bigint/numeric). Los endpoints tienen que normalizarlos
+// (AI_RULES regla 13, PROJECT_ANALYSIS §33). Quedaban dos sin hacerlo
 // (REVISION.md B9): el perfil público de un voluntario y el total del feed de seguidos.
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');

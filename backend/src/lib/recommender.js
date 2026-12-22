@@ -90,7 +90,7 @@ function urgencySignal(p, ctx) {
   return null;
 }
 
-// 6) Novedad (máx 7; ×2 en arranque en frío). Fecha: string en SQLite y Date en Postgres, siempre vía toMillis().
+// 6) Novedad (máx 7; ×2 en arranque en frío). La fecha llega como Date: siempre vía toMillis().
 // Sin fecha válida no suma (en vez de romper).
 function noveltySignal(p, ctx) {
   const created = toMillis(p.created_at);

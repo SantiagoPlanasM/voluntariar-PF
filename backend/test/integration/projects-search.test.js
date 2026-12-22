@@ -1,8 +1,7 @@
 // test/integration/projects-search.test.js
 //
-// Búsqueda y filtro de modalidad de GET /api/projects sin distinguir mayúsculas, en los dos motores.
-// En Postgres `LIKE` distingue mayúsculas (en SQLite no, para ASCII): "maratón" no encontraba
-// "Maratón Solidaria", y el filtro de modalidad no reconocía "Remoto" en la ubicación (REVISION.md B8).
+// Búsqueda y filtro de modalidad de GET /api/projects sin distinguir mayúsculas.
+// Postgres distingue mayúsculas con `LIKE`: "maratón" no encontraba "Maratón Solidaria", y el filtro de modalidad no reconocía "Remoto" en la ubicación (REVISION.md B8).
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { setupTestServer } = require('./helpers');
@@ -68,9 +67,8 @@ describe('GET /api/projects: búsqueda y modalidad sin distinguir mayúsculas', 
     }
   });
 
-  // REVISION A7: la rama SQLite del listado no buscaba en el nombre de la categoría (la de Postgres sí).
   // Una categoría que no aparece en ningún título, descripción, ONG ni ubicación: solo se encuentra por categoría.
-  test('el nombre de la categoría también se busca (en los dos motores)', async () => {
+  test('el nombre de la categoría también se busca', async () => {
     const titulo = 'Maratón Solidaria de Donaciones';
     const { id: projectId } = await db.get('SELECT id FROM projects WHERE titulo=$1', [titulo]);
     const { categoria_id: original } = await db.get('SELECT categoria_id FROM project_categorias WHERE project_id=$1', [projectId]);

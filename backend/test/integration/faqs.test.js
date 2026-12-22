@@ -1,8 +1,7 @@
 // test/integration/faqs.test.js
 //
-// Chatbot de FAQs (routes/faqs.js). Corre en los dos motores: la columna
-// `activo` es BOOLEAN en Postgres e INTEGER en SQLite, y `WHERE activo=1`
-// daba 500 siempre en Postgres (REVISION.md B1). Las FAQs las carga migrate.js.
+// Chatbot de FAQs (routes/faqs.js). La columna `activo` es BOOLEAN y `WHERE activo=1`
+// daba 500 siempre (REVISION.md B1). Las FAQs las carga migrate.js.
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -114,7 +113,7 @@ describe('FAQs (chatbot sin IA)', () => {
     assert.ok(!JSON.stringify(before).match(/voluntariar/i));
   });
 
-  // REVISION A5 (tercera pasada): `question` que no era texto reventaba en `.trim()` (500 en los dos motores),
+  // REVISION A5 (tercera pasada): `question` que no era texto reventaba en `.trim()` (500),
   // y no había largo máximo.
   describe('POST /api/faqs/ask valida el cuerpo', () => {
     const ask = (body) => api('/api/faqs/ask', { method: 'POST', body });

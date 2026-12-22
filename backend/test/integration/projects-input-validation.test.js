@@ -2,7 +2,7 @@
 //
 // Entradas inválidas que terminaban en 500 en vez de 400 (REVISION.md B10, B11):
 //   - POST /projects/:id/ratings: `rating: "abc"` pasaba la validación (`"abc" < 1` es false) y reventaba
-//     en el CHECK de la base; `3.5` lo guardaba SQLite y en Postgres (INTEGER) daba 500.
+//     en el CHECK de la base; `3.5` daba 500 (la columna es INTEGER).
 //   - PUT /projects/:id: un `status` fuera de active/completed/cancelled reventaba en el CHECK.
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');

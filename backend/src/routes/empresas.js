@@ -143,7 +143,7 @@ router.put('/me', requireAuth, requireRole('company'), async (req, res) => {
 
     // Actualización parcial real — mismo bug y mismo fix que B8/PUT /ngos/me:
     // un campo no enviado (undefined) conserva su valor anterior en vez de
-    // pisarse con null, y evita el 500 de bindear undefined en SQLite.
+    // pisarse con null.
     await db.run(
       `UPDATE empresas SET
          nombre=$1, descripcion=$2, mision=$3, ubicacion=$4,
@@ -249,7 +249,7 @@ router.post('/me/patrocinios', requireAuth, requireRole('company'), async (req, 
   try {
     const { project_id, mensaje, points } = req.body;
     if (!project_id) return res.status(400).json({ error: 'project_id requerido' });
-    // Tipo y largo antes de tocar la base (REVISION A6): un objeto rompía el parámetro del SQL en SQLite (500).
+    // Tipo y largo antes de tocar la base (REVISION A6).
     if (typeof project_id !== 'string') return res.status(400).json({ error: 'project_id inválido' });
     const mensajeErr = checkText(mensaje, { label: 'El mensaje', max: 1000 });
     if (mensajeErr) return res.status(400).json({ error: mensajeErr });
@@ -372,9 +372,9 @@ router.delete('/me/patrocinios/:projectId', requireAuth, requireRole('company'),
 //  - NO hay `aporte_total`: `empresa_voluntariados.aporte` no lo escribe ningún
 //    endpoint ni pantalla (siempre vale el DEFAULT 0), así que el KPI sería un
 //    cero permanente. Cuando exista una forma real de cargarlo (o Pagos), sumarlo.
-//  - Todo agregado pasa por num(): en Postgres SUM/COUNT llegan como string
-//    (bigint/numeric) y el adaptador no configura parsers de tipos, así que sin
-//    esto el frontend recibiría "3" en producción y 3 en local (SQLite).
+//  - Todo agregado pasa por num(): SUM/COUNT llegan como string (bigint/numeric) y
+//    el adaptador no configura parsers de tipos, así que sin esto el frontend
+//    recibiría "3" y no 3.
 //  - Solo cuenta como "patrocinado" lo `aceptado`; una propuesta pendiente no
 //    infla el KPI.
 const num = (v) => Number(v) || 0;
@@ -385,7 +385,6 @@ router.get('/me/dashboard', requireAuth, requireRole('company'), async (req, res
     if (!empresa) return res.status(404).json({ error: 'Perfil de empresa no encontrado' });
 
     const [stats, rows, impact] = await Promise.all([
-      // SUM(CASE…) en vez de COUNT(*) FILTER(WHERE…): FILTER no lo traduce el adaptador SQLite.
       // COALESCE porque SUM sobre cero filas da NULL, no 0.
       db.get(
         `SELECT

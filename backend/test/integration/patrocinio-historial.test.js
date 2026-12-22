@@ -7,7 +7,7 @@
 // - cada aceptación queda registrada (proponer, aceptar y el PATCH de siempre de la ONG), y el acuerdo dice qué
 //   versión aceptó cada parte y cuándo aceptó la vigente;
 // - GET …/historial: las versiones de la más nueva a la más vieja, con sus cambios y quién las aceptó; solo las partes;
-// - dos cambios a la vez quedan en versiones distintas, cada uno con su registro (importa en test:pg).
+// - dos cambios a la vez quedan en versiones distintas, cada uno con su registro.
 // Todavía no cambia cómo se negocia: cada cambio de un punto sigue siendo una versión.
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');

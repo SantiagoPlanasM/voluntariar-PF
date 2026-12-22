@@ -8,8 +8,6 @@
 // pendientes y la ONG las aprobaba por encima del tope.
 //
 // Este archivo crea sus propios proyectos con capacidad chica (1 y 2) para poder llenarlos.
-// El caso concurrente solo puede fallar en Postgres (pool de conexiones); en SQLite pasa con o
-// sin el arreglo. La prueba que importa es `npm run test:pg`.
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { setupTestServer } = require('./helpers');
@@ -49,17 +47,10 @@ describe('Capacidad al aprobar inscripciones', () => {
       },
     });
     assert.equal(r.status, 201, `crear proyecto: ${JSON.stringify(r.body)}`);
-
-    // NO se usa el `id` de la respuesta: POST /api/projects vuelve a buscar "el último proyecto de
-    // la ONG" con ORDER BY created_at DESC LIMIT 1, y en SQLite (created_at con resolución de 1 s)
-    // dos proyectos de la misma ONG creados en el mismo segundo empatan y devuelve el más viejo
-    // (PROJECT_ANALYSIS.md §39). Se localiza por título, que es único en este archivo.
-    const list = await call('/api/projects?limit=500');
-    const found = list.body.projects.find((p) => p.title === title);
-    assert.ok(found, `no se encontró el proyecto "${title}" en el listado`);
-    assert.equal(found.volunteers_needed, cupos, 'el proyecto debe haberse creado con la capacidad pedida');
-    created.push(found.id);
-    return found.id;
+    const { project } = r.body;
+    assert.equal(project.volunteers_needed, cupos, 'el proyecto debe haberse creado con la capacidad pedida');
+    created.push(project.id);
+    return project.id;
   };
 
   // Todos se inscriben ANTES de aprobar a nadie: con el proyecto lleno el alta ya da 409.

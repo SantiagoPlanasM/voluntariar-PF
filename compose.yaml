@@ -2,6 +2,7 @@
 #
 #   docker compose up --build     → http://localhost:8080 (los usuarios de prueba están en el README)
 #   docker compose down           apaga todo; con -v, además borra la base
+#   docker compose up -d db       solo la base, para correr la API con `npm run dev` y los tests
 #
 # La API corre la misma imagen que se publica, en modo producción. No lleva claves: sin ellas no manda mails, no sube
 # archivos y no cobra donaciones.
@@ -13,7 +14,6 @@ x-api-build: &api-build
     COMMIT: ${COMMIT:-}
 
 x-api-base: &api-base
-  USE_POSTGRES: "true"
   DB_HOST: db
   DB_NAME: voluntariar
   DB_USER: postgres
@@ -23,7 +23,9 @@ services:
     image: postgres:18
     environment:
       POSTGRES_DB: voluntariar
-      POSTGRES_HOST_AUTH_METHOD: trust   # sin contraseña: no abre ningún puerto, solo la ven los otros contenedores
+      POSTGRES_HOST_AUTH_METHOD: trust   # sin contraseña: solo se llega desde esta PC
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"   # si el 5432 ya está ocupado, otro con DB_PORT
     volumes:
       - base:/var/lib/postgresql
     healthcheck:

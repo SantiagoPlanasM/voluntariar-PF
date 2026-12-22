@@ -89,7 +89,7 @@ describe('Recomendaciones: calidad', () => {
     assert.ok(body.recommendations.some((p) => p.id === viejo), 'el que encaja aparece aunque sea viejo');
   });
 
-  // §287: la consulta de roles no tenía ORDER BY y el motivo salía en el orden de la base (en SQLite, el de rol_id).
+  // §287: la consulta de roles no tenía ORDER BY y el motivo salía en el orden de la base.
   // Se eligen dos roles cuyo orden por id es el inverso del alfabético y se insertan al revés: sin ORDER BY falla.
   test('el motivo "Busca tus habilidades" lista los roles en orden alfabético', async () => {
     const { SKILL_TO_ROLE } = require('../../src/routes/projects');

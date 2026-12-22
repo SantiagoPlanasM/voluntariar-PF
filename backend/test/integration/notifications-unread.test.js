@@ -4,7 +4,7 @@
 // 50 sin leer el contador (el globito de la campana en Root/MainFeed/BottomNav) se quedaba en 50 o menos.
 // Ahora es un COUNT(*) aparte en SQL, sobre TODAS las del usuario. La lista sigue limitada a 50.
 //
-// Corre en los dos motores: en Postgres COUNT llega como string (bigint) y `read` es BOOLEAN de verdad.
+// COUNT llega de la base como string (bigint) y `read` es BOOLEAN.
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -20,12 +20,11 @@ describe('GET /api/notifications: contador de no leídas', () => {
       body: body ? JSON.stringify(body) : undefined,
     }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => ({})) }));
 
-  // `read` va como literal SQL (true/false): SQLite no acepta booleanos de JS como parámetro.
   const insert = async (userId, n, read) => {
     for (let i = 0; i < n; i++) {
       await db.run(
-        `INSERT INTO notifications (id, user_id, type, title, body, read) VALUES ($1,$2,$3,$4,$5,${read ? 'true' : 'false'})`,
-        [crypto.randomUUID(), userId, 'new_project', `Aviso ${i}`, '']
+        'INSERT INTO notifications (id, user_id, type, title, body, read) VALUES ($1,$2,$3,$4,$5,$6)',
+        [crypto.randomUUID(), userId, 'new_project', `Aviso ${i}`, '', read]
       );
     }
   };

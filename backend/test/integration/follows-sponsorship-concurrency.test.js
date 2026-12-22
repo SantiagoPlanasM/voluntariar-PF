@@ -1,8 +1,7 @@
 // test/integration/follows-sponsorship-concurrency.test.js
 //
 // Requests CONCURRENTES sobre follows (contador `followers`) y sobre la decisión
-// de un patrocinio (REVISION.md B15 y B16). Corre en los dos motores; la prueba
-// que importa es `npm run test:pg` (pool de conexiones, READ COMMITTED).
+// de un patrocinio (REVISION.md B15 y B16).
 //
 // Como en enrollments-concurrency.test.js, cada aserción verifica un INVARIANTE
 // (contador = filas reales; una sola notificación por transición real), no
@@ -116,7 +115,7 @@ describe('Concurrencia en follows y en la decisión de patrocinio', () => {
       `SELECT type, data FROM notifications
        WHERE type IN ('sponsor_accepted','sponsor_rejected')
          AND user_id=(SELECT user_id FROM empresas WHERE id=$1)`, [empresaId]))
-      .filter((n) => (typeof n.data === 'string' ? JSON.parse(n.data) : n.data)?.project_id === projectId);
+      .filter((n) => n.data?.project_id === projectId);
 
     const propose = async (projectId) => {
       const p = await call('/api/empresas/me/patrocinios', {

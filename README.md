@@ -63,9 +63,9 @@ Sumate es una plataforma web que permite:
 ### Backend
 | Tecnología | Uso |
 |------------|-----|
-| Node.js ≥ 22.12 | Runtime (lo exige `better-sqlite3@13`; Vitest 5 del frontend también pide ≥ 22.12) |
+| Node.js ≥ 22.12 | Runtime (esa versión la pide Vitest 5, del frontend) |
 | Express 4 | Framework HTTP, con SQL a mano y parámetros `$1, $2…` (sin ORM) |
-| pg / better-sqlite3 | PostgreSQL en producción, SQLite en desarrollo y tests |
+| pg | Conexión con PostgreSQL |
 | jsonwebtoken + bcryptjs | Sesión con JWT y hash de contraseñas |
 | multer | Subida de archivos (fotos y CV) |
 | ws | Chat y avisos en tiempo real (WebSocket) |
@@ -74,10 +74,8 @@ Sumate es una plataforma web que permite:
 **Integraciones, por su API REST y sin SDK:** Mercado Pago (pagos y OAuth del marketplace), Cloudinary (fotos y CV privados) y Resend (emails).
 
 ### Base de datos
-- **Local y tests:** SQLite (archivo generado automáticamente)
-- **Producción:** PostgreSQL 18 (Neon)
-
-El adaptador de `backend/src/db/index.js` cambia según `USE_POSTGRES` y traduce las diferencias entre los dos motores.
+**PostgreSQL 18** en todos lados: en Docker para programar y para los tests, y en Neon en producción. Todo el código pasa por
+`backend/src/db/index.js`.
 
 ---
 
@@ -105,7 +103,7 @@ El adaptador de `backend/src/db/index.js` cambia según `USE_POSTGRES` y traduce
                │ SQL
                ▼
 ┌──────────────────────────────────────┐
-│ SQLite (local) · PostgreSQL (prod)   │
+│ PostgreSQL 18                        │
 │ esquema en scripts/migrate.js        │
 └──────────────────────────────────────┘
 ```
@@ -134,12 +132,12 @@ voluntariar-PF/
 └── backend/
     ├── src/
     │   ├── index.js                ← Entrada: Express, rutas, errores y WebSocket
-    │   ├── db/                     ← Adaptador SQLite / PostgreSQL
+    │   ├── db/                     ← Acceso a PostgreSQL: consultas y transacciones
     │   ├── middleware/auth.js      ← JWT + requireRole
     │   ├── lib/                    ← payments, storage, email, inputs, tokenCrypto, rateLimit, time, …
     │   ├── routes/                 ← Un archivo por recurso (ver "API")
     │   └── ws/                     ← Chat
-    ├── scripts/                    ← migrate.js, seed.js, vincular-mp-manual.js, run-tests-pg.js
+    ├── scripts/                    ← migrate.js, seed.js, vincular-mp-manual.js
     └── test/                       ← unit/ e integration/ (contra una base real temporal)
 ```
 
@@ -161,11 +159,13 @@ Levanta PostgreSQL 18, la API y el sitio, con los usuarios de prueba de más aba
 modo producción y sin claves: no manda emails, no sube archivos y no cobra donaciones.
 
 - `docker compose down` apaga todo y conserva los datos. Con `-v`, también los borra.
+- Si ya tenés algo en el puerto 5432 (otro PostgreSQL), elegí otro con la variable `DB_PORT`.
 - Para programar conviene la forma de abajo, que se actualiza sola con cada cambio.
 
-### Sin Docker: requisitos
-- Node.js ≥ 22.12 (con Node 20 o anterior, `better-sqlite3@13` no funciona: el proceso se cae con `Segmentation fault`)
-- npm
+### Para programar: la base en Docker, y la API y el sitio en tu PC
+- Node.js ≥ 22.12 y npm
+- Docker Desktop, para la base. También sirve un PostgreSQL 18 instalado, con una base `voluntariar`: el usuario y la clave
+  van en `DB_USER` y `DB_PASSWORD` del `.env`.
 
 ### Paso 1 — Clonar
 
@@ -174,15 +174,13 @@ git clone https://github.com/SantiagoPlanasM/voluntariar-PF.git
 cd voluntariar-PF
 ```
 
-### Paso 2 — Backend (Terminal 1)
+### Paso 2 — Base y backend (Terminal 1)
 
 ```bash
+docker compose up -d db    # PostgreSQL 18 en localhost:5432
+
 cd backend
-
-# backend/.npmrc evita que npm intente compilar better-sqlite3 con node-gyp (el paquete ya trae
-# sus binarios). Si ves errores de `node-gyp` o "Python", revisá que exista backend/.npmrc.
 npm install
-
 cp .env.example .env       # sirve como está para desarrollo
 npm run db:reset           # tablas + datos base + usuarios y proyectos de prueba
 npm run dev                # → API en http://localhost:3001
@@ -227,10 +225,9 @@ En el equipo de Sustentando, Sofía es coordinadora y Lucía tiene una invitaci�
 # backend
 npm run db:migrate   # crear o actualizar tablas e índices (también actualiza las respuestas del Asistente)
 npm run db:seed      # datos de prueba (no duplica)
-npm run db:reset     # las dos cosas, desde cero
+npm run db:reset     # las dos cosas (no borra lo que ya hay; para eso: docker compose down -v)
 npm run dev          # desarrollo (reinicia al cambiar algo de src)
-npm test             # tests contra SQLite
-npm run test:pg      # los mismos tests contra PostgreSQL (necesita uno en localhost:5432)
+npm test             # tests, en una base aparte del mismo PostgreSQL (se crea sola)
 
 # frontend
 npm test             # tests (Vitest)
@@ -243,15 +240,15 @@ npm run build
 
 ## Calidad y CI/CD
 
-Más de **1400 tests de backend**, que corren en SQLite y en PostgreSQL, en UTC y con la zona horaria de Córdoba, y más de
-**1800 de frontend**. Cobertura por encima del 90 %, SonarCloud con quality gate y 0 issues abiertas, y `npm audit` en 0
+Más de **1400 tests de backend** contra un PostgreSQL de verdad y más de **1800 de frontend**, en UTC y con la zona horaria de
+Córdoba. Cobertura por encima del 90 %, SonarCloud con quality gate y 0 issues abiertas, y `npm audit` en 0
 (diciembre de 2026). El informe del TP quedó congelado en el corte del CI #41.
 
 - **CI** (`.github/workflows/ci.yml`, en cada pull request y al mergear), en etapas. Cada una arranca solo si la anterior
   terminó bien:
   1. **Unitarios:** funciones sueltas, tipos y build del frontend, y `npm audit`.
-  2. **Integración:** la API contra SQLite y contra PostgreSQL, y las pantallas del frontend, en UTC y con la zona horaria
-     de Córdoba, con cobertura mínima del 80 %.
+  2. **Integración:** la API contra PostgreSQL 18 y las pantallas del frontend, en UTC y con la zona horaria de Córdoba, con
+     cobertura mínima del 80 %.
   3. **Imagen:** arma las imágenes de Docker, levanta la app entera con `compose.yaml` y le corre el mismo smoke que a
      producción. Al mergear, guarda la imagen de la API en `ghcr.io`, el registro de GitHub. Render todavía no la usa.
   4. **Calidad:** SonarCloud con quality gate.
@@ -309,8 +306,8 @@ La API corre `npm run db:migrate && npm start` al arrancar.
 |----------|-------|------------|
 | `NODE_ENV` | `development` | `production` |
 | `PORT` | `3001` | Automático (Render) |
-| `USE_POSTGRES` | `false` | `true` |
-| `DATABASE_URL` | — | Cadena directa de Neon, sin pooling (§310) |
+| `DATABASE_URL` | vacía: usa la base de `compose.yaml` | Cadena directa de Neon, sin pooling (§310) |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | opcionales, para usar otro PostgreSQL | No se usan |
 | `JWT_SECRET` | el de `.env.example` | **obligatorio**, largo y seguro (sin él, la API no arranca en producción) |
 | `JWT_EXPIRES_IN` | `7d` | `7d` |
 | `CORS_ORIGINS` | `http://localhost:5173` | URL del sitio |

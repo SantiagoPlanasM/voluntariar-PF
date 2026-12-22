@@ -63,8 +63,7 @@ describe('Perfil público de ONG: los proyectos con la misma forma que el listad
   });
 
   test('ordenados del más nuevo al más viejo, como antes', async () => {
-    // El seed crea los proyectos en el mismo segundo (SQLite): se fijan fechas distintas, en un orden que no
-    // coincide con el de los ids ni con el de alta, para que el orden sea observable.
+    // Fechas distintas, en un orden que no coincide con el de los ids ni con el de alta, para que se note.
     await db.run(`UPDATE projects SET created_at = '2026-03-01 10:00:00' WHERE id = 'proj-1'`);
     await db.run(`UPDATE projects SET created_at = '2026-05-01 10:00:00' WHERE id = 'proj-5'`);
     await db.run(`UPDATE projects SET created_at = '2026-04-01 10:00:00' WHERE id = 'proj-7'`);

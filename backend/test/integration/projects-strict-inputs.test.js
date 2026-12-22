@@ -5,7 +5,7 @@
 //     estrictos (número entero o texto de dígitos, como las reseñas, §74) → si no, 400;
 //   - latitud/longitud: `"abc"` quedaba null sin aviso y `500` se guardaba. Ahora número finito en rango → si no, 400;
 //   - sin largo máximo en título, descripción, ubicación, duración, imagen y descripción completa;
-//   - el PUT no validaba `modality` (un objeto daba 500 en SQLite).
+//   - el PUT no validaba `modality`.
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { setupTestServer } = require('./helpers');
@@ -156,7 +156,7 @@ describe('Proyectos: enteros, coordenadas, largos y modalidad estrictos (alta y 
       for (const h of NOT_INT) await putRejected({ hours_per_week: h }, HORAS_INT, `horas ${JSON.stringify(h)}`);
     });
 
-    test('modalidad fuera de la lista (antes un objeto daba 500 en SQLite y "otra" se guardaba)', async () => {
+    test('modalidad fuera de la lista (antes "otra" se guardaba)', async () => {
       for (const over of [{ modality: { a: 1 } }, { modality: 5 }, { modality: 'otra' }, { modality: ['remoto'] }, { modalidad: 'virtual' }])
         await putRejected(over, MOD, JSON.stringify(over));
     });

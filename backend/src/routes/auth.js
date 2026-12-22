@@ -183,9 +183,7 @@ router.put('/me', requireAuth, async (req, res) => {
     if (!current) return res.status(404).json({ error: 'Usuario no encontrado' });
 
     // Actualización parcial real: un campo no enviado (undefined) conserva
-    // su valor anterior en vez de pisarlo con null. better-sqlite3 (y
-    // Postgres) además rechazan bindear undefined directamente, así que de
-    // paso evita ese error.
+    // su valor anterior en vez de pisarlo con null.
     await db.run(
       `UPDATE users SET name=$1, bio=$2, location=$3, avatar=$4, updated_at=CURRENT_TIMESTAMP WHERE id=$5`,
       [

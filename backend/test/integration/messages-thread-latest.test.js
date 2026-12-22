@@ -22,9 +22,8 @@ describe('Chat: el historial trae los últimos 300 mensajes', () => {
     return (await r.json()).messages.map((m) => m.body);
   };
 
-  // created_at explícito, un segundo distinto por mensaje: en SQLite created_at tiene resolución de
-  // 1 s y 301 mensajes mandados por la API empatarían casi todos.
-  const at = (i) => new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString().replace('T', ' ').slice(0, 19);
+  // created_at explícito, un segundo distinto por mensaje: el orden no depende de en qué momento se insertan.
+  const at = (i) => new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString();
   const insert = (from, to, body, i) =>
     db.run('INSERT INTO messages (id, sender_id, receiver_id, body, created_at) VALUES ($1,$2,$3,$4,$5)',
       [randomUUID(), from, to, body, at(i)]);

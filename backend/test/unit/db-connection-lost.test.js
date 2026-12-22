@@ -3,7 +3,7 @@
 // `pg` lo avisa con un evento 'error' en la conexión: sin nadie escuchándolo, Node termina el proceso. Criterio: se
 // pierde la consulta que estaba en curso y nada más; la siguiente usa una conexión nueva.
 // Va contra un Postgres de mentira (un servidor TCP que contesta lo mínimo del protocolo) para poder cortar en el
-// momento justo: no necesita Postgres y corre igual en los dos modos.
+// momento justo: no necesita un Postgres de verdad.
 const { test, describe, before, after, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const net = require('node:net');
@@ -48,7 +48,7 @@ describe('Postgres corta la conexión', () => {
     await new Promise((r) => server.listen(0, '127.0.0.1', r));
     // DATABASE_URL vacía, no borrada: dotenv volvería a cargar la de tu .env.
     Object.assign(process.env, {
-      USE_POSTGRES: 'true', DATABASE_URL: '', DB_HOST: '127.0.0.1', DB_PORT: String(server.address().port),
+      DATABASE_URL: '', DB_HOST: '127.0.0.1', DB_PORT: String(server.address().port),
       DB_NAME: 'x', DB_USER: 'x', DB_PASSWORD: 'x',
     });
     errors = [];

@@ -2,11 +2,7 @@
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
 
-// projects.js abre una conexión a la base apenas se requiere (vía
-// src/db → require('./db')), así que para poder importar validateProject de
-// forma aislada seteamos USE_POSTGRES=false y dejamos que abra su sqlite de
-// prueba normal — no ejecuta ninguna query real, solo necesita que el
-// require no explote.
+// Importar las rutas no abre ninguna conexión a la base: la abre la primera consulta.
 process.env.NODE_ENV = 'test';
 
 const { validateProject } = require('../../src/routes/projects');

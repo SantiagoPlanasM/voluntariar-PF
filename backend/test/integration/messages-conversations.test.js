@@ -2,10 +2,9 @@
 //
 // GET /api/messages/conversations con 2 o más conversaciones.
 //
-// Regresión de un bug que SOLO se manifestaba en Postgres y solo con 2+
-// conversaciones: el orden se calculaba con `last_at.localeCompare(...)`, pero
-// en Postgres `created_at` llega como objeto Date (no string) y Date no tiene
-// localeCompare. Con 0 o 1 conversación el comparador de .sort() nunca se
+// Regresión de un bug que solo se manifestaba con 2+ conversaciones: el orden
+// se calculaba con `last_at.localeCompare(...)`, pero `created_at` llega como
+// objeto Date (no string) y Date no tiene localeCompare. Con 0 o 1 conversación el comparador de .sort() nunca se
 // ejecuta, así que el bug pasaba desapercibido (y devolvía 500 en producción).
 // Ver PROJECT_ANALYSIS.md §35.
 const { test, describe, before, after } = require('node:test');
@@ -66,11 +65,10 @@ describe('GET /api/messages/conversations', () => {
   });
 
   test('DOS conversaciones: responde 200 y ordena por actividad más reciente primero', async () => {
-    // Pausas de 1.1 s: SQLite guarda created_at con resolución de segundos, y sin
-    // ellas los tres mensajes tendrían el mismo timestamp y el orden no sería testeable.
-    await sleep(1100);
+    // El orden se decide en milisegundos: una pausa mínima para que no empaten.
+    await sleep(5);
     await send(maria, lucia, 'hola lucia');
-    await sleep(1100);
+    await sleep(5);
     await send(maria, juan, 'juan, otra vez');   // reactiva la conversación más vieja
 
     const list = await conversations(maria);

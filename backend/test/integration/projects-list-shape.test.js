@@ -1,11 +1,10 @@
 // test/integration/projects-list-shape.test.js
 //
 // GET /api/projects (listado) y GET /api/projects/:id (detalle) tienen que
-// devolver los mismos roles y requisitos para un mismo proyecto, en los dos
-// motores. En Postgres el listado usa otra consulta (json_agg) y devolvía
-// listas vacías: `pg` ya entrega el JSON parseado, `parseJson` hacía
-// JSON.parse(array), fallaba y caía en []. Además los roles salían como
-// objetos {nombre} y no como strings (REVISION.md B2).
+// devolver los mismos roles y requisitos para un mismo proyecto. El listado
+// usa otra consulta (json_agg) y devolvía listas vacías: `pg` ya entrega el
+// JSON parseado, `parseJson` hacía JSON.parse(array), fallaba y caía en [].
+// Además los roles salían como objetos {nombre} y no como strings (REVISION.md B2).
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { setupTestServer } = require('./helpers');

@@ -2,11 +2,10 @@
 //
 // REVISION A6 (tercera pasada): `POST /api/empresas/me/patrocinios` hacía SELECT ("¿ya hay propuesta?") y
 // después INSERT, sin `isUniqueViolation`. Dos propuestas simultáneas de la misma empresa al mismo proyecto
-// pasaban las dos el SELECT y la segunda chocaba con la PK (empresa_id, project_id): 500 en Postgres (en SQLite
-// a veces). Lo mismo al re-proponer tras un rechazo: las dos hacían el UPDATE y las dos respondían 201, con dos
-// notificaciones a la ONG. Y `mensaje` no se validaba (un objeto daba 500 en SQLite).
+// pasaban las dos el SELECT y la segunda chocaba con la PK (empresa_id, project_id): 500. Lo mismo al re-proponer
+// tras un rechazo: las dos hacían el UPDATE y las dos respondían 201, con dos notificaciones a la ONG. Y `mensaje`
+// no se validaba.
 //
-// Corre en los dos motores; la carrera del INSERT se reproduce en `npm run test:pg` (pool, READ COMMITTED).
 // Como en follows-sponsorship-concurrency.test.js, se verifican invariantes, no quién gana la carrera.
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -30,7 +29,7 @@ describe('Propuesta de patrocinio: concurrencia y validación', () => {
     'SELECT estado, mensaje FROM empresa_voluntariados WHERE empresa_id=$1 AND project_id=$2', [empresaId, projectId]);
   const proposalNotifs = async (projectId) => (await db.all(
     `SELECT data FROM notifications WHERE type='sponsor_proposal'`, []))
-    .filter((n) => (typeof n.data === 'string' ? JSON.parse(n.data) : n.data)?.project_id === projectId).length;
+    .filter((n) => n.data?.project_id === projectId).length;
 
   before(async () => {
     server = await setupTestServer({ seed: true });

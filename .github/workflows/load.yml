@@ -1,6 +1,6 @@
 # .github/workflows/load.yml — pruebas de carga con k6 (TP de Calidad, T10; PROJECT_ANALYSIS.md §197).
 # Solo a mano ("Run workflow"). Siempre corre el stress y el esfuerzo sostenido contra una API LOCAL en el runner
-# (SQLite + datos de demo): repetible y sin tocar producción. Con la opción `produccion`, además una carga corta
+# (Postgres 18 + datos de demo): repetible y sin tocar producción. Con la opción `produccion`, además una carga corta
 # contra Render. Todo es de solo lectura (load/common.js). Los umbrales están en cada script y se fijaron antes de
 # correr; si no se cumplen, el job falla. Los reportes quedan en el resumen del run y como artefactos.
 name: Carga
@@ -29,10 +29,18 @@ jobs:
     name: Stress y esfuerzo sostenido (API local en el runner)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust     # igual que en compose.yaml
+          POSTGRES_DB: voluntariar
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       NODE_ENV: development     # el seed se niega a correr en production
-      USE_POSTGRES: 'false'
-      SQLITE_PATH: /tmp/carga.sqlite
       PORT: '3001'
     steps:
       - uses: actions/checkout@v5

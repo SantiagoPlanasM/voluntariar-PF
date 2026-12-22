@@ -282,7 +282,6 @@ describe('Publicaciones (Momentos)', () => {
 
     test('lo más nuevo primero', async () => {
       const a = await createPost(maria, { project_id: 'proj-7', caption: 'orden A' });
-      await sleep(1100);                                   // SQLite guarda created_at con resolución de 1 s
       const b = await createPost(maria, { project_id: 'proj-7', caption: 'orden B' });
       const ids = (await list('?limit=30')).body.posts.map((p) => p.id);
       assert.ok(ids.indexOf(b.body.post.id) < ids.indexOf(a.body.post.id), 'B (más nuevo) debe ir antes que A');

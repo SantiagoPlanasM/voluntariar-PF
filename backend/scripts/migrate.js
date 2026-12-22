@@ -1,18 +1,13 @@
 // scripts/migrate.js
 require('dotenv').config();
 const db = require('../src/db');
+const { connectionMessage } = require('../src/lib/dbErrors');
 
 async function migrate() {
   console.log('🔧 Ejecutando migraciones...');
 
-  const isPg = db.type === 'postgres';
-
-  const UUID_PK = isPg
-    ? 'TEXT PRIMARY KEY DEFAULT gen_random_uuid()'
-    : "TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-' || substr('89ab',abs(random()) % 4 + 1, 1) || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6))))";
-  const NOW  = isPg ? 'TIMESTAMPTZ DEFAULT NOW()' : "DATETIME DEFAULT (datetime('now'))";
-  const BOOL = isPg ? 'BOOLEAN' : 'INTEGER';
-  const JSONB = isPg ? 'JSONB' : 'TEXT';
+  const UUID_PK = 'TEXT PRIMARY KEY DEFAULT gen_random_uuid()';
+  const NOW     = 'TIMESTAMPTZ DEFAULT NOW()';
 
   const tables = [
 
@@ -241,8 +236,8 @@ async function migrate() {
       type        TEXT NOT NULL,
       title       TEXT NOT NULL,
       body        TEXT,
-      read        ${BOOL} DEFAULT ${isPg ? 'false' : '0'},
-      data        ${JSONB},
+      read        BOOLEAN DEFAULT false,
+      data        JSONB,
       created_at  ${NOW}
     )`,
 
@@ -252,7 +247,7 @@ async function migrate() {
       sender_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       receiver_id  TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       body         TEXT NOT NULL,
-      read         ${BOOL} DEFAULT ${isPg ? 'false' : '0'},
+      read         BOOLEAN DEFAULT false,
       created_at   ${NOW}
     )`,
 
@@ -266,7 +261,7 @@ async function migrate() {
       respuesta   TEXT NOT NULL,
       keywords    TEXT NOT NULL,
       orden       INTEGER DEFAULT 0,
-      activo      ${BOOL} DEFAULT ${isPg ? 'true' : '1'},
+      activo      BOOLEAN DEFAULT true,
       created_at  ${NOW}
     )`,
 
@@ -437,24 +432,17 @@ async function migrate() {
   }
 
   // ── Migraciones aditivas de columnas (ALTER TABLE) ─────────────────────────
-  // SQLite no soporta `ADD COLUMN IF NOT EXISTS`, así que cada columna se
-  // agrega solo si todavía no existe (chequeo previo por PRAGMA/information_
-  // schema, portable entre los dos motores) — permite correr `migrate.js`
-  // las veces que sea sin romper si la columna ya está.
+  // Cada columna se agrega solo si todavía no existe: `migrate.js` se puede correr las veces que sea.
   console.log('\n🧩 Migraciones aditivas...');
 
   // Solo en el schema actual (el del search_path): si otro schema de la misma base
   // ya tiene la columna, igual hay que agregarla acá (PROJECT_ANALYSIS.md §50).
   async function columnExists(table, column) {
-    if (isPg) {
-      const row = await db.get(
-        `SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name=$1 AND column_name=$2`,
-        [table, column]
-      );
-      return !!row;
-    }
-    const cols = await db.all(`PRAGMA table_info(${table})`, []);
-    return cols.some(c => c.name === column);
+    const row = await db.get(
+      `SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name=$1 AND column_name=$2`,
+      [table, column]
+    );
+    return !!row;
   }
 
   async function addColumnIfNotExists(table, column, definition) {
@@ -643,7 +631,7 @@ async function migrate() {
   // (null = "Donde haga falta"); cuenta solo si el rol sigue en `project_roles` del voluntariado. Y si el voluntariado
   // recibe postulaciones aunque esté completo (quedan pendientes hasta que haya lugar).
   await addColumnIfNotExists('enrollments', 'rol_id', 'TEXT REFERENCES roles(id) ON DELETE SET NULL');
-  await addColumnIfNotExists('projects', 'recibe_si_completo', `${BOOL} NOT NULL DEFAULT false`);
+  await addColumnIfNotExists('projects', 'recibe_si_completo', 'BOOLEAN NOT NULL DEFAULT false');
   // §365 (2026-12-15): dispositivos con notificaciones push. Uno por fila: la URL del servicio de push del navegador y
   // las claves para cifrarle (lib/push.js). Nombres en inglés, como `notifications`. Se borran con la cuenta.
   await db.query(`CREATE TABLE IF NOT EXISTS push_subscriptions (
@@ -851,6 +839,6 @@ async function migrate() {
 }
 
 migrate().catch(err => {
-  console.error('❌ Error en migraciones:', err.message);
+  console.error('❌ Error en migraciones:', connectionMessage(err));
   process.exit(1);
 });

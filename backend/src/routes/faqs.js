@@ -20,8 +20,8 @@ function normalizar(str) {
   return str.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 }
 
-// `activo=true` y no `activo=1`: en Postgres la columna es BOOLEAN y `boolean = integer`
-// es un error de tipos (daba 500 siempre); SQLite toma `true` como 1.
+// `activo=true` y no `activo=1`: la columna es BOOLEAN y `boolean = integer` es un
+// error de tipos (daba 500 siempre).
 async function topFaqs(categoria) {
   const rows = categoria
     ? await db.all(`SELECT id, pregunta FROM faqs WHERE activo=true AND categoria=$1 ORDER BY orden LIMIT 5`, [categoria])
@@ -51,8 +51,8 @@ router.get('/', optionalAuth, async (req, res) => {
 router.post('/ask', optionalAuth, async (req, res) => {
   try {
     const { question, categoria } = req.body;
-    // Tipo y largo antes de `.trim()`: un `question` que no era texto reventaba ahí (500), y un `categoria`
-    // objeto rompía el parámetro del SQL en SQLite (REVISION A5). Falta o vacía sigue siendo "muy corta".
+    // Tipo y largo antes de `.trim()`: un `question` que no era texto reventaba ahí (500, REVISION A5). Falta o
+    // vacía sigue siendo "muy corta".
     const inputErr = firstError(
       checkText(question, { label: 'La pregunta', max: 500 }),
       checkText(categoria, { label: 'La categoría', max: 50 }),

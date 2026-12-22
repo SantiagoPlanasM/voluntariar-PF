@@ -1,9 +1,6 @@
 // test/integration/db-transaction.test.js
 //
-// db.transaction() del adaptador (src/db/index.js), en AMBOS motores:
-//   npm test        → SQLite
-//   npm run test:pg → Postgres real
-// (vive en integration/ porque usa el helper de base de datos descartable).
+// db.transaction() del adaptador (src/db/index.js), contra un Postgres real.
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { setupTestDb } = require('./helpers');
@@ -18,10 +15,10 @@ const deferred = () => {
 };
 
 describe('db.transaction()', () => {
-  let db, close, engine;
+  let db, close;
 
   before(async () => {
-    ({ db, close, engine } = await setupTestDb());
+    ({ db, close } = await setupTestDb());
     await db.query('CREATE TABLE tx_probe (id TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0)');
   });
   after(async () => { await close(); });
@@ -79,7 +76,7 @@ describe('db.transaction()', () => {
     });
   });
 
-  describe('errores de uso (idénticos en los dos motores)', () => {
+  describe('errores de uso', () => {
     test('db.* dentro del callback lanza, y la transacción se deshace', async () => {
       await reset();
       await assert.rejects(
@@ -124,12 +121,9 @@ describe('db.transaction()', () => {
   });
 
   test('AISLAMIENTO: una escritura ajena durante una tx abierta NO se pierde si la tx hace ROLLBACK', async () => {
-    // El riesgo propio de SQLite (una sola conexión): sin la compuerta, el INSERT de
-    // "otra request" caería dentro de la transacción abierta y se descartaría con ella.
-    // Señales: la ajena se dispara recién cuando la tx ya escribió, y la tx no termina
-    // hasta que la ajena salió (en Postgres, hasta que terminó: va por otra conexión).
-    // En SQLite no puede terminar con la tx abierta (eso es justamente la compuerta),
-    // así que esperarla adentro sería un deadlock: alcanza con que ya se haya llamado.
+    // La de "otra request" va por otra conexión: si cayera dentro de la transacción abierta,
+    // se descartaría con ella. Señales: la ajena se dispara recién cuando la tx ya escribió,
+    // y la tx no termina hasta que la ajena terminó.
     await reset();
     const txOpen = deferred();
     const outsiderSent = deferred();
@@ -138,7 +132,7 @@ describe('db.transaction()', () => {
       await tx.run('INSERT INTO tx_probe (id) VALUES ($1)', ['de-la-tx']);
       txOpen.resolve();                     // I/O de por medio: acá otras requests pueden entrar
       await outsiderSent.promise;
-      if (engine === 'postgres') await outsider;
+      await outsider;
       throw new Error('falla a mitad');
     });
     const inFlightResult = assert.rejects(inFlight, /falla a mitad/);
@@ -162,14 +156,14 @@ describe('db.transaction()', () => {
       await tx.run('INSERT INTO tx_probe (id) VALUES ($1)', ['sin-commit']);
       txOpen.resolve();
       await readSent.promise;
-      if (engine === 'postgres') await reading;
+      await reading;
       throw new Error('cancelar');
     });
     const done = assert.rejects(inFlight, /cancelar/);
     await txOpen.promise;
     reading = ids();
     readSent.resolve();
-    const seenDuring = await reading;       // SQLite: espera y ve el estado final; PG: ve lo commiteado
+    const seenDuring = await reading;       // ve solo lo commiteado
     await done;
     assert.deepEqual(seenDuring, [], 'jamás debe aparecer "sin-commit"');
   });
@@ -192,6 +186,6 @@ describe('db.transaction()', () => {
       db.transaction(async (tx) => { await tx.run('SELECT 1'); return i; })
     ));
     assert.equal(rs.length, 30);
-    if (engine === 'postgres') assert.equal(db.pool.waitingCount, 0);
+    assert.equal(db.pool.waitingCount, 0);
   });
 });

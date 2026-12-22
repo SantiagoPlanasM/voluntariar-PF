@@ -9,7 +9,7 @@
 // - se validan como en POST …/cambios (mismos mensajes); sin `points` o con `[]`, todo sigue como antes;
 // - re-proponer tras un rechazo: UNA versión nueva, con esos puntos registrados en ella; los puntos de antes quedan
 //   y el tope de 20 por lado cuenta el total (si se pasa, 409 y el acuerdo sigue rechazado, en su versión);
-// - propuestas simultáneas: entra una sola, con sus puntos una sola vez (importa en test:pg).
+// - propuestas simultáneas: entra una sola, con sus puntos una sola vez.
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { setupTestServer } = require('./helpers');

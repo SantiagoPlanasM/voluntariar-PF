@@ -10,14 +10,12 @@
     "dev": "node --watch-path=./src src/index.js",
     "start": "node src/index.js",
     "test": "node --test",
-    "test:pg": "node scripts/run-tests-pg.js",
     "db:migrate": "node scripts/migrate.js",
     "db:seed": "node scripts/seed.js",
     "db:reset": "node scripts/migrate.js && node scripts/seed.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
-    "better-sqlite3": "^13.0.3",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
     "express": "^4.19.2",

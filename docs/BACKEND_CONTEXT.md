@@ -11,8 +11,7 @@ Express monolítico sin capas de servicio: cada handler valida, consulta y forma
 backend/
 ├── src/
 │   ├── index.js          # cors, json, rutas, catálogos (/api/categorias, /roles, /habilidades), 404, errorHandler, listen
-│   ├── db/index.js       # adaptador dual SQLite/Postgres: único acceso a datos
-│   ├── db/sqlTranslate.js# translatePg(): $N → ? (remapParams), CURRENT_TIMESTAMP, ILIKE → LIKE
+│   ├── db/index.js       # único acceso a la base (PostgreSQL): consultas y transacciones
 │   ├── middleware/auth.js# requireAuth, optionalAuth, requireRole, signToken
 │   ├── ws/index.js       # WebSocket (chat y aviso de notificaciones), en el mismo puerto; se autentica con el JWT
 │   ├── routes/           # ver la tabla
@@ -20,7 +19,6 @@ backend/
 └── scripts/
     ├── migrate.js        # DDL completo + datos base (categorías, roles, habilidades, FAQs); idempotente
     ├── seed.js           # demo idempotente; se niega con NODE_ENV=production
-    ├── run-tests-pg.js   # npm run test:pg
     └── vincular-mp-manual.js # vincula a mano una ONG con un vendedor de prueba de Mercado Pago (--solo-ver)
 ```
 
@@ -65,9 +63,9 @@ validaciones; lo controla `test/unit/async-handlers.test.js`. Por lo mismo, el W
 | `inputs.js` | `checkText()`/`firstError()`: tipo, vacío y largo de textos libres |
 | `badWords.js` | `hasBadWord`: palabras completas, sin mayúsculas ni acentos; igual a `frontend/src/lib/badWords.ts` (lo controla un test) |
 | `errorHandler.js` | 400/413/415/403 con mensaje fijo en español; el resto, 500 genérico |
-| `dbErrors.js` | `isUniqueViolation(err)` en los dos motores → 409 |
+| `dbErrors.js` | `isUniqueViolation(err)` → 409; `connectionMessage(err)`, qué mostrar si no se puede usar la base |
 | `rateLimit.js` | Limitador en memoria (ventana deslizante): login, registro, contraseñas, donaciones, CV y fotos |
-| `time.js` | `toMillis()`: fecha string (SQLite) o `Date` (Postgres) → ms |
+| `time.js` | `toMillis()`: fecha (`Date` o string) → ms |
 | `push.js` | Push a los dispositivos (VAPID, `web-push`): `sendPush`, alta y baja. `transport.send` se reemplaza en los tests |
 | `logSafe.js` | Texto seguro para los logs (sin saltos de línea inyectados) |
 | `storage.js` | Cloudinary por REST: imágenes y PDF privados |
@@ -77,12 +75,12 @@ validaciones; lo controla `test/unit/async-handlers.test.js`. Por lo mismo, el W
 | `sellerAccounts.js` | Único acceso a `ngo_cuentas_mp`: tokens de cada ONG, renovación |
 | `tokenCrypto.js` | AES-256-GCM para los tokens de Mercado Pago |
 
-## 2. Adaptador de base de datos (`src/db/index.js`)
+## 2. Acceso a la base (`src/db/index.js`)
 
-`USE_POSTGRES = process.env.USE_POSTGRES === 'true' || !!process.env.DATABASE_URL`. Misma interfaz en los dos motores: `query`, `run` (devuelve `changes`), `get`, `all`, `transaction`, `type`.
+Un `pg.Pool` contra PostgreSQL 18: `query`, `run` (devuelve `changes`), `get`, `all`, `transaction` y `pool`.
 
-- **Postgres:** `pg.Pool`, con `ssl: { rejectUnauthorized: false }` si hay `DATABASE_URL`. `get()` agrega `LIMIT 1` si falta. Si la base corta una conexión, la consulta en curso falla y el pool abre otra: el proceso sigue.
-- **SQLite:** `better-sqlite3` síncrono, `journal_mode = WAL`, `foreign_keys = ON`. `translatePg()` cambia `$N` por `?` (con `remapParams`, así que un `$N` se puede repetir), `CURRENT_TIMESTAMP` y `ILIKE`. **No** traduce `json_agg`, `jsonb_build_object`, `FILTER`, `GREATEST`: lo que los necesite se escribe dos veces (como `GET /api/projects`).
+- **Conexión:** con `DATABASE_URL` (producción), cifrada (`ssl: { rejectUnauthorized: false }`). Sin ella, `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` y `DB_PASSWORD`, que por defecto son los de la base de `compose.yaml`. Importar el módulo no conecta: conecta la primera consulta.
+- `get()` agrega `LIMIT 1` si falta. Si la base corta una conexión, la consulta en curso falla y el pool abre otra: el proceso sigue.
 
 ### Transacciones
 
@@ -97,22 +95,22 @@ const outcome = await db.transaction(async (tx) => {
 ```
 
 - COMMIT si el callback termina; ROLLBACK y se relanza el error si lanza. Devuelve lo que devuelva el callback.
-- **Postgres:** `BEGIN/COMMIT/ROLLBACK` en un cliente del pool, `READ COMMITTED`. Las transacciones corren en paralelo: contra la doble aplicación, `UPDATE` atómico o compare-and-swap mirando `changes`.
-- **SQLite:** `BEGIN/COMMIT` a mano (no `better-sqlite3.transaction`, que es síncrono). Hay una sola conexión: las demás consultas esperan en cola.
+- `BEGIN/COMMIT/ROLLBACK` en un cliente del pool, `READ COMMITTED`. Las transacciones corren en paralelo: contra la doble aplicación, `UPDATE` atómico o compare-and-swap mirando `changes`.
 - **El adaptador lanza un error** si se usa `db.*` dentro del callback, si se anida `db.transaction` o si se usa `tx` después de terminar.
-- **Convención:** nada de I/O externo adentro; no envolver `tx.*` en `.catch(() => {})` (una consulta fallida aborta toda la transacción en Postgres).
+- **Convención:** nada de I/O externo adentro; no envolver `tx.*` en `.catch(() => {})` (una consulta fallida aborta toda la transacción).
 
-### Diferencias de tipos
+### Cómo llegan los tipos
 
-| Dato | SQLite | Postgres | Qué hacer |
-|---|---|---|---|
-| `SUM` / `COUNT` / `AVG` | número | **string** | `Number(x) \|\| 0` |
-| Fechas (`TIMESTAMPTZ`) | string `'YYYY-MM-DD HH:MM:SS'` (UTC) | **`Date`** | `toMillis()`; nunca métodos de string |
-| BOOLEAN | 0/1 | boolean | comparar con `true`/`false` |
+| Dato | Llega como | Qué hacer |
+|---|---|---|
+| `SUM` / `COUNT` / `AVG` y BIGINT | **string** | `Number(x) \|\| 0` |
+| Fechas (`TIMESTAMPTZ`) | **`Date`** | `toMillis()`; nunca métodos de string |
+| BOOLEAN | boolean | en el SQL, comparar con `true`/`false`, nunca `1`/`0` |
+| JSON y JSONB | objeto o array | usarlo directo, sin `JSON.parse` |
 
-### Tests en los dos motores
+### Tests
 
-`npm test` usa SQLite. `npm run test:pg` corre la misma suite en Postgres (`TEST_PG_HOST`, `_PORT`, `_DB` = `voluntariar_test`, `_USER`, `_PASSWORD`). Cada archivo crea su schema `test_<pid>_<rand>` y lo borra; nunca toca `public` e ignora `DATABASE_URL`.
+`npm test` corre contra un Postgres de verdad: por defecto, el de `compose.yaml` (se cambia con `TEST_PG_HOST`, `_PORT`, `_DB`, `_USER` y `_PASSWORD`). Usa otra base, `voluntariar_test`, que se crea sola. Cada archivo crea su schema `test_<pid>_<rand>` y lo borra; nunca toca la base de desarrollo e ignora `DATABASE_URL`. Los de `test/unit/` no usan ninguna base.
 
 ## 3. Autenticación y permisos
 
@@ -206,7 +204,7 @@ Todas se crean con `notify(userId, type, title, body, data)` de `lib/notify.js`:
 ## 7. Problemas conocidos
 
 - **Rutas después de `module.exports`:** `projects.js`, `ngos.js` y `empresas.js` registran rutas después de exportar el router. Es el patrón para exportar helpers.
-- **`GET /api/projects` tiene dos ramas:** Postgres usa `json_agg` y SQLite hace 3 consultas en lote. `projects-list-shape.test.js` compara su forma en los dos motores. El bloque de `attachAssoc` sigue copiado en `GET /api/follows/project` y `/feed`.
+- **`attachAssoc` repetido:** el mismo bloque sigue copiado en `GET /api/follows/project` y `/feed`.
 - **Sin paginación real:** el `limit` por defecto es 20 y el tope 500, que es lo que pide Explorar.
 - **Búsquedas sin índice:** `ILIKE` sobre título y descripción hace un recorrido completo.
 - **Notificaciones silenciosas:** si fallan, nadie se entera.

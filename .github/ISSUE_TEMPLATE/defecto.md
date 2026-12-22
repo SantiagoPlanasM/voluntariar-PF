@@ -10,7 +10,7 @@ labels: defecto
 **Requisito:** RF-…
 **Caso de prueba:** CP-… (archivo del test que lo detecta o que se crea para reproducirlo)
 **Origen:** (documento o run donde se encontró)
-**Entorno:** (motor, zona horaria, commit, local / CI / producción)
+**Entorno:** (zona horaria, commit, local / CI / producción)
 
 ### Pasos para reproducir
 1.

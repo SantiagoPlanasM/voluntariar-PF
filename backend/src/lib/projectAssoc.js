@@ -4,8 +4,8 @@
 // cada fila con los nombres que lee fmt() de routes/projects.js: roles_json, requisitos_json, category_name.
 // `q` es db o tx. Categoría: la primera que devuelve la base (mismo criterio que el LIMIT 1 del detalle).
 //
-// Lo usa GET /api/ngos/:id (REVISION A1). El mismo bloque está copiado en el listado SQLite de
-// routes/projects.js y en GET /api/follows/project y /feed: se pueden pasar a esto (no se tocaron en A1).
+// Lo usa GET /api/ngos/:id (REVISION A1). El mismo bloque está copiado en GET /api/follows/project y /feed: se pueden
+// pasar a esto (no se tocaron en A1).
 async function attachAssoc(q, rows) {
   const ids = rows.map((r) => r.id);
   if (!ids.length) return rows;

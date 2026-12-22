@@ -2,18 +2,14 @@
 //
 // Dos bugs hermanos (PROJECT_ANALYSIS.md §39/§40):
 //
-//  1. POST /api/projects (y el alta de empleados, que ya no existe) hacían INSERT y después buscaban "el
-//     último de esta ONG" con ORDER BY created_at DESC LIMIT 1. En SQLite created_at tiene
-//     resolución de 1 segundo: dos altas de la misma ONG en el mismo segundo empatan y la consulta
-//     devuelve el más viejo. En projects eso además enganchaba categoría/roles/requisitos al
-//     proyecto equivocado. Ahora el id se genera en el código y se usa en todo el flujo.
+//  1. POST /api/projects hacía INSERT y después buscaba "el último de esta ONG" con ORDER BY
+//     created_at DESC LIMIT 1, que puede ser otro: además de devolver el proyecto equivocado, le
+//     enganchaba la categoría, los roles y los requisitos. Ahora el id se genera en el código y se
+//     usa en todo el flujo. Para que el error se vea siempre, un proyecto del seed queda como el más nuevo.
 //
 //  2. PUT /api/projects/:id permitía bajar `volunteers_needed` por debajo de las inscripciones ya
 //     aprobadas (rompía cupos_ocupados <= cupos, AI_RULES regla 20), y si el cliente omitía el
 //     campo pisaba la capacidad con 0.
-//
-// Datos de seed: ngo-1 (admin@sustentando.org) ya tiene proyectos creados en el mismo segundo que
-// el seed, así que crear de inmediato reproduce el empate sin necesidad de esperar.
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { setupTestServer } = require('./helpers');
@@ -61,7 +57,8 @@ describe('Altas con id propio y edición de capacidad', () => {
   });
 
   describe('POST /api/projects: cada alta devuelve SU proyecto', () => {
-    test('tres altas seguidas de la misma ONG (mismo segundo): cada respuesta es la suya, con sus asociaciones', async () => {
+    test('tres altas seguidas de la misma ONG: cada respuesta es la suya, con sus asociaciones', async () => {
+      await require('../../src/db').run(`UPDATE projects SET created_at = NOW() + INTERVAL '1 hour' WHERE id='proj-1'`);
       const proj1Before = await getProject('proj-1');   // proyecto del seed de la misma ONG, que NO debe tocarse
 
       const specs = [
@@ -71,7 +68,7 @@ describe('Altas con id propio y edición de capacidad', () => {
       ];
 
       const created = [];
-      for (const spec of specs) {            // secuencial y sin pausas: caen en el mismo segundo
+      for (const spec of specs) {
         const r = await createProject(spec);
         assert.equal(r.status, 201, JSON.stringify(r.body));
         created.push(r.body.project);
@@ -189,7 +186,7 @@ describe('Altas con id propio y edición de capacidad', () => {
     });
 
     test('CARRERA: aprobaciones y una baja de capacidad a la vez nunca dejan cupos_ocupados > cupos', async () => {
-      // Solo puede fallar en Postgres (pool de conexiones). 4 rondas, cada una con un proyecto nuevo.
+      // 4 rondas, cada una con un proyecto nuevo.
       for (let round = 1; round <= 4; round++) {
         const r = await createProject({ title: `Carrera ${round}`, volunteers_needed: 3 });
         const pid = r.body.project.id;

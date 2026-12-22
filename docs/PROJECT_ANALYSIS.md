@@ -42,3 +42,12 @@
 - **El smoke mira dos cosas más, también en producción:** que la API acepte al sitio (CORS) y que el sitio apunte a esa API. Comprobado con las dos mal puestas a propósito.
 - **Para el paso 4 (documentación de Render, sin probar):** el deploy hook acepta la imagen por digest (`imgURL`), pero un deploy posterior sin ese dato usa la que diga la configuración del servicio. Para volver atrás, la imagen vieja tiene que seguir en `ghcr.io`.
 - **Un pull request entra como un solo commit:** en GitHub quedó habilitado nada más "Squash and merge".
+
+## 370. Una sola base: PostgreSQL en todos lados (pipeline, paso 2 de 4)
+
+- **Por qué se sacó SQLite:** se programaba y se probaba con un motor que la web no usa. Había fallas que solo aparecían en producción (fechas, `COUNT` como texto, mayúsculas en las búsquedas), `GET /api/projects` estaba escrito dos veces y `npm test` no podía ver una carrera.
+- **Lo que cuesta:** para programar y para los tests hace falta la base levantada (`docker compose up -d db`). Los unitarios no la usan.
+- **Los tests nunca van a producción:** usan la base `voluntariar_test`, que se crea sola, aunque el `.env` tenga `DATABASE_URL`. `test-database.test.js` lo controla.
+- **Dos tests veían su error solo en SQLite,** donde dos altas del mismo segundo empataban (§40). Ahora le adelantan la fecha a una fila. Comprobado con el código viejo: se ponen en rojo.
+- **El esquema es el mismo:** `pg_dump` de lo que crea `migrate.js` antes y después, sin diferencias.
+- **Quedó sin uso, sin tocar:** la variable `USE_POSTGRES` de `render.yaml` y el motivo que explica `backend/.npmrc`.

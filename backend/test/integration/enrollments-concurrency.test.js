@@ -3,11 +3,6 @@
 // Integridad de projects.cupos_ocupados frente a requests CONCURRENTES
 // (docs/archivo/BACKEND_ROADMAP_ANALYSIS.md §1.5, PROJECT_ANALYSIS.md §34).
 //
-// Importante: este bug solo se manifiesta en POSTGRES (pool de conexiones). En
-// SQLite cada handler corre entero sin ceder el event loop, así que estos tests
-// pasan en SQLite con o sin el arreglo. La prueba que importa es
-// `npm run test:pg`.
-//
 // Cada aserción verifica un INVARIANTE (el contador cambia exactamente lo que
 // corresponde; una sola notificación por transición real), no "quién ganó la
 // carrera", que no es determinista.
@@ -56,11 +51,7 @@ describe('Concurrencia en inscripciones (cupos_ocupados)', () => {
   // Cuántas notificaciones de un tipo recibió el usuario para un proyecto.
   const notifCount = async (token, type, projectId) => {
     const r = await call('/api/notifications', { token });
-    return r.body.notifications.filter((n) => {
-      if (n.type !== type) return false;
-      const data = typeof n.data === 'string' ? JSON.parse(n.data) : n.data;
-      return data?.project_id === projectId;
-    }).length;
+    return r.body.notifications.filter((n) => n.type === type && n.data?.project_id === projectId).length;
   };
 
   const burst = (n, fn) => Promise.all(Array.from({ length: n }, (_, i) => fn(i)));

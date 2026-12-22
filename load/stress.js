@@ -1,7 +1,7 @@
 // load/stress.js — prueba de STRESS (TP de Calidad, T10; PROJECT_ANALYSIS.md §197).
 // Rampa de usuarios virtuales por encima de lo normal para ver cuándo se degrada la API. Umbrales fijados ANTES de
 // correr (decisión del usuario, 2026-10-17): hasta 50 usuarios, p95 < 500 ms y errores < 1 %. De 50 a 100 usuarios
-// ("quiebre") se mide sin umbral. Pensado para el backend local efímero del runner (SQLite + seed).
+// ("quiebre") se mide sin umbral. Pensado para el backend local efímero del runner (Postgres + seed).
 //   k6 run -e BASE_URL=http://localhost:3001 load/stress.js
 import { wakeAndPickProjects, browse, writeSummary } from './common.js';
 

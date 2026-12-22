@@ -10,7 +10,7 @@
 // - una edición que no cambia nada no cuenta; un lote sin cambios reales es 400 y no sube la versión;
 // - el historial registra todos los cambios del lote con la misma versión, quién y cuándo;
 // - las aceptaciones anteriores dejan de valer (la versión vigente es otra);
-// - dos lotes sobre la misma versión a la vez: entra uno y el otro es 409 (importa en test:pg).
+// - dos lotes sobre la misma versión a la vez: entra uno y el otro es 409.
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { setupTestServer } = require('./helpers');

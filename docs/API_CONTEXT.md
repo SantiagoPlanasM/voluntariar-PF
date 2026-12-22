@@ -164,10 +164,10 @@
 ### `GET /api/projects` — opcional
 - **Query:** `search`, `type` (`fugaz`/`sostenido`; `Todos` = sin filtro), `category` (nombre), `status`, `modality`/`modalidad`, `sort` (`featured` por defecto, `rating` o `recent`), `limit` (20 por defecto, de 1 a **500**) y `offset`.
   - Sin `status`, trae todos menos `cancelled`.
-  - `search` busca en título, descripción, ONG, categoría y ubicación, con `ILIKE`: no distingue mayúsculas (en SQLite, solo ASCII) ni ignora tildes.
+  - `search` busca en título, descripción, ONG, categoría y ubicación, con `ILIKE`: no distingue mayúsculas, pero sí tildes.
   - `modality=remoto` incluye las ubicaciones "remoto" y "virtual".
 - El orden termina en `p.id`, así que las páginas son deterministas.
-- **Dos ramas:** Postgres con `json_agg`, SQLite con 3 consultas en lote. Misma forma (`projects-list-shape.test.js`).
+- Roles y requisitos salen en la misma consulta, con `json_agg`, y con la misma forma que en el detalle (`projects-list-shape.test.js`).
 - **200:** `{ projects }`, sin total. Cada uno pasa por `fmt`, con `ngo_name`, `ngo_logo`, `ngo_followers`, `avg_rating`, `ratings_count`, `latitude`, `longitude`, `modality` e `image_position`. No cambia con la sesión.
 
 ### `GET /api/projects/recommended` — volunteer
