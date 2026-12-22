@@ -2,7 +2,9 @@
 #   1. Unitarios: funciones sueltas, tipos, build y npm audit. Lo que falla rápido, primero.
 #   2. Integración: la API contra SQLite y contra Postgres 18 (la versión de producción, en Neon) y las pantallas del
 #      frontend, en UTC y con la zona horaria de Córdoba, con cobertura mínima del 80 %.
-#   3. Calidad: SonarCloud y el quality gate del TP.
+#   3. Imagen: arma las imágenes de Docker, levanta la app entera con compose.yaml y le corre el smoke de producción.
+#      Al mergear, además guarda la imagen de la API en ghcr.io.
+#   4. Calidad: SonarCloud y el quality gate del TP.
 # "Todo en verde" es el único control que exige la rama main. Un trabajo nuevo va también en su `needs` (lo controla
 # .github/scripts/pipeline.test.js).
 # Corre en cada pull request y otra vez en main al mergear: si ahí termina bien, deploy.yml publica.
@@ -217,12 +219,65 @@ jobs:
           name: frontend-tests-${{ strategy.job-index }}
           path: frontend/reports/
 
-  # ── 3. Calidad ───────────────────────────────────────────────────────────────────────────────────────────────────
+  # ── 3. Imagen ────────────────────────────────────────────────────────────────────────────────────────────────────
+  imagen:
+    name: 3 · Imagen de Docker y conexiones
+    needs: [backend-sqlite, backend-postgres, frontend-tests]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write          # para el último paso, que no corre en los pull requests
+    env:
+      COMMIT: ${{ github.sha }}            # queda adentro de la imagen
+      EXPECTED_COMMIT: ${{ github.sha }}   # el que tiene que mostrar /health
+      API_URL: http://localhost:3001
+      WEB_URL: http://localhost:8080
+    steps:
+      - uses: actions/checkout@v5
+      - name: Un .env de mentira, como el de las PC, para comprobar que no entra en las imágenes
+        run: |
+          echo 'CLAVE=no-tiene-que-estar' > backend/.env
+          echo 'VITE_GOOGLE_CLIENT_ID=no-tiene-que-estar' > frontend/.env
+      - name: Armar las imágenes y levantar base, API y sitio
+        run: docker compose --progress plain up --detach --build
+      - name: La API contesta y muestra este commit
+        run: node .github/scripts/post-deploy.js wait
+      - name: Smoke, el mismo que corre en producción
+        run: node .github/scripts/post-deploy.js smoke
+      - name: Las imágenes no llevan claves y la API no corre como root
+        run: |
+          mal=0
+          falla() { echo "::error::$1"; mal=1; }
+          docker compose exec -T api grep -rlF no-tiene-que-estar /app --exclude-dir=node_modules && falla 'el .env entró en la imagen de la API'
+          docker compose exec -T web grep -rlF no-tiene-que-estar /usr/share/nginx/html && falla 'el .env entró en el sitio'
+          [ "$(docker compose exec -T api id -u)" -gt 0 ] || falla 'la API corre como root'
+          exit $mal
+      - name: Qué dijeron los contenedores
+        if: failure()
+        run: docker compose logs --no-color
+      # La etiqueta es el commit, para encontrarla. Para publicarla se usa el digest: una etiqueta se puede mover a otra
+      # imagen y el digest no.
+      # Con skopeo (ya viene en el runner) y no con "docker push": ese intenta reusar capas de otros paquetes, y si el
+      # nuestro todavía no existe, ghcr.io corta la subida con "unknown blob".
+      - name: Guardar la imagen de la API en el registro de GitHub
+        if: github.event_name != 'pull_request'   # al mergear, o a mano desde la pestaña Actions
+        env:
+          IMAGEN: ghcr.io/santiagoplanasm/voluntariar-api
+          TOKEN: ${{ github.token }}
+        run: |
+          docker save voluntariar-api --output "$RUNNER_TEMP/api.tar"
+          echo "$TOKEN" | skopeo login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          skopeo copy --retry-times 3 --digestfile "$RUNNER_TEMP/digest" \
+            "docker-archive:$RUNNER_TEMP/api.tar" "docker://$IMAGEN:$GITHUB_SHA"
+          printf '### Imagen de la API\n\n`%s@%s`\n' "$IMAGEN" "$(cat "$RUNNER_TEMP/digest")" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # ── 4. Calidad ───────────────────────────────────────────────────────────────────────────────────────────────────
   # El plan gratis de SonarCloud solo tiene el gate "Sonar way": los umbrales del TP los evalúa
   # .github/scripts/sonar-gate.js con las métricas del análisis.
   sonar:
-    name: 3 · Calidad · SonarCloud y quality gate del TP
-    needs: [backend-sqlite, backend-postgres, frontend-tests]
+    name: 4 · Calidad · SonarCloud y quality gate del TP
+    needs: [imagen]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -263,7 +318,7 @@ jobs:
     name: Todo en verde
     # Siempre: un trabajo salteado cuenta como aprobado para GitHub, así que una etapa en rojo dejaría mergear.
     if: always()
-    needs: [backend-unitarios, frontend-unitarios, audit, backend-sqlite, backend-postgres, frontend-tests, sonar]
+    needs: [backend-unitarios, frontend-unitarios, audit, backend-sqlite, backend-postgres, frontend-tests, imagen, sonar]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     env:

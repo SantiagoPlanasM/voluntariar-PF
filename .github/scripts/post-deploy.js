@@ -1,4 +1,5 @@
-// .github/scripts/post-deploy.js — después de cada deploy en Render (deploy.yml; TP de Calidad, T9; §193).
+// .github/scripts/post-deploy.js — después de cada deploy en Render (deploy.yml; TP de Calidad, T9; §193). El CI corre
+// wait y smoke también contra las imágenes de Docker (compose.yaml).
 //
 //   node .github/scripts/post-deploy.js wait    espera a que /health muestre EXPECTED_COMMIT (el deploy terminó)
 //   node .github/scripts/post-deploy.js smoke   chequeos de SOLO LECTURA de la API y del sitio
@@ -33,6 +34,18 @@ function checkStats(status, body) {
 function checkIndexHtml(status, text) {
   if (status !== 200) return [`la portada respondió ${status}`];
   return /<div id="root"/.test(text || '') ? [] : ['la portada no es el HTML del SPA (falta <div id="root">)'];
+}
+
+// El navegador solo deja que el sitio hable con la API si la API acepta su origen.
+function checkCors(status, allowOrigin, web) {
+  return status === 200 && allowOrigin === web ? []
+    : [`la API no acepta al sitio ${web} (respondió ${status}, permite "${allowOrigin}"): revisar CORS_ORIGINS`];
+}
+
+// La dirección de la API queda escrita en el JavaScript del sitio al compilarlo.
+const scriptsOf = (html) => [...(html || '').matchAll(/(?:src|href)="(\/assets\/[^"]+\.js)"/g)].map((m) => m[1]);
+function checkSiteApi(js, api) {
+  return js.includes(`${api}/api`) ? [] : [`el sitio no apunta a ${api}: revisar VITE_API_URL`];
 }
 
 // https, dominio de Mercado Pago y un pref_id no vacío. No se abre el checkout: desde un script CloudFront responde
@@ -96,7 +109,7 @@ async function http(url, opts = {}) {
   const text = await res.text();
   let body = null;
   try { body = JSON.parse(text); } catch { /* no es JSON (la portada, el checkout) */ }
-  return { status: res.status, body, text };
+  return { status: res.status, headers: res.headers, body, text };
 }
 const json = (method, payload, token) => ({
   method,
@@ -131,6 +144,10 @@ async function smoke(api, web) {
   record('portada del sitio', checkIndexHtml(home.status, home.text));
   const deep = await http(`${web}/explore`);
   record('ruta del SPA (/explore, rewrite de Render)', checkIndexHtml(deep.status, deep.text));
+  const cors = await http(`${api}/api/stats`, { headers: { Origin: web } });
+  record('la API acepta al sitio (CORS)', checkCors(cors.status, cors.headers.get('access-control-allow-origin'), web));
+  const js = await Promise.all(scriptsOf(home.text).map((src) => http(`${web}${src}`)));
+  record('el sitio apunta a esta API', checkSiteApi(js.map((r) => r.text).join('\n'), api));
 }
 
 async function e2e(api) {
@@ -175,5 +192,5 @@ if (require.main === module) {
 
 module.exports = {
   checkHealth, checkProjects, checkStats, checkIndexHtml, checkDonationCreated, checkDonationStatus, retry, checkLogin,
-  checkE2EProject,
+  checkE2EProject, checkCors, scriptsOf, checkSiteApi,
 };

@@ -116,6 +116,7 @@ El adaptador de `backend/src/db/index.js` cambia según `USE_POSTGRES` y traduce
 
 ```
 voluntariar-PF/
+├── compose.yaml                    ← La app entera con Docker: base, API y sitio (cada parte tiene su Dockerfile)
 ├── render.yaml                     ← Servicios de Render (API y sitio)
 ├── .github/workflows/              ← ci.yml (tests, cobertura, SonarCloud), deploy.yml (deploy + smoke + E2E), load.yml (k6)
 ├── load/                           ← Pruebas de carga con k6 (stress, sostenido, producción)
@@ -146,7 +147,23 @@ voluntariar-PF/
 
 ## Correr en local
 
-### Requisitos
+### Con Docker: todo junto, con un comando
+
+Solo hace falta tener [Docker Desktop](https://www.docker.com/products/docker-desktop/) abierto.
+
+```bash
+git clone https://github.com/SantiagoPlanasM/voluntariar-PF.git
+cd voluntariar-PF
+docker compose up --build     # → App en http://localhost:8080
+```
+
+Levanta PostgreSQL 18, la API y el sitio, con los usuarios de prueba de más abajo. La API corre la imagen que arma el CI, en
+modo producción y sin claves: no manda emails, no sube archivos y no cobra donaciones.
+
+- `docker compose down` apaga todo y conserva los datos. Con `-v`, también los borra.
+- Para programar conviene la forma de abajo, que se actualiza sola con cada cambio.
+
+### Sin Docker: requisitos
 - Node.js ≥ 22.12 (con Node 20 o anterior, `better-sqlite3@13` no funciona: el proceso se cae con `Segmentation fault`)
 - npm
 
@@ -235,7 +252,9 @@ Más de **1400 tests de backend**, que corren en SQLite y en PostgreSQL, en UTC 
   1. **Unitarios:** funciones sueltas, tipos y build del frontend, y `npm audit`.
   2. **Integración:** la API contra SQLite y contra PostgreSQL, y las pantallas del frontend, en UTC y con la zona horaria
      de Córdoba, con cobertura mínima del 80 %.
-  3. **Calidad:** SonarCloud con quality gate.
+  3. **Imagen:** arma las imágenes de Docker, levanta la app entera con `compose.yaml` y le corre el mismo smoke que a
+     producción. Al mergear, guarda la imagen de la API en `ghcr.io`, el registro de GitHub. Render todavía no la usa.
+  4. **Calidad:** SonarCloud con quality gate.
 - **Deploy** (`deploy.yml`): al mergear, si el CI de `main` queda en verde. Dispara Render, espera a que `/health` muestre el
   commit nuevo y corre un smoke y un E2E de donación contra Mercado Pago.
 - **Carga** (`load.yml`): k6, a mano.
@@ -252,6 +271,7 @@ git switch -c mi-cambio           # una rama por tarea
 git push -u origin mi-cambio      # GitHub ofrece el botón "Compare & pull request"
 ```
 
+- Con todo en verde, el botón es **"Squash and merge"**: la rama entra en `main` como un solo commit.
 - Si una etapa falla, se corrige en la misma rama y se vuelve a subir: las pruebas corren solas.
 - Si mientras tanto entró otro cambio en `main`, el pull request ofrece "Update branch" y prueba de nuevo.
 

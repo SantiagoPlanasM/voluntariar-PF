@@ -54,19 +54,27 @@
      [tarifas](https://www.mercadopago.com.ar/herramientas-para-vender/suscripciones): 6,99 % + IVA al instante, 4,49 % a 10 días,
      3,39 % a 18 y 1,49 % a 35 (sin contrastar). Informe propio: [opciones de Mercado Pago](https://claude.ai/artifact/WF4evt666tG7cXNkGWJGc2).
 3. **Pago del patrocinio:** por la pasarela (6,60 % al instante en Córdoba) o por transferencia.
-4. **Chicas:** el "Aceptado" de un patrocinio sigue en verde (el verde es para personas); al editar un voluntariado, "Guardar
+4. **Dónde va el sitio de prueba (pipeline).** Recomendado: seguir en Render y Neon, gratis. La alternativa es pasar todo a
+   Railway, con el plan Hobby (USD 5 por mes, con USD 5 de consumo incluido):
+   - A favor: la API no se duerme, y QA y producción son dos entornos del mismo proyecto. La memoria alcanza: los tres
+     contenedores usan unos 70 a 120 MB en reposo (22/12), cerca de USD 1 por mes por entorno.
+   - En contra: el sitio queda en la cuenta de uno solo (sumar miembros es de los planes Pro y Enterprise), cambian las
+     direcciones cargadas en Google y Mercado Pago, y hay que rehacer los costos del IPI.
+   - Si lo que molesta es la espera el día de la defensa: en Render, una API que no se duerme cuesta USD 7 por mes.
+5. **Chicas:** el "Aceptado" de un patrocinio sigue en verde (el verde es para personas); al editar un voluntariado, "Guardar
    cambios" está en todos los pasos y los campos obligatorios no llevan "*"; las categorías de los filtros (7, con
    "Construcción") no son las del alta (8, con "Arte y Cultura" y "Deportes").
 
 ## Para hacer (con tu OK)
 
-1. **Pipeline, pasos 2 a 4** (decididos con tu compañero el 22/12; el 1, etapas y pull requests, ya está: §368):
-   - **Docker y solo Postgres.** Un `docker compose up` con la base, la API y el sitio. Después, sacar SQLite: el adaptador
-     (`db/index.js`, `sqlTranslate.js`), `migrate.js`, los tests, `load.yml`, las reglas 13, 22 y 23, `GUION_DEFENSA.md` (el
-     plan B sin internet lo usa) y el IPI. La cobertura que lee Sonar sale hoy del trabajo de SQLite.
+1. **Pipeline** (decidido con tu compañero el 22/12; ya están las etapas con pull requests, §368, y Docker, §369):
+   - **Solo Postgres.** Sacar SQLite: el adaptador (`db/index.js`, `sqlTranslate.js`), `migrate.js`, los tests, `load.yml`, las
+     reglas 13, 22 y 23, `GUION_DEFENSA.md` (el plan B sin internet lo usa) y el IPI. La cobertura que lee Sonar sale hoy del
+     trabajo de SQLite.
    - **End to end:** Playwright contra la app entera en el CI, con capturas de las pantallas en el pull request.
-   - **Sitio de prueba** (Render y una rama de Neon) y aprobar a mano el paso a producción, con la misma imagen de Docker.
-     El E2E de Mercado Pago pasa ahí.
+   - **Sitio de prueba (QA)** y aprobar a mano el paso a producción, con la misma imagen de Docker, tomada por su digest.
+     Ahí corren end to end, smoke y el E2E de Mercado Pago; en producción, un smoke. Antes, decidir dónde: Render y Neon, como
+     hoy, o Railway (ver "Para decidir").
 2. **Revisión del 22/12.** Confirmado en el código y sin tocar:
    - Cancelar un voluntariado no les avisa a los inscriptos, y después se puede seguir aprobando gente.
    - Una persona aprobada no tiene cómo darse de baja en la app, y la ONG no se entera cuando alguien cancela.

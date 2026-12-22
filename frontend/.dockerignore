@@ -1,0 +1,11 @@
+# Solo lo que hace falta para compilar el sitio. Sin .env: si entrara, cambiaría la dirección de la API.
+*
+!package.json
+!package-lock.json
+!index.html
+!vite.config.ts
+!tsconfig.json
+!postcss.config.mjs
+!nginx.conf
+!public
+!src

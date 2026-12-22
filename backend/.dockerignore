@@ -1,0 +1,8 @@
+# A la imagen entra solo lo que la API necesita para correr. Lo demás queda afuera aunque se agregue algo nuevo:
+# .env (claves reales), data/ (la base local), test/, node_modules/.
+*
+!package.json
+!package-lock.json
+!.npmrc
+!src
+!scripts
