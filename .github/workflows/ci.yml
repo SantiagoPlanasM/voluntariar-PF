@@ -258,17 +258,19 @@ jobs:
         run: docker compose logs --no-color
       # La etiqueta es el commit, para encontrarla. Para publicarla se usa el digest: una etiqueta se puede mover a otra
       # imagen y el digest no.
+      # Con skopeo (ya viene en el runner) y no con "docker push": ese intenta reusar capas de otros paquetes, y si el
+      # nuestro todavía no existe, ghcr.io corta la subida con "unknown blob".
       - name: Guardar la imagen de la API en el registro de GitHub
         if: github.event_name != 'pull_request'   # al mergear, o a mano desde la pestaña Actions
         env:
-          IMAGEN: ghcr.io/santiagoplanasm/voluntariar-api:${{ github.sha }}
+          IMAGEN: ghcr.io/santiagoplanasm/voluntariar-api
           TOKEN: ${{ github.token }}
         run: |
-          echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          docker tag voluntariar-api "$IMAGEN"
-          docker push "$IMAGEN"
-          DIGEST=$(docker buildx imagetools inspect "$IMAGEN" --format '{{.Manifest.Digest}}')
-          printf '### Imagen de la API\n\n`%s@%s`\n' "${IMAGEN%:*}" "$DIGEST" >> "$GITHUB_STEP_SUMMARY"
+          docker save voluntariar-api --output "$RUNNER_TEMP/api.tar"
+          echo "$TOKEN" | skopeo login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          skopeo copy --retry-times 3 --digestfile "$RUNNER_TEMP/digest" \
+            "docker-archive:$RUNNER_TEMP/api.tar" "docker://$IMAGEN:$GITHUB_SHA"
+          printf '### Imagen de la API\n\n`%s@%s`\n' "$IMAGEN" "$(cat "$RUNNER_TEMP/digest")" | tee -a "$GITHUB_STEP_SUMMARY"
 
   # ── 4. Calidad ───────────────────────────────────────────────────────────────────────────────────────────────────
   # El plan gratis de SonarCloud solo tiene el gate "Sonar way": los umbrales del TP los evalúa
