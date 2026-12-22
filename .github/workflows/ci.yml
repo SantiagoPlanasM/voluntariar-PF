@@ -1,12 +1,17 @@
-# .github/workflows/ci.yml — integración continua de VoluntariAR (TP de Calidad, docs/archivo/PLAN_CALIDAD_TP.md T3).
-# Corre las pruebas del backend (SQLite y Postgres 18 —la versión de producción, en Neon—, en UTC y en la zona de Córdoba) con cobertura del runner
-# de Node, las del frontend con tipos y build, y npm audit. Publica los reportes. No despliega (eso es deploy.yml, T9).
-name: CI
+# .github/workflows/ci.yml — las pruebas, en etapas. Cada etapa arranca solo si la anterior terminó bien:
+#   1. Unitarios: funciones sueltas, tipos, build y npm audit. Lo que falla rápido, primero.
+#   2. Integración: la API contra SQLite y contra Postgres 18 (la versión de producción, en Neon) y las pantallas del
+#      frontend, en UTC y con la zona horaria de Córdoba, con cobertura mínima del 80 %.
+#   3. Calidad: SonarCloud y el quality gate del TP.
+# "Todo en verde" es el único control que exige la rama main. Un trabajo nuevo va también en su `needs` (lo controla
+# .github/scripts/pipeline.test.js).
+# Corre en cada pull request y otra vez en main al mergear: si ahí termina bien, deploy.yml publica.
+name: CI   # deploy.yml se dispara por este nombre
 
 on:
+  pull_request:
   push:
     branches: [main]
-  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -16,14 +21,62 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  NODE_VERSION: '22'   # la misma que Render (render.yaml: NODE_VERSION "22")
-# runs-on fijo en ubuntu-24.04: ubuntu-latest pasa a Ubuntu 26 desde el 2026-10-19 y no queremos que el runner
-# cambie justo antes de la entrega del TP (§186).
-
+# runs-on fijo en ubuntu-24.04: ubuntu-latest cambia de versión solo.
 jobs:
+  # ── 1. Unitarios ─────────────────────────────────────────────────────────────────────────────────────────────────
+  backend-unitarios:
+    name: 1 · Unitarios · backend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/node
+        with:
+          carpeta: backend
+      - name: Funciones del backend
+        run: node --test "test/unit/*.test.js"
+        working-directory: backend
+      - name: Scripts del pipeline y del reporte de carga
+        run: node --test ".github/scripts/*.test.js" "load/lib/*.test.js"   # con comodín: una carpeta suelta la toma como archivo
+
+  frontend-unitarios:
+    name: 1 · Unitarios, tipos y build · frontend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/node
+        with:
+          carpeta: frontend
+      - run: npm run typecheck      # TypeScript 7 del package.json (nunca npx tsc)
+      - run: npm test -- src/lib src/pwa
+      - run: npm run build
+        env:
+          VITE_API_URL: https://voluntariar-api-lxq7.onrender.com/api   # el mismo valor que render.yaml
+
+  audit:
+    name: 1 · npm audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/node
+      - name: Backend
+        run: npm audit
+        working-directory: backend
+      - name: Frontend
+        if: always()
+        run: npm audit
+        working-directory: frontend
+
+  # ── 2. Integración ───────────────────────────────────────────────────────────────────────────────────────────────
+  # Acá corren las suites enteras, también los unitarios: la cobertura se mide sobre todo junto.
   backend-sqlite:
-    name: Backend · SQLite · ${{ matrix.tz }}
+    name: 2 · Integración · backend · SQLite · ${{ matrix.tz }}
+    needs: [backend-unitarios, frontend-unitarios, audit]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -37,15 +90,11 @@ jobs:
       TZ: ${{ matrix.tz }}
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: ./.github/actions/node
         with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-          cache-dependency-path: backend/package-lock.json
-      - run: npm ci            # respeta backend/.npmrc (ignore-scripts): better-sqlite3 usa su prebuild linux-x64
+          carpeta: backend
       - run: mkdir -p reports
-      # include explícito: sin él, el run #2 (Node 22) informó 96,51 % de líneas contra 92,9 % en Node 24 local,
-      # con otra lista de archivos (§187). Así se mide solo el código productivo en cualquier versión de Node.
+      # include explícito: sin él, Node 22 y Node 24 miden listas de archivos distintas (§187).
       - name: Tests + cobertura (umbral 80 % en líneas, ramas y funciones)
         run: >
           node --test --experimental-test-coverage
@@ -76,7 +125,8 @@ jobs:
           path: backend/reports/
 
   backend-postgres:
-    name: Backend · Postgres 18 · ${{ matrix.tz }}
+    name: 2 · Integración · backend · Postgres 18 · ${{ matrix.tz }}
+    needs: [backend-unitarios, frontend-unitarios, audit]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -104,12 +154,9 @@ jobs:
       TEST_PG_USER: postgres
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: ./.github/actions/node
         with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-          cache-dependency-path: backend/package-lock.json
-      - run: npm ci
+          carpeta: backend
       - run: mkdir -p reports
       - name: Tests contra Postgres
         run: >
@@ -132,7 +179,8 @@ jobs:
           path: backend/reports/
 
   frontend-tests:
-    name: Frontend · tests · ${{ matrix.tz }}
+    name: 2 · Integración · frontend · ${{ matrix.tz }}
+    needs: [backend-unitarios, frontend-unitarios, audit]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -146,13 +194,10 @@ jobs:
       TZ: ${{ matrix.tz }}
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: ./.github/actions/node
         with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - run: npm ci
-      - name: Tests + cobertura (vitest, v8; umbral de 80 % en líneas, en vite.config.ts)
+          carpeta: frontend
+      - name: Tests + cobertura (vitest, v8; umbral de 80 %, en vite.config.ts)
         run: npm run test:coverage -- --reporter=default --reporter=junit --outputFile.junit=reports/junit.xml
       - name: Resumen en la página del run
         if: always()
@@ -172,48 +217,12 @@ jobs:
           name: frontend-tests-${{ strategy.job-index }}
           path: frontend/reports/
 
-  frontend-build:
-    name: Frontend · tipos y build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: frontend
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - run: npm ci
-      - run: npm run typecheck      # TypeScript 7 del package.json (nunca npx tsc)
-      - run: npm run build
-        env:
-          VITE_API_URL: https://voluntariar-api-lxq7.onrender.com/api   # el mismo valor que render.yaml
-
-  audit:
-    name: npm audit (backend y frontend)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-      - name: Backend
-        run: npm audit
-        working-directory: backend
-      - name: Frontend
-        if: always()
-        run: npm audit
-        working-directory: frontend
-
-  # SonarCloud (la herramienta nueva del TP, D5) + el quality gate del TP. El plan gratis solo tiene el gate
-  # "Sonar way": los umbrales del TP los evalúa .github/scripts/sonar-gate.js con las métricas del análisis.
+  # ── 3. Calidad ───────────────────────────────────────────────────────────────────────────────────────────────────
+  # El plan gratis de SonarCloud solo tiene el gate "Sonar way": los umbrales del TP los evalúa
+  # .github/scripts/sonar-gate.js con las métricas del análisis.
   sonar:
-    name: SonarCloud + quality gate del TP
-    needs: [backend-sqlite, frontend-tests]
+    name: 3 · Calidad · SonarCloud y quality gate del TP
+    needs: [backend-sqlite, backend-postgres, frontend-tests]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -227,19 +236,13 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0          # Sonar usa la historia para "código nuevo" y para atribuir líneas
-      - uses: actions/setup-node@v5
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-      - name: Tests del script del gate
-        run: node --test ".github/scripts/*.test.js"   # una carpeta suelta no sirve: la toma como archivo (run #4, §189)
-      - name: Tests del reporte de carga (k6)
-        run: node --test "load/lib/*.test.js"
-      - name: Cobertura del backend (job SQLite · UTC)
+      - uses: ./.github/actions/node
+      - name: Cobertura del backend (SQLite · UTC)
         uses: actions/download-artifact@v8
         with:
           name: backend-sqlite-0
           path: coverage/backend
-      - name: Cobertura del frontend (job tests · UTC)
+      - name: Cobertura del frontend (UTC)
         uses: actions/download-artifact@v8
         with:
           name: frontend-tests-0
@@ -254,3 +257,19 @@ jobs:
         uses: SonarSource/sonarqube-scan-action@v8
       - name: Quality gate del TP (bugs y vulnerabilidades críticas, duplicación > 5 %, cobertura de código nuevo < 80 %)
         run: node .github/scripts/sonar-gate.js
+
+  # ── El control que exige main ────────────────────────────────────────────────────────────────────────────────────
+  todo-en-verde:
+    name: Todo en verde
+    # Siempre: un trabajo salteado cuenta como aprobado para GitHub, así que una etapa en rojo dejaría mergear.
+    if: always()
+    needs: [backend-unitarios, frontend-unitarios, audit, backend-sqlite, backend-postgres, frontend-tests, sonar]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      RESULTADOS: ${{ toJSON(needs) }}
+    steps:
+      - name: Todas las etapas terminaron bien
+        run: |
+          jq -r 'to_entries[] | select(.value.result != "success") | "::error::\(.key): \(.value.result)"' <<< "$RESULTADOS"
+          jq -e 'all(.[]; .result == "success")' <<< "$RESULTADOS"

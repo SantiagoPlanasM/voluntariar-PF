@@ -1,0 +1,19 @@
+# .github/actions/node/action.yml — lo que repite casi todo trabajo del CI: Node y las dependencias de una carpeta.
+name: Node y dependencias
+description: Node en la versión de producción y, si se indica una carpeta, sus dependencias
+inputs:
+  carpeta:
+    description: backend o frontend. Vacía, instala solo Node.
+    default: ''
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v5
+      with:
+        node-version: '22'   # la misma que Render (render.yaml: NODE_VERSION "22")
+        cache: ${{ inputs.carpeta && 'npm' || '' }}
+        cache-dependency-path: ${{ inputs.carpeta && format('{0}/package-lock.json', inputs.carpeta) || '' }}
+    - if: inputs.carpeta != ''
+      run: npm ci            # respeta backend/.npmrc (ignore-scripts): better-sqlite3 usa su prebuild linux-x64
+      shell: bash
+      working-directory: ${{ inputs.carpeta }}
