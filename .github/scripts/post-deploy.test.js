@@ -3,6 +3,7 @@
 //  - el deploy está listo cuando /health responde 200, status 'ok' y el commit esperado;
 //  - smoke (solo lectura): /api/projects devuelve { projects: [] } (array), /api/stats tres números ≥ 0, y la
 //    portada del sitio es el HTML del SPA (tiene <div id="root">);
+//  - las dos partes se encuentran: la API acepta el origen del sitio (CORS) y el JavaScript del sitio apunta a esa API;
 //  - E2E de donación: POST /api/donaciones responde 201 con donation_id y un checkout_url https de Mercado Pago;
 //    GET /api/donaciones/:id devuelve esa misma donación en estado 'pending' (no se paga);
 //  - cada chequeo devuelve la lista de errores (vacía = pasa); los reintentos tienen tope.
@@ -10,7 +11,7 @@ const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const {
   checkHealth, checkProjects, checkStats, checkIndexHtml, checkDonationCreated, checkDonationStatus, retry, checkLogin,
-  checkE2EProject,
+  checkE2EProject, checkCors, scriptsOf, checkSiteApi,
 } = require('./post-deploy');
 
 // §220: el E2E dona SIEMPRE al proyecto de prueba (E2E_PROJECT_ID, "Test" de la ONG SANTI), nunca al primero de la
@@ -85,6 +86,37 @@ describe('checkProjects / checkStats / checkIndexHtml', () => {
     assert.deepEqual(checkIndexHtml(200, '<html><body><div id="root"></div></body></html>'), []);
     assert.equal(checkIndexHtml(200, '<html>Service Unavailable</html>').length, 1);
     assert.equal(checkIndexHtml(404, '').length > 0, true);
+  });
+});
+
+describe('la API y el sitio se encuentran', () => {
+  const web = 'https://sitio.example';
+  const api = 'https://api.example';
+  test('CORS: 200 y el origen del sitio aceptado: pasa', () => {
+    assert.deepEqual(checkCors(200, web, web), []);
+  });
+  test('CORS: origen rechazado (403), otro origen o sin el encabezado: falla y nombra CORS_ORIGINS', () => {
+    for (const [status, origin] of [[403, null], [200, 'https://otro.example'], [200, null], [200, '*']]) {
+      const errs = checkCors(status, origin, web);
+      assert.equal(errs.length, 1, `${status} ${origin}`);
+      assert.match(errs[0], /CORS_ORIGINS/);
+    }
+  });
+  test('scriptsOf: los .js que carga la portada, también los precargados; nada más', () => {
+    const html = '<link rel="modulepreload" href="/assets/base-1.js"><script type="module" src="/assets/index-2.js"></script>'
+      + '<link rel="stylesheet" href="/assets/index-3.css"><script src="https://afuera.example/x.js"></script>';
+    assert.deepEqual(scriptsOf(html), ['/assets/base-1.js', '/assets/index-2.js']);
+    assert.deepEqual(scriptsOf(''), []);
+  });
+  test('el sitio se compiló con la dirección de esta API: pasa', () => {
+    assert.deepEqual(checkSiteApi(`const b="${api}/api";fetch(b)`, api), []);
+  });
+  test('compilado sin VITE_API_URL (queda localhost), con otra API o sin JavaScript: falla y nombra VITE_API_URL', () => {
+    for (const js of ['const b="http://localhost:3001/api"', 'const b="https://otra.example/api"', '']) {
+      const errs = checkSiteApi(js, api);
+      assert.equal(errs.length, 1, js);
+      assert.match(errs[0], /VITE_API_URL/);
+    }
   });
 });
 
