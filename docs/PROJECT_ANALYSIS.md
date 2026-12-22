@@ -26,3 +26,10 @@
 - **API:** lo que falla fuera del `try` de un handler `async`, o un `error` sin escuchar en un WebSocket o en una conexión de Postgres, termina el proceso. Quedó cubierto, y `test/unit/async-handlers.test.js` controla las rutas nuevas.
 - **`overrides` de `parse5` en el frontend:** `jsdom` 25 pide la 7, que tiene un aviso en `npm audit`. `jsdom` 27 ya usa la 8, pero rompe 18 tests que buscan por nombre accesible. Se saca al actualizar `jsdom`.
 - **⚠️ NO verificado:** nada en el navegador (no cambió ninguna pantalla).
+
+## 368. Pruebas en etapas y pull requests (pipeline, paso 1 de 4)
+
+- **Decidido con el usuario y su compañero (22/12), en este orden:** 1) etapas, pull requests y `main` protegida; 2) Docker y solo Postgres; 3) end to end en un navegador; 4) sitio de prueba y aprobación antes de producción. Por qué: los errores llegaban primero a `main` (4 de las últimas 40 corridas), y con SQLite se prueba y se explica un motor que la web no usa.
+- **El pull request es obligatorio; la aprobación de otra persona, no:** con dos personas, y una que commitea poco, trabaría todo. La rama tiene que estar al día con `main`: dos cambios que andan por separado se pueden romper juntos.
+- **`main` exige un solo control, "Todo en verde"**, así la protección no se toca cada vez que cambia un trabajo. Corre siempre y mira el resultado de todos, porque para GitHub un trabajo salteado cuenta como aprobado. Comprobado con un test roto a propósito (run 51170861912): se corta en 30 s y el control queda en rojo.
+- **Costo:** ninguno a la vista. La primera corrida en etapas tardó 232 s; la última sin etapas, 233.

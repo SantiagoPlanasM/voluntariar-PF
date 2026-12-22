@@ -230,11 +230,30 @@ Más de **1400 tests de backend**, que corren en SQLite y en PostgreSQL, en UTC 
 **1800 de frontend**. Cobertura por encima del 90 %, SonarCloud con quality gate y 0 issues abiertas, y `npm audit` en 0
 (diciembre de 2026). El informe del TP quedó congelado en el corte del CI #41.
 
-- **CI** (`.github/workflows/ci.yml`, en cada push): tipos y build del frontend, todas las suites, cobertura con umbral,
-  SonarCloud con quality gate y `npm audit`.
-- **Deploy** (`deploy.yml`): solo si el CI está en verde. Dispara Render, espera a que `/health` muestre el commit nuevo y
-  corre un smoke y un E2E de donación contra Mercado Pago.
+- **CI** (`.github/workflows/ci.yml`, en cada pull request y al mergear), en etapas. Cada una arranca solo si la anterior
+  terminó bien:
+  1. **Unitarios:** funciones sueltas, tipos y build del frontend, y `npm audit`.
+  2. **Integración:** la API contra SQLite y contra PostgreSQL, y las pantallas del frontend, en UTC y con la zona horaria
+     de Córdoba, con cobertura mínima del 80 %.
+  3. **Calidad:** SonarCloud con quality gate.
+- **Deploy** (`deploy.yml`): al mergear, si el CI de `main` queda en verde. Dispara Render, espera a que `/health` muestre el
+  commit nuevo y corre un smoke y un E2E de donación contra Mercado Pago.
 - **Carga** (`load.yml`): k6, a mano.
+
+### Subir un cambio
+
+`main` está protegida: no se sube directo. Un cambio entra con un pull request que tenga aprobado el control **"Todo en
+verde"**; no hace falta que lo apruebe otra persona. **Mergear publica en producción.**
+
+```bash
+git switch main && git pull       # partir de lo último
+git switch -c mi-cambio           # una rama por tarea
+# … programar y commitear …
+git push -u origin mi-cambio      # GitHub ofrece el botón "Compare & pull request"
+```
+
+- Si una etapa falla, se corrige en la misma rama y se vuelve a subir: las pruebas corren solas.
+- Si mientras tanto entró otro cambio en `main`, el pull request ofrece "Update branch" y prueba de nuevo.
 
 El detalle (plan de pruebas, defectos, métricas, sesión exploratoria) está en [`docs/calidad/`](docs/calidad/), y el
 informe del TP de Calidad en [`docs/calidad/informe/INFORME_TP_CALIDAD.pdf`](docs/calidad/informe/INFORME_TP_CALIDAD.pdf).
