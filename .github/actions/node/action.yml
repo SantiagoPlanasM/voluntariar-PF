@@ -14,6 +14,6 @@ runs:
         cache: ${{ inputs.carpeta && 'npm' || '' }}
         cache-dependency-path: ${{ inputs.carpeta && format('{0}/package-lock.json', inputs.carpeta) || '' }}
     - if: inputs.carpeta != ''
-      run: npm ci            # respeta backend/.npmrc (ignore-scripts): better-sqlite3 usa su prebuild linux-x64
+      run: npm ci            # respeta backend/.npmrc (ignore-scripts)
       shell: bash
       working-directory: ${{ inputs.carpeta }}

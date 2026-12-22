@@ -1,7 +1,7 @@
 # .github/workflows/ci.yml — las pruebas, en etapas. Cada etapa arranca solo si la anterior terminó bien:
 #   1. Unitarios: funciones sueltas, tipos, build y npm audit. Lo que falla rápido, primero.
-#   2. Integración: la API contra SQLite y contra Postgres 18 (la versión de producción, en Neon) y las pantallas del
-#      frontend, en UTC y con la zona horaria de Córdoba, con cobertura mínima del 80 %.
+#   2. Integración: la API contra Postgres 18 (la versión de producción, en Neon) y las pantallas del frontend, en UTC y
+#      con la zona horaria de Córdoba, con cobertura mínima del 80 %.
 #   3. Imagen: arma las imágenes de Docker, levanta la app entera con compose.yaml y le corre el smoke de producción.
 #      Al mergear, además guarda la imagen de la API en ghcr.io.
 #   4. Calidad: SonarCloud y el quality gate del TP.
@@ -76,8 +76,8 @@ jobs:
 
   # ── 2. Integración ───────────────────────────────────────────────────────────────────────────────────────────────
   # Acá corren las suites enteras, también los unitarios: la cobertura se mide sobre todo junto.
-  backend-sqlite:
-    name: 2 · Integración · backend · SQLite · ${{ matrix.tz }}
+  backend-tests:
+    name: 2 · Integración · backend · ${{ matrix.tz }}
     needs: [backend-unitarios, frontend-unitarios, audit]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -85,6 +85,15 @@ jobs:
       fail-fast: false
       matrix:
         tz: [UTC, America/Argentina/Cordoba]
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust     # igual que en compose.yaml
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
     defaults:
       run:
         working-directory: backend
@@ -109,7 +118,7 @@ jobs:
         if: always()
         run: |
           {
-            echo "### Backend · SQLite · $TZ"
+            echo "### Backend · $TZ"
             echo '```'
             grep -E '^# (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms) ' reports/tap.txt || echo 'sin reporte TAP'
             echo '```'
@@ -123,61 +132,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: backend-sqlite-${{ strategy.job-index }}
-          path: backend/reports/
-
-  backend-postgres:
-    name: 2 · Integración · backend · Postgres 18 · ${{ matrix.tz }}
-    needs: [backend-unitarios, frontend-unitarios, audit]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        tz: [UTC, America/Argentina/Cordoba]
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_HOST_AUTH_METHOD: trust     # igual que el docker run de CLAUDE.md
-          POSTGRES_DB: voluntariar_test
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s --health-timeout 5s --health-retries 10
-    defaults:
-      run:
-        working-directory: backend
-    env:
-      TZ: ${{ matrix.tz }}
-      TEST_PG_HOST: localhost
-      TEST_PG_PORT: '5432'
-      TEST_PG_DB: voluntariar_test
-      TEST_PG_USER: postgres
-    steps:
-      - uses: actions/checkout@v5
-      - uses: ./.github/actions/node
-        with:
-          carpeta: backend
-      - run: mkdir -p reports
-      - name: Tests contra Postgres
-        run: >
-          npm run test:pg --
-          --test-reporter=spec --test-reporter-destination=stdout
-          --test-reporter=tap  --test-reporter-destination=reports/tap.txt
-      - name: Resumen en la página del run
-        if: always()
-        run: |
-          {
-            echo "### Backend · Postgres 18 · $TZ"
-            echo '```'
-            grep -E '^# (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms) ' reports/tap.txt || echo 'sin reporte TAP'
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: backend-postgres-${{ strategy.job-index }}
+          name: backend-tests-${{ strategy.job-index }}
           path: backend/reports/
 
   frontend-tests:
@@ -222,7 +177,7 @@ jobs:
   # ── 3. Imagen ────────────────────────────────────────────────────────────────────────────────────────────────────
   imagen:
     name: 3 · Imagen de Docker y conexiones
-    needs: [backend-sqlite, backend-postgres, frontend-tests]
+    needs: [backend-tests, frontend-tests]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -292,10 +247,10 @@ jobs:
         with:
           fetch-depth: 0          # Sonar usa la historia para "código nuevo" y para atribuir líneas
       - uses: ./.github/actions/node
-      - name: Cobertura del backend (SQLite · UTC)
+      - name: Cobertura del backend (UTC)
         uses: actions/download-artifact@v8
         with:
-          name: backend-sqlite-0
+          name: backend-tests-0
           path: coverage/backend
       - name: Cobertura del frontend (UTC)
         uses: actions/download-artifact@v8
@@ -318,7 +273,7 @@ jobs:
     name: Todo en verde
     # Siempre: un trabajo salteado cuenta como aprobado para GitHub, así que una etapa en rojo dejaría mergear.
     if: always()
-    needs: [backend-unitarios, frontend-unitarios, audit, backend-sqlite, backend-postgres, frontend-tests, imagen, sonar]
+    needs: [backend-unitarios, frontend-unitarios, audit, backend-tests, frontend-tests, imagen, sonar]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     env:
