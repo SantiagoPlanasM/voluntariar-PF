@@ -60,8 +60,8 @@ function enrollmentApprovedEmail({ volunteerName, projectTitle, ngoName, appUrl 
       '¡Buenas noticias!',
       `<p>Hola ${esc(volunteerName) || ''},</p>
        <p><strong>${esc(ngoName)}</strong> aprobó tu inscripción a <strong>"${esc(projectTitle)}"</strong>.</p>
-       <p>Ya podés ver los detalles y coordinar con la ONG desde "Mis participaciones".</p>`,
-      'Ver mis participaciones',
+       <p>Ya podés ver los detalles y coordinar con la ONG desde "Mis voluntariados".</p>`,
+      'Ver mis voluntariados',
       appUrl ? `${appUrl}/participation` : undefined
     ),
   };

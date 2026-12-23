@@ -36,10 +36,11 @@ describe('newEnrollmentEmail', () => {
 });
 
 describe('enrollmentApprovedEmail / enrollmentRejectedEmail', () => {
-  test('approved: subject positivo y link a participaciones', () => {
+  test('approved: subject positivo, y nombra la pantalla y lleva a ella ("Mis voluntariados")', () => {
     const { subject, html } = enrollmentApprovedEmail(ok);
     assert.match(subject, /aprobada/i);
-    assert.match(html, /\/participation/);
+    assert.match(html, /desde "Mis voluntariados"/);
+    assert.match(html, /href="http:\/\/localhost:5173\/participation"[^>]*>\s*Ver mis voluntariados/);
   });
 
   test('rejected: subject neutro y link a explorar', () => {

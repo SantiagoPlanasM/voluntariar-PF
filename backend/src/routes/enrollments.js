@@ -431,7 +431,7 @@ function notifyDecision(enrollment, status) {
   return notify(enrollment.user_id,
     approved ? 'enrollment_approved' : 'enrollment_rejected',
     approved ? `¡Inscripción aprobada en "${enrollment.titulo}"!` : `Inscripción no seleccionada en "${enrollment.titulo}"`,
-    approved ? 'Ya podés ver los detalles en "Mis participaciones".' : 'Gracias por tu interés. Seguí explorando otros proyectos.',
+    approved ? 'Ya podés ver los detalles en "Mis voluntariados".' : 'Gracias por tu interés. Seguí explorando otros proyectos.',
     { project_id: enrollment.project_id }).catch(() => {});
 }
 

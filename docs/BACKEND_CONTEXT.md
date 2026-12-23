@@ -58,15 +58,15 @@ validaciones; lo controla `test/unit/async-handlers.test.js`. Por lo mismo, el W
 | `authCommon.js` | `validateEmail/Name/Password` (iguales a las del frontend), `tooMany` (429), `sha256`, `appUrl` |
 | `jwtSecret.js` | `resolveJwtSecret`: único lugar del secreto (obligatorio en producción) |
 | `ngoAccess.js` | Rol sobre una ONG: `owner` / `coordinador` / `comunicador` / `null`; `managedNgoOfEnrollment` |
+| `projectNotices.js` | A quién avisarle al cancelar un voluntariado o volver a activarlo: `statusNotice` (dentro de la transacción), `notifyPeople` y `emailsOf` (después) |
 | `recommender.js` | Puntaje de `/projects/recommended`: 9 señales puras, `scoreProject`, `rankRecommendations` |
 | `projectAssoc.js` | `attachAssoc`: roles, requisitos y categoría de varios proyectos en 3 consultas |
-| `projectNotices.js` | A quién avisarle al cancelar un voluntariado o volver a activarlo: `statusNotice` (dentro de la transacción), `notifyPeople` y `emailsOf` (después) |
 | `inputs.js` | `checkText()`/`firstError()`: tipo, vacío y largo de textos libres |
 | `badWords.js` | `hasBadWord`: palabras completas, sin mayúsculas ni acentos; igual a `frontend/src/lib/badWords.ts` (lo controla un test) |
 | `errorHandler.js` | 400/413/415/403 con mensaje fijo en español; el resto, 500 genérico |
 | `dbErrors.js` | `isUniqueViolation(err)` → 409; `connectionMessage(err)`, qué mostrar si no se puede usar la base |
 | `rateLimit.js` | Limitador en memoria (ventana deslizante): login, registro, contraseñas, donaciones, CV y fotos |
-| `time.js` | `toMillis()`: fecha (`Date` o string) → ms. `isIsoDate()`: ¿es una fecha `AAAA-MM-DD` que existe? |
+| `time.js` | `toMillis()`: fecha (`Date` o string) → ms |
 | `push.js` | Push a los dispositivos (VAPID, `web-push`): `sendPush`, alta y baja. `transport.send` se reemplaza en los tests |
 | `logSafe.js` | Texto seguro para los logs (sin saltos de línea inyectados) |
 | `storage.js` | Cloudinary por REST: imágenes y PDF privados |
