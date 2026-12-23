@@ -11,6 +11,7 @@ const { tooMany } = require('../lib/authCommon');
 const sellerAccounts = require('../lib/sellerAccounts');
 const storage = require('../lib/storage');   // por propiedad (storage.deleteImage), para poder reemplazarlo en tests
 const { verifiedSql } = require('../lib/ngoValidation');   // §317: la insignia de la ONG
+const { displayNameSql } = require('../lib/accountName');
 const { SKILL_TO_ROLE, compatibleRoles, scoreProject, rankRecommendations } = require('../lib/recommender');
 const { roleSlots, managedProjects, MANAGED_PROJECT_COLS, ENROLLMENT_ROLE_COLS, ENROLLMENT_ROLE_JOIN } = require('../lib/roleSlots');
 const { projectAccess, canManageEnrollments } = require('../lib/ngoAccess');
@@ -658,7 +659,7 @@ router.get('/:id', optionalAuth, async (req, res) => {
     project.roles_detail = await roleSlots(db, req.params.id);
 
     const comments = await db.all(
-      `SELECT c.id, c.project_id, c.user_id, c.comment, c.created_at, u.name AS user_name, u.avatar AS user_avatar,
+      `SELECT c.id, c.project_id, c.user_id, c.comment, c.created_at, ${displayNameSql('u')} AS user_name, u.avatar AS user_avatar,
               CASE WHEN e.id IS NOT NULL THEN 1 ELSE 0 END AS is_participant
        FROM comments c
        JOIN users u ON u.id = c.user_id
@@ -1084,7 +1085,7 @@ router.post('/:id/comments', requireAuth, async (req, res) => {
       [commentId, req.params.id, req.user.id, comment.trim()]
     );
     const saved = await db.get(
-      `SELECT c.*, u.name AS user_name, u.avatar AS user_avatar,
+      `SELECT c.*, ${displayNameSql('u')} AS user_name, u.avatar AS user_avatar,
               CASE WHEN e.id IS NOT NULL THEN 1 ELSE 0 END AS is_participant
        FROM comments c
        JOIN users u ON u.id = c.user_id

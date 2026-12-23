@@ -51,9 +51,10 @@ validaciones; lo controla `test/unit/async-handlers.test.js`. Por lo mismo, el W
 
 | Biblioteca (`src/lib/`) | Qué hace |
 |---|---|
+| `accountName.js` | `displayNameSql`: con qué nombre aparece una cuenta ante los demás (chat, comentarios, acuerdo, publicaciones). Una ONG o una empresa, con el de su perfil; una persona, con `users.name` |
 | `accounts.js` | Alta de una cuenta (usuario y perfil de su rol), compartida por el registro con contraseña y el de Google |
 | `googleAuth.js` | `verifyCredential`: verifica el ID token de Google. Sin `GOOGLE_CLIENT_ID`, 503 |
-| `ngoValidation.js` | Estados de la validación, `verifiedSql` (la insignia se calcula, no se guarda) y `requireAdmin` |
+| `ngoValidation.js` | Estados de la validación, `verifiedSql` (la insignia se calcula, no se guarda), `dropBadgeIfChanged` (se pierde al cambiar el nombre o el CUIT revisados) y `requireAdmin` |
 | `roleSlots.js` | Cupos por rol: lugares, aprobadas y el bloqueo contra dos aprobaciones a la vez (§360) |
 | `authCommon.js` | `validateEmail/Name/Password` (iguales a las del frontend), `tooMany` (429), `sha256`, `appUrl` |
 | `jwtSecret.js` | `resolveJwtSecret`: único lugar del secreto (obligatorio en producción) |

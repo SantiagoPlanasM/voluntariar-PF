@@ -1,7 +1,8 @@
 // "Validar la ONG" (/ngo/validacion) y su acceso en el Panel (§317; DESIGN.md → Validación de ONGs).
 // La ONG manda CUIT, tipo de personería, estatuto y constancia (PDF privados, como el CV); el equipo de Sumate la
 // revisa en /admin/validaciones. "Validada" es solo la insignia azul: sin validar puede publicar y recibir postulaciones.
-// Estados: sin pedido o rechazada → el formulario (rechazada, con el motivo); en revisión o validada → los datos enviados.
+// Estados: sin pedido, rechazada o desactualizada (cambió el nombre o el CUIT ya validados) → el formulario, con el porqué
+// si no es la primera vez; en revisión o validada → los datos enviados.
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { ArrowLeft, BadgeCheck, FileText, Loader2 } from 'lucide-react';
@@ -34,6 +35,7 @@ export function ValidationChip({ status }: { status: NgoValidation['status'] }) 
 
 export function NGOValidationScreen() {
   const [validation, setValidation] = useState<NgoValidation | null>(null);
+  const [profileCuit, setProfileCuit] = useState<string | null>(null);
   const [loadError, setLoadError] = useState('');
   const [sentNow, setSentNow] = useState(false);
 
@@ -41,12 +43,12 @@ export function NGOValidationScreen() {
     setLoadError('');
     setValidation(null);
     api.ngos.validation.get()
-      .then(({ validation: v }) => setValidation(v))
+      .then(({ validation: v, profile_cuit }) => { setProfileCuit(profile_cuit); setValidation(v); })
       .catch((err) => setLoadError(userMessage(err, NETWORK_ERROR)));
   }, []);
   useEffect(load, [load]);
 
-  const canSend = validation?.status === 'none' || validation?.status === 'rejected';
+  const canSend = validation?.status === 'none' || validation?.status === 'rejected' || validation?.status === 'outdated';
 
   return (
     <div className="min-h-screen bg-canvas-soft pb-8">
@@ -69,7 +71,7 @@ export function NGOValidationScreen() {
         ) : !validation ? (
           <Loader2 className="w-5 h-5 animate-spin text-ink-muted" aria-label="Cargando" />
         ) : canSend ? (
-          <ValidationForm previous={validation} onSent={(v) => { setValidation(v); setSentNow(true); }} />
+          <ValidationForm previous={validation} profileCuit={profileCuit} onSent={(v) => { setValidation(v); setSentNow(true); }} />
         ) : (
           <ValidationSummary validation={validation} sentNow={sentNow} />
         )}
@@ -111,11 +113,23 @@ function ValidationSummary({ validation, sentNow }: { validation: Extract<NgoVal
   );
 }
 
-/** El formulario: la primera vez, o después de un rechazo (con el motivo y los datos de antes). */
-function ValidationForm({ previous, onSent }: { previous: NgoValidation; onSent: (v: NgoValidation) => void }) {
-  const rejected = previous.status === 'rejected' ? previous : null;
-  const [cuit, setCuit] = useState(rejected?.cuit ?? '');
-  const [legalType, setLegalType] = useState<LegalType | ''>(rejected?.legal_type ?? '');
+/** Por qué hay que mandarla de nuevo; en el medio va el motivo (`reason`). */
+const RESEND: Partial<Record<NgoValidation['status'], { label: string; title: string; todo: string }>> = {
+  rejected: { label: 'Motivo del rechazo', title: 'No pudimos validarla por este motivo:', todo: 'Corregilo y volvé a enviar los dos PDF.' },
+  outdated: {
+    label: 'Por qué ya no tiene la insignia', title: 'La ONG ya no tiene la insignia azul:',
+    todo: 'La insignia vale para los datos que revisamos. Para recuperarla, volvé a enviar los dos PDF.',
+  },
+};
+
+/** El formulario: la primera vez, o para mandarla de nuevo (con el porqué y los datos de antes). El CUIT tiene que ser el del
+ *  perfil: si tiene, viene escrito. */
+function ValidationForm({ previous, profileCuit, onSent }:
+  { previous: NgoValidation; profileCuit: string | null; onSent: (v: NgoValidation) => void }) {
+  const before = previous.status === 'none' ? null : previous;
+  const resend = RESEND[previous.status];
+  const [cuit, setCuit] = useState(profileCuit ?? before?.cuit ?? '');
+  const [legalType, setLegalType] = useState<LegalType | ''>(before?.legal_type ?? '');
   const [files, setFiles] = useState<Record<ValidationDoc, File | null>>({ statute: null, registration: null });
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
@@ -146,11 +160,11 @@ function ValidationForm({ previous, onSent }: { previous: NgoValidation; onSent:
   const lbl = 'text-[13px] font-semibold text-ink-soft';
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-4">
-      {rejected && (
-        <section aria-label="Motivo del rechazo" className="rounded-xl bg-surface border border-hairline p-4">
-          <p className="text-[15px] font-semibold">No pudimos validarla por este motivo:</p>
-          <p className="text-[15px] text-ink-soft mt-1 whitespace-pre-line break-words">{rejected.reason}</p>
-          <p className="text-[13px] text-ink-muted mt-2">Corregilo y volvé a enviar los dos PDF.</p>
+      {resend && (
+        <section aria-label={resend.label} className="rounded-xl bg-surface border border-hairline p-4">
+          <p className="text-[15px] font-semibold">{resend.title}</p>
+          <p className="text-[15px] text-ink-soft mt-1 whitespace-pre-line break-words">{before?.reason}</p>
+          <p className="text-[13px] text-ink-muted mt-2">{resend.todo}</p>
         </section>
       )}
       <ol aria-label="Pasos" className="flex flex-col gap-3">
@@ -189,7 +203,7 @@ function ValidationForm({ previous, onSent }: { previous: NgoValidation; onSent:
       </ol>
       {error && <p role="alert" className="text-[13px] font-medium text-critical">{error}</p>}
       <Button type="submit" busy={sending} busyLabel="Enviando…" block>
-        {rejected ? 'Volver a enviar' : 'Enviar para revisión'}
+        {resend ? 'Volver a enviar' : 'Enviar para revisión'}
       </Button>
     </form>
   );
@@ -200,6 +214,7 @@ const CARD_DETAIL: Record<NgoValidation['status'], string> = {
   pending: STATUS_LABEL.pending,
   approved: STATUS_LABEL.approved,
   rejected: 'Rechazada: revisá el motivo y volvé a enviarla',
+  outdated: 'Cambió un dato: volvé a enviar la documentación',
 };
 
 /** El acceso del Panel (NGOShortcuts): lleva a /ngo/validacion y resume el estado; si la carga falla, queda sin él. */

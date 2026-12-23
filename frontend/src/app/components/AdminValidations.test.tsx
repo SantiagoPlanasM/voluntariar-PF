@@ -8,8 +8,9 @@
 //  - "Aprobar" pregunta antes; si confirma, la fila queda "Validada" y sin botones; si no, nada;
 //  - "Rechazar" pide el motivo (de 10 a 500, como el backend): corto → el error y no sale nada; bien → la fila queda
 //    "Rechazada" con el motivo;
-//  - la decisión va con el envío que muestra la fila. Con un 409 (la ONG volvió a enviar, u otro admin ya decidió), el
-//    mensaje queda en la fila y la fila pasa a mostrar lo que hay ahora; con otro error, sigue igual.
+//  - la decisión va con el envío que muestra la fila. Con un 409 (la ONG volvió a enviar o cambió sus datos, u otro admin ya
+//    decidió), el mensaje queda en la fila y la fila pasa a mostrar lo que hay ahora; con otro error, sigue igual;
+//  - si el CUIT del perfil no es el que mandó, la fila muestra los dos y no deja aprobar (sí rechazar).
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
@@ -29,7 +30,7 @@ import { AdminValidations } from './AdminValidations';
 
 const item = (over: Partial<AdminValidation> = {}): AdminValidation => ({
   id: 'v1', ngo_id: 'n1', ngo_name: 'Manos Unidas', status: 'pending', cuit: '30-71234567-1',
-  legal_type: 'civil_association', reason: null, submitted_at: '2026-11-10 12:00:00', reviewed_at: null, ...over,
+  legal_type: 'civil_association', reason: null, submitted_at: '2026-11-10 12:00:00', reviewed_at: null, profile_cuit: null, ...over,
 });
 const lists = (validations: AdminValidation[]) => vi.spyOn(api.admin.validations, 'list').mockResolvedValue({ validations });
 const mount = () => render(<MemoryRouter><UiProvider><AdminValidations /></UiProvider></MemoryRouter>);
@@ -105,12 +106,47 @@ describe('<AdminValidations />: la lista', () => {
     expect(within(r).queryByRole('button', { name: 'Aprobar' })).not.toBeInTheDocument();
   });
 
+  test('una que perdió la insignia por cambiar un dato: "Desactualizada", con qué cambió y desde cuándo, y nada para decidir', async () => {
+    lists([item({ status: 'outdated', reason: 'Cambiaste el nombre: antes era «Fundación Sol».' })]);
+    mount();
+    const r = await screen.findByRole('article', { name: 'Manos Unidas' });
+    expect(within(r).getByText('Desactualizada')).toBeInTheDocument();
+    expect(r).toHaveTextContent('Motivo: Cambiaste el nombre: antes era «Fundación Sol».');
+    expect(within(r).getByText(/^Cambió /)).toBeInTheDocument();
+    expect(r).not.toHaveTextContent('Enviada');
+    expect(within(r).queryByRole('button', { name: 'Aprobar' })).not.toBeInTheDocument();
+  });
+
   test('"Todas" sin ninguna: "Todavía no hay validaciones."', async () => {
     vi.spyOn(api.admin.validations, 'list').mockResolvedValue({ validations: [] });
     mount();
     await screen.findByText('No hay validaciones en revisión.');
     fireEvent.click(screen.getByRole('radio', { name: 'Todas' }));
     expect(await screen.findByText('Todavía no hay validaciones.')).toBeInTheDocument();
+  });
+
+  test('si el CUIT del perfil no es el que mandó: los dos, qué hacer, y no deja aprobar', async () => {
+    lists([item({ profile_cuit: '20-12345678-6' })]);
+    mount();
+    const r = await screen.findByRole('article', { name: 'Manos Unidas' });
+    expect(r).toHaveTextContent('CUIT 30-71234567-1');
+    expect(r).toHaveTextContent('En el perfil tiene otro CUIT: 20-12345678-6. Para validarla tienen que ser el mismo.');
+    expect(within(r).getByRole('button', { name: 'Aprobar' })).toBeDisabled();
+    expect(within(r).getByRole('button', { name: 'Rechazar' })).toBeEnabled();
+  });
+
+  test.each([['el mismo', '30-71234567-1'], ['ninguno', null]])('con %s en el perfil, un solo CUIT y se puede aprobar', async (_, profile_cuit) => {
+    lists([item({ profile_cuit })]);
+    mount();
+    const r = await screen.findByRole('article', { name: 'Manos Unidas' });
+    expect(r).not.toHaveTextContent('En el perfil');
+    expect(within(r).getByRole('button', { name: 'Aprobar' })).toBeEnabled();
+  });
+
+  test('en una ya decidida no hace falta comparar los CUIT', async () => {
+    lists([item({ status: 'rejected', reason: 'Falta la firma del estatuto', profile_cuit: '20-12345678-6' })]);
+    mount();
+    expect(await screen.findByRole('article', { name: 'Manos Unidas' })).not.toHaveTextContent('En el perfil');
   });
 
   test('los PDF se abren con el link firmado del admin', async () => {
@@ -230,6 +266,20 @@ describe('<AdminValidations />: decidir', () => {
     await waitFor(() => expect(within(r).getByRole('button', { name: 'Aprobar' })).toBeEnabled());
     await approveIt();
     expect(approve).toHaveBeenLastCalledWith(resent);
+  });
+
+  test('si la ONG cambió sus datos: el mensaje, y la fila pasa a mostrar el nombre y el CUIT de ahora', async () => {
+    const CHANGED = 'La ONG cambió sus datos mientras la revisabas. Actualizá la lista.';
+    vi.spyOn(api.admin.validations, 'list').mockResolvedValueOnce({ validations: [item()] })
+      .mockResolvedValue({ validations: [item({ ngo_name: 'Manos Abiertas', profile_cuit: '20-12345678-6' })] });
+    vi.spyOn(api.admin.validations, 'approve').mockRejectedValue(new ApiError(CHANGED, 409));
+    mount();
+    expect(await approveIt()).toHaveTextContent(CHANGED);
+    const now = await screen.findByRole('article', { name: 'Manos Abiertas' });
+    expect(now).toHaveTextContent('En el perfil tiene otro CUIT: 20-12345678-6.');
+    expect(within(now).getByRole('alert')).toHaveTextContent(CHANGED);
+    await waitFor(() => expect(within(now).getByRole('button', { name: 'Rechazar' })).toBeEnabled());
+    expect(within(now).getByRole('button', { name: 'Aprobar' })).toBeDisabled();
   });
 
   test('si otro admin ya decidió: el mensaje, y la fila muestra la decisión, sin botones', async () => {

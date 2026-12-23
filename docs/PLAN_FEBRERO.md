@@ -104,7 +104,7 @@
 **Probar en producción**
 - [ ] En un celular real, Android y iPhone: instalar la app, notificaciones push, entrar con Google, volver de Mercado Pago,
   inscribirse con el teclado abierto y, con un chat abierto, quedarse sin internet y volver.
-- [ ] Validación de ONG: pedirla, y aprobarla o rechazarla como admin.
+- [ ] Validación de ONG: pedirla, y aprobarla o rechazarla como admin. Ya validada, cambiarle el nombre: avisa, la pierde y se puede volver a mandar.
 - [ ] Postulaciones: filtros, decisión en lote y cupos por rol.
 - [ ] Patrocinio, como empresa y como ONG: proponer con puntos, volver a proponer después de un rechazo, guardar varios
   cambios como una versión, el aviso "cambió desde que aceptaste" y el historial.

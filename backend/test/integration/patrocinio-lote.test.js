@@ -75,12 +75,12 @@ describe('Acuerdo de patrocinio: guardar un lote de cambios', () => {
     const a = r2.body.agreement;
     assert.equal(a.version, 3);
     assert.deepEqual(a.points.map((p) => [p.detail, p.amount]).sort(), [['Bolsas', null], ['Plantines y herramientas', 500000]]);
-    assert.equal(a.points.find((p) => p.amount).edited_by_name, 'Admin TechCorp');
+    assert.equal(a.points.find((p) => p.amount).edited_by_name, 'TechCorp');
 
     const h = (await call(`${url}/historial`, { token: ngo1 })).body.versions;
     assert.deepEqual(h.map((v) => [v.version, v.changes.map((c) => c.action)]),
       [[3, ['edit', 'remove']], [2, ['add', 'add', 'add']], [1, []]]);
-    assert.equal(h[0].author_name, 'Admin TechCorp');
+    assert.equal(h[0].author_name, 'TechCorp');
   });
 
   // §328 (CI de 8015875): los cambios de un lote caen en el mismo milisegundo y se desempataban por el id (al azar).

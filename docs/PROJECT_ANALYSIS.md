@@ -117,3 +117,11 @@ Medido en local con 300 ONG, 3.000 voluntariados, 99.200 mensajes y 200.000 avis
 - **La bandeja de mensajes la resume Postgres** (una fila por conversación): de 124 a 36 ms con 13.741 mensajes. Las personas se piden aparte: con un `JOIN` a la insignia, Postgres compila la consulta (JIT) y tarda más que en correrla.
 - **El listado de voluntariados busca roles y requisitos después del `LIMIT`,** solo para la página: la portada, de 98 a 25 ms.
 - **`indexes.test.js` mira el plan de la consulta que manda cada ruta,** no el tiempo, que depende de la PC.
+
+## 378. La insignia vale para lo que se revisó
+
+- **Decisión del dueño (22/12/2026):** una ONG validada que cambia su nombre o su CUIT pierde la insignia hasta que se vuelva a revisar. El logo no cuenta. Primero avisa el servidor (409 `badge_loss`, sin guardar nada) y la pantalla pregunta: la regla vive en un solo lugar.
+- **Sin estados nuevos en la base:** `rechazada` sin `revisado_at` es "cambió un dato" (un admin siempre deja la fecha). La API lo muestra como `outdated`, y la pantalla como "Desactualizada", con qué cambió.
+- **Aprobar vale para lo que se vio:** el panel manda el nombre que mostraba y, si la ONG cambió sus datos en el medio, 409. Aprobar y guardar el perfil toman primero la misma fila.
+- **Una organización aparece con el nombre de su perfil en todos lados** (`displayNameSql`): chat, comentarios, acuerdos y publicaciones.
+- **⚠️ NO verificado:** volver a mandar los PDF contra Cloudinary de verdad (en los tests va un doble).

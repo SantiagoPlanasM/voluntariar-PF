@@ -3,6 +3,9 @@
 //  - el estado como chip: "Sin validar", "En revisión", "Validada", "Rechazada";
 //  - sin pedido o rechazada: los tres pasos (datos, documentación, revisión) y el formulario. Rechazada muestra el motivo
 //    y vuelve a llenar el CUIT y la personería; el botón dice "Volver a enviar";
+//  - desactualizada (estaba validada y cambió el nombre o el CUIT): el mismo formulario, pero dice qué cambió y que hay que
+//    mandar la documentación de nuevo, no que la rechazaron;
+//  - el CUIT viene escrito con el del perfil (el backend pide que sean el mismo); si el perfil no tiene, con el de antes;
 //  - antes de mandar, los mismos chequeos que el backend (CUIT, personería, los dos PDF): con un error no sale nada;
 //  - el envío es multipart con cuit, legal_type, statute y registration (los nombres que lee routes/ngoValidacion.js);
 //    después queda "En revisión" con el aviso de los 5 días hábiles;
@@ -22,11 +25,12 @@ import { openSignedLink } from '../../lib/cv';
 import { NGOValidationScreen, NGOValidationCard } from './NGOValidation';
 
 const pdf = (name: string) => new File([new Uint8Array(10)], name, { type: 'application/pdf' });
-const sent = (status: 'pending' | 'approved' | 'rejected', extra: Partial<NgoValidation> = {}): NgoValidation => ({
+const sent = (status: 'pending' | 'approved' | 'rejected' | 'outdated', extra: Partial<NgoValidation> = {}): NgoValidation => ({
   status, cuit: '30-71234567-1', legal_type: 'foundation', reason: null,
   submitted_at: '2026-11-10 12:00:00', reviewed_at: null, ...extra,
 } as NgoValidation);
-const loads = (v: NgoValidation) => vi.spyOn(api.ngos.validation, 'get').mockResolvedValue({ validation: v });
+const loads = (v: NgoValidation, profile_cuit: string | null = null) =>
+  vi.spyOn(api.ngos.validation, 'get').mockResolvedValue({ validation: v, profile_cuit });
 const mount = () => render(<MemoryRouter><NGOValidationScreen /></MemoryRouter>);
 
 const fill = ({ cuit = '30-71234567-1', legal = 'foundation', statute = true, registration = true } = {}) => {
@@ -198,10 +202,37 @@ describe('<NGOValidationScreen />: con pedido', () => {
     expect(await screen.findByText('En revisión')).toBeInTheDocument();
   });
 
+  test.each<[string, NgoValidation, string | null, string]>([
+    ['sin pedido', { status: 'none' }, '20-12345678-6', '20-12345678-6'],
+    ['sin pedido y sin CUIT en el perfil', { status: 'none' }, null, ''],
+    ['desactualizada por un cambio de CUIT', sent('outdated', { reason: 'Cambiaste el CUIT' }), '20-12345678-6', '20-12345678-6'],
+    ['rechazada, sin CUIT en el perfil', sent('rejected', { reason: 'Falta la firma' }), null, '30-71234567-1'],
+  ])('el CUIT que propone, %s', async (_, v, profileCuit, expected) => {
+    loads(v, profileCuit);
+    mount();
+    expect(await screen.findByLabelText('CUIT')).toHaveValue(expected);
+  });
+
+  test('desactualizada: qué cambió y el formulario de nuevo, sin hablar de un rechazo', async () => {
+    loads(sent('outdated', { reason: 'Cambiaste el nombre: antes era «Fundación Sol».' }));
+    const submit = vi.spyOn(api.ngos.validation, 'submit').mockResolvedValue({ validation: sent('pending') });
+    mount();
+    expect(await screen.findByText('Desactualizada')).toBeInTheDocument();
+    const why = screen.getByRole('region', { name: 'Por qué ya no tiene la insignia' });
+    expect(why).toHaveTextContent('Cambiaste el nombre: antes era «Fundación Sol».');
+    expect(why).toHaveTextContent('Para recuperarla, volvé a enviar los dos PDF.');
+    expect(screen.queryByText(/rechaz|no pudimos validarla/i)).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Tipo de personería')).toHaveValue('foundation');
+    fill();
+    fireEvent.click(screen.getByRole('button', { name: 'Volver a enviar' }));
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText('En revisión')).toBeInTheDocument();
+  });
+
   test('si la carga falla: el error y "Reintentar" vuelve a pedir', async () => {
     const get = vi.spyOn(api.ngos.validation, 'get')
       .mockRejectedValueOnce(new ApiError('Error al obtener la validación', 500))
-      .mockResolvedValueOnce({ validation: { status: 'none' } });
+      .mockResolvedValueOnce({ validation: { status: 'none' }, profile_cuit: null });
     mount();
     expect(await screen.findByText('Error al obtener la validación')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
@@ -218,6 +249,7 @@ describe('<NGOValidationCard />: el acceso del Panel', () => {
     [sent('pending'), 'En revisión'],
     [sent('approved'), 'Validada'],
     [sent('rejected', { reason: 'x'.repeat(12) }), 'Rechazada: revisá el motivo y volvé a enviarla'],
+    [sent('outdated', { reason: 'Cambiaste el nombre' }), 'Cambió un dato: volvé a enviar la documentación'],
   ])('lleva a /ngo/validacion y resume el estado (%#)', async (v, detail) => {
     loads(v);
     card();

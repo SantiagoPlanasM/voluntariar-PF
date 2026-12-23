@@ -12,13 +12,15 @@ export const removeUser = () => localStorage.removeItem('v_user');
 
 /** Error de la API con el código HTTP. AuthContext lo usa para cerrar la sesión SOLO si el token no vale
  *  (401/404) y no ante un 502 de Render "dormido" o un 500 (REVISION F4). Un fallo de red no es ApiError: es
- *  NetworkError. */
+ *  NetworkError. `code`: cuando el backend lo manda, qué error es (para no comparar el texto). */
 export class ApiError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  code?: string;
+  constructor(message: string, status: number, code?: string) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -51,7 +53,7 @@ async function readJson<T>(res: Response): Promise<T> {
     const fallback = [502, 503, 504].includes(res.status)
       ? 'El servidor no está disponible en este momento. Probá de nuevo en un rato.'
       : 'Error del servidor';
-    throw new ApiError(data?.error || fallback, res.status);
+    throw new ApiError(data?.error || fallback, res.status, data?.code);
   }
   if (data === undefined) throw new ApiError('Respuesta inesperada del servidor', res.status);
   return data as T;
@@ -182,7 +184,8 @@ export const api = {
     list: () => req<{ ngos: NGO[] }>('/ngos'),
     me: () => req<{ ngo: NGO; projects: Project[]; stats: NGOStats; pending_enrollments: PendingEnrollment[]; funnel?: NGOFunnelCounts }>('/ngos/me'),
     get: (id: string) => req<{ ngo: NGO; projects: Project[] }>(`/ngos/${id}`),
-    update: (b: Partial<NGO>) => req<{ ngo: NGO }>('/ngos/me', { method: 'PUT', body: JSON.stringify(b) }),
+    /** Si está validada y cambia el nombre o el CUIT: 409 `badge_loss` sin guardar, hasta que mande `accept_badge_loss`. */
+    update: (b: Partial<NGO> & { accept_badge_loss?: true }) => req<{ ngo: NGO }>('/ngos/me', { method: 'PUT', body: JSON.stringify(b) }),
     // Cuenta de Mercado Pago de la ONG (Marketplace, §216/§218). `connect` devuelve la URL de Mercado Pago; `callback`
     // lo llama la pantalla /ngo/mercadopago/vuelta con lo que trae la URL.
     mercadopago: {
@@ -201,7 +204,8 @@ export const api = {
     // Validación de la ONG (§317): `submit` es multipart (cuit, legal_type, statute y registration en PDF). `document`
     // devuelve un link firmado que vence: pedirlo cada vez.
     validation: {
-      get: () => req<{ validation: NgoValidation }>('/ngos/me/validacion'),
+      /** `profile_cuit`: el del perfil, o null. El que se manda tiene que ser el mismo. */
+      get: () => req<{ validation: NgoValidation; profile_cuit: string | null }>('/ngos/me/validacion'),
       submit: (form: FormData) => upload<{ validation: NgoValidation }>('/ngos/me/validacion', form),
       document: (doc: ValidationDoc) => req<SignedLink>(`/ngos/me/validacion/documento/${doc}`),
     },
@@ -212,9 +216,10 @@ export const api = {
       list: (all = false) => req<{ validations: AdminValidation[] }>(`/admin/validaciones${all ? '?status=all' : ''}`),
       document: (id: string, doc: ValidationDoc) =>
         req<SignedLink>(`/admin/validaciones/${encodeURIComponent(id)}/documento/${doc}`),
-      /** Aprobar y rechazar van con el envío que se vio (`submitted_at`): si la ONG volvió a enviar, 409. */
-      approve: ({ id, submitted_at }: SeenValidation) =>
-        req<{ validation: AdminValidation }>(`/admin/validaciones/${encodeURIComponent(id)}/aprobar`, { method: 'POST', body: JSON.stringify({ submitted_at }) }),
+      /** Aprobar y rechazar van con el envío que se vio (`submitted_at`): si la ONG volvió a enviar, 409. Aprobar va también
+       *  con el nombre: la insignia vale para ese. */
+      approve: ({ id, submitted_at, ngo_name }: SeenValidation & Pick<AdminValidation, 'ngo_name'>) =>
+        req<{ validation: AdminValidation }>(`/admin/validaciones/${encodeURIComponent(id)}/aprobar`, { method: 'POST', body: JSON.stringify({ submitted_at, ngo_name }) }),
       reject: ({ id, submitted_at }: SeenValidation, reason: string) =>
         req<{ validation: AdminValidation }>(`/admin/validaciones/${encodeURIComponent(id)}/rechazar`, { method: 'POST', body: JSON.stringify({ reason, submitted_at }) }),
     },
@@ -590,16 +595,18 @@ export interface NGO {
   /** §317: validación aprobada (insignia azul). Solo lo trae GET /ngos/:id. */
   verified?: boolean;
 }
-/** Validación de la ONG (§317). `none`: nunca la pidió. `reason`: el motivo del rechazo. */
-export type NgoValidationStatus = 'none' | 'pending' | 'approved' | 'rejected';
+/** Validación de la ONG (§317). `none`: nunca la pidió. `outdated`: estaba validada y cambió el nombre o el CUIT.
+ *  `reason`: el motivo del rechazo, o qué cambió. */
+export type NgoValidationStatus = 'none' | 'pending' | 'approved' | 'rejected' | 'outdated';
 export type LegalType = 'civil_association' | 'foundation' | 'cooperative' | 'mutual' | 'other';
 export type ValidationDoc = 'statute' | 'registration';
 export type NgoValidation =
   | { status: 'none' }
   | { status: Exclude<NgoValidationStatus, 'none'>; cuit: string; legal_type: LegalType; reason: string | null;
       submitted_at: string; reviewed_at: string | null };
-/** GET /admin/validaciones: la validación con la ONG. */
-export type AdminValidation = Extract<NgoValidation, { cuit: string }> & { id: string; ngo_id: string; ngo_name: string };
+/** GET /admin/validaciones: la validación con la ONG. `cuit` es el que mandó; `profile_cuit`, el que tiene en el perfil. */
+export type AdminValidation = Extract<NgoValidation, { cuit: string }> &
+  { id: string; ngo_id: string; ngo_name: string; profile_cuit: string | null };
 type SeenValidation = Pick<AdminValidation, 'id' | 'submitted_at'>;
 /** Un link firmado a un PDF privado (CV, documentos de la validación): vence en minutos. */
 export interface SignedLink { url: string; expires_at: string }

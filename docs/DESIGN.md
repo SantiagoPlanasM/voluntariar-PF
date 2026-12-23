@@ -1159,14 +1159,19 @@ Al construir una pantalla con este archivo:
   3. Revisión del equipo de Sumate: "Tarda hasta 5 días hábiles. Te avisamos por notificación
      y por email."
 - **Estados** como chip junto al nombre: "Sin validar" (no se muestra a otros), "En revisión"
-  (gris), "Validada" (insignia azul), "Rechazada" (gris, con el motivo y "Volver a enviar").
+  (gris), "Validada" (insignia azul), "Rechazada" (gris, con el motivo y "Volver a enviar"),
+  "Desactualizada" (gris, con qué cambió y "Volver a enviar").
+- **La insignia vale para el nombre y el CUIT que se revisaron.** Si una ONG validada los cambia en
+  "Editar perfil", antes de guardar se le pregunta "¿Guardar y perder la insignia?" ("Volver" /
+  "Guardar igual"); si sigue, queda "Desactualizada" hasta que se revise de nuevo. El logo no cuenta.
 - Mientras no está validada, la ONG puede publicar voluntariados y recibir postulaciones; las
   donaciones dependen de Mercado Pago, que es un paso aparte (se aclara en la pantalla).
 - Una vez enviada, la pantalla muestra el chip, el CUIT y la personería (lista de dos columnas) y un
   botón secundario por PDF para verlo. Si fue rechazada, el motivo y el formulario de nuevo.
 - **Revisión** ("Validaciones de ONG", `/admin/validaciones`): columna de 720px, un selector de dos
   opciones ("En revisión" / "Todas") y una tarjeta por solicitud con la ONG, los datos, un botón
-  secundario por PDF, "Aprobar" (primario) y "Rechazar" (texto). Rechazar abre en la misma tarjeta
+  secundario por PDF, "Aprobar" (primario) y "Rechazar" (texto). Si el CUIT del perfil no es el que
+  mandó, la tarjeta muestra los dos y "Aprobar" queda deshabilitado. Rechazar abre en la misma tarjeta
   el campo "Motivo del rechazo" y "Confirmar rechazo" (`danger`). Tarjetas y no tabla: en el
   celular se leen mejor. La entra cualquier cuenta; la API solo responde a los mails de
   `ADMIN_EMAILS` con sesión iniciada con Google (con contraseña: "cerrá sesión y entrá con Google").

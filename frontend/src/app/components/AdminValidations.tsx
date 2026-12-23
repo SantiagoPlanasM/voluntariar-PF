@@ -109,7 +109,7 @@ function ValidationRow({ v, onChange }: { v: AdminValidation; onChange: (v: Admi
     try { await fn(); }
     catch (err) {
       setError(userMessage(err, NETWORK_ERROR));
-      // 409: lo que muestra la fila ya no es lo que hay (la ONG volvió a enviar, u otro admin ya decidió).
+      // 409: lo que muestra la fila ya no es lo que hay (la ONG volvió a enviar o cambió sus datos, u otro admin ya decidió).
       if (err instanceof ApiError && err.status === 409) await refresh();
     }
     finally { setBusy(null); }
@@ -136,19 +136,22 @@ function ValidationRow({ v, onChange }: { v: AdminValidation; onChange: (v: Admi
   };
 
   const pending = v.status === 'pending';
+  // La insignia vale para un solo CUIT: con otro en el perfil, la API no deja aprobar.
+  const otherCuit = pending && Boolean(v.profile_cuit) && v.profile_cuit !== v.cuit;
   return (
     <article aria-label={v.ngo_name} className="rounded-xl bg-surface border border-hairline p-4 flex flex-col gap-3">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <Link to={`/ngo/${encodeURIComponent(v.ngo_id)}`} className="text-[15px] font-bold hover:underline">{v.ngo_name}</Link>
           <p className="text-[13px] text-ink-soft">CUIT {v.cuit} · {legalTypeLabel(v.legal_type)}</p>
-          <p className="text-[13px] text-ink-muted">Enviada {timeAgo(v.submitted_at)}</p>
+          {otherCuit && (
+            <p className="text-[13px] font-medium text-critical">En el perfil tiene otro CUIT: {v.profile_cuit}. Para validarla tienen que ser el mismo.</p>
+          )}
+          <p className="text-[13px] text-ink-muted">{v.status === 'outdated' ? 'Cambió' : 'Enviada'} {timeAgo(v.submitted_at)}</p>
         </div>
         <ValidationChip status={v.status} />
       </div>
-      {v.status === 'rejected' && v.reason && (
-        <p className="text-[13px] text-ink-soft whitespace-pre-line break-words">Motivo: {v.reason}</p>
-      )}
+      {v.reason && <p className="text-[13px] text-ink-soft whitespace-pre-line break-words">Motivo: {v.reason}</p>}
       <div className="flex flex-wrap gap-2">
         {DOCS.map((d) => (
           <Button key={d.key} variant="secondary" disabled={busy !== null}
@@ -158,7 +161,7 @@ function ValidationRow({ v, onChange }: { v: AdminValidation; onChange: (v: Admi
         ))}
         {pending && !rejecting && (
           <>
-            <Button variant="primary" disabled={busy !== null} onClick={() => void approve()}>Aprobar</Button>
+            <Button variant="primary" disabled={busy !== null || otherCuit} onClick={() => void approve()}>Aprobar</Button>
             <Button variant="text" disabled={busy !== null} onClick={() => { setError(''); setRejecting(true); }}>Rechazar</Button>
           </>
         )}

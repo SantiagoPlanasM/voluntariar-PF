@@ -48,7 +48,7 @@ Express ── src/db/index.js (pg) ──► PostgreSQL 18 (Docker en una PC y 
 - **DB en español, API y frontend en inglés.** El puente son `fmt()` / `fmtNgo()` / `fmtEmpresa()`, listas blancas: un campo nuevo que no se agregue ahí no llega al frontend.
 - **IDs:** `TEXT` con UUID; las altas lo generan con `crypto.randomUUID()` y releen por id.
 - **SQL:** parámetros `$1, $2...` siempre; nunca un valor pegado en el texto de la consulta.
-- **Errores:** `{ error: "mensaje en español" }` con su código HTTP; nunca stack traces. El cliente los relanza como `ApiError` con `status`.
+- **Errores:** `{ error: "mensaje en español" }` con su código HTTP; nunca stack traces. Si la pantalla tiene que reconocer cuál es, van con `code` (`{ error, code }`). El cliente los relanza como `ApiError` con `status` y `code`.
 - **Esquema:** solo aditivo (`CREATE TABLE IF NOT EXISTS`, `addColumnIfNotExists`).
 
 ## Sesión y permisos

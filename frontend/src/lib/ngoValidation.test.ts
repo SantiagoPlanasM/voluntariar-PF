@@ -1,7 +1,7 @@
 // src/lib/ngoValidation.test.ts — validación de la ONG en el frontend (§317).
 // Criterio de aceptación (antes de escribir el código): las personerías son las cinco que acepta el backend
 // (lib/ngoValidation.js, LEGAL_TYPES), con nombre en castellano; los estados tienen la etiqueta de DESIGN.md
-// ("Sin validar", "En revisión", "Validada", "Rechazada"); los PDF y el motivo del rechazo se chequean con los mismos
+// ("Sin validar", "En revisión", "Validada", "Rechazada", "Desactualizada"); los PDF y el motivo del rechazo se chequean con los mismos
 // topes y mensajes que el backend, antes de mandar nada.
 import { describe, test, expect } from 'vitest';
 import {
@@ -27,7 +27,9 @@ describe('personerías', () => {
 });
 
 test('estados con la etiqueta de DESIGN.md', () => {
-  expect(STATUS_LABEL).toEqual({ none: 'Sin validar', pending: 'En revisión', approved: 'Validada', rejected: 'Rechazada' });
+  expect(STATUS_LABEL).toEqual({
+    none: 'Sin validar', pending: 'En revisión', approved: 'Validada', rejected: 'Rechazada', outdated: 'Desactualizada',
+  });
 });
 
 describe('checkValidationDoc: el mismo mensaje que daría el backend', () => {

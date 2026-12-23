@@ -11,6 +11,7 @@ const express = require('express');
 const crypto = require('node:crypto');
 const db = require('../db');
 const { requireAuth } = require('../middleware/auth');
+const { displayNameSql } = require('../lib/accountName');
 const { checkText, moneyError } = require('../lib/inputs');
 const { notify } = require('../lib/notify');
 
@@ -73,7 +74,7 @@ async function loadAgreement(q, empresaId, projectId, userId) {
 async function formatAgreement(a) {
   const points = await db.all(
     `SELECT pp.id, pp.lado, pp.tipo, pp.detalle, pp.monto, pp.created_at, pp.updated_at, pp.editor_id,
-            ua.name AS autor_name, ue.name AS editor_name
+            ${displayNameSql('ua')} AS autor_name, ${displayNameSql('ue')} AS editor_name
      FROM patrocinio_puntos pp
      LEFT JOIN users ua ON ua.id = pp.autor_id
      LEFT JOIN users ue ON ue.id = pp.editor_id
@@ -459,13 +460,13 @@ router.get('/:empresaId/:projectId/historial', requireAuth, agreementParty, asyn
     const a = req.agreement;
     const changes = await db.all(
       `SELECT c.version, c.accion, c.punto_id, c.lado, c.tipo_antes, c.detalle_antes, c.monto_antes,
-              c.tipo_despues, c.detalle_despues, c.monto_despues, c.created_at, u.name AS autor_name
+              c.tipo_despues, c.detalle_despues, c.monto_despues, c.created_at, ${displayNameSql('u')} AS autor_name
        FROM patrocinio_cambios c LEFT JOIN users u ON u.id = c.autor_id
        WHERE c.empresa_id = $1 AND c.project_id = $2 ORDER BY c.version, c.orden, c.created_at, c.id`,
       [a.empresa_id, a.project_id]
     );
     const accepts = await db.all(
-      `SELECT x.version, x.lado, x.created_at, u.name AS autor_name
+      `SELECT x.version, x.lado, x.created_at, ${displayNameSql('u')} AS autor_name
        FROM patrocinio_aceptaciones x LEFT JOIN users u ON u.id = x.autor_id
        WHERE x.empresa_id = $1 AND x.project_id = $2 ORDER BY x.version, x.created_at, x.id`,
       [a.empresa_id, a.project_id]

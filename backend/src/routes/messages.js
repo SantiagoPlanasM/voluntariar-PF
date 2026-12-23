@@ -6,10 +6,11 @@ const { randomUUID } = require('node:crypto');
 const { createLimiter, take } = require('../lib/rateLimit');
 const { tooMany } = require('../lib/authCommon');
 const { verifiedSql } = require('../lib/ngoValidation');   // T12 (§347): la insignia de la ONG
+const { displayNameSql } = require('../lib/accountName');
 
 // La otra persona de un chat (bandeja y conversación). `verified` es la insignia de la ONG de ese usuario
 // (ngos.user_id es UNIQUE): se calcula para todos y fmtChatUser lo deja salir solo cuando el usuario es una ONG.
-const CHAT_USER_SELECT = `SELECT u.id, u.name, u.avatar, u.role,
+const CHAT_USER_SELECT = `SELECT u.id, ${displayNameSql('u')} AS name, u.avatar, u.role,
   ${verifiedSql('(SELECT n.id FROM ngos n WHERE n.user_id = u.id)')} AS verified
   FROM users u`;
 /** Lista blanca (regla 8). */
@@ -53,7 +54,7 @@ async function insertMessage(senderId, receiverId, body) {
 
   return db.get(
     `SELECT m.id, m.sender_id, m.receiver_id, m.body, m.read, m.created_at,
-            u.name AS sender_name, u.avatar AS sender_avatar
+            ${displayNameSql('u')} AS sender_name, u.avatar AS sender_avatar
      FROM messages m
      JOIN users u ON u.id = m.sender_id
      WHERE m.id=$1`,
