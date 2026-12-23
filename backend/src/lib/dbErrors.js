@@ -9,6 +9,7 @@ const isUniqueViolation = (err) => err?.code === '23505';
 // se prueba por IPv6 y por IPv4): se dice qué hacer. Nunca se muestra DATABASE_URL, que lleva la contraseña.
 function connectionMessage(err) {
   if (err?.code === 'ECONNREFUSED') return 'no hay un Postgres levantado. En tu PC: docker compose up -d db';
+  if (/timeout/i.test(err?.message)) return 'la base no contestó a tiempo';   // el límite de db/index.js
   return err?.message || err?.code || 'error desconocido';
 }
 
