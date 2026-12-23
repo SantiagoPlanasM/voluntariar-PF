@@ -116,7 +116,8 @@ Sumate es una plataforma web que permite:
 voluntariar-PF/
 ├── compose.yaml                    ← La app entera con Docker: base, API y sitio (cada parte tiene su Dockerfile)
 ├── render.yaml                     ← Servicios de Render (API y sitio)
-├── .github/workflows/              ← ci.yml (tests, cobertura, SonarCloud), deploy.yml (deploy + smoke + E2E), load.yml (k6)
+├── .github/workflows/              ← ci.yml (tests, end to end, SonarCloud), deploy.yml (deploy + smoke + E2E), load.yml (k6)
+├── e2e/                            ← Pruebas end to end: la app usada desde un navegador (Playwright)
 ├── load/                           ← Pruebas de carga con k6 (stress, sostenido, producción)
 ├── docs/                           ← Documentación (índice en docs/README.md)
 ├── frontend/
@@ -234,6 +235,10 @@ npm test             # tests (Vitest)
 npm run test:coverage
 npm run typecheck    # TypeScript 7 (nunca `npx tsc`: el paquete `tsc` de npm no es TypeScript)
 npm run build
+
+# e2e (con la app levantada con Docker y Google Chrome instalado)
+npm test             # los recorridos, sin abrir ventanas
+node capturas.js     # las pantallas principales, en capturas.html
 ```
 
 ---
@@ -249,8 +254,10 @@ Córdoba. Cobertura por encima del 90 %, SonarCloud con quality gate y 0 issues 
   1. **Unitarios:** funciones sueltas, tipos y build del frontend, y `npm audit`.
   2. **Integración:** la API contra PostgreSQL 18 y las pantallas del frontend, en UTC y con la zona horaria de Córdoba, con
      cobertura mínima del 80 %.
-  3. **Imagen:** arma las imágenes de Docker, levanta la app entera con `compose.yaml` y le corre el mismo smoke que a
-     producción. Al mergear, guarda la imagen de la API en `ghcr.io`, el registro de GitHub. Render todavía no la usa.
+  3. **End to end:** arma las imágenes de Docker, levanta la app entera con `compose.yaml`, le corre el mismo smoke que a
+     producción y la usa desde Chrome como una persona, en tamaño compu y celular: crear la cuenta, postularse y que la ONG
+     apruebe, publicar, chatear, patrocinar. Al mergear, guarda la imagen de la API en `ghcr.io`, el registro de GitHub.
+     Render todavía no la usa.
   4. **Calidad:** SonarCloud con quality gate.
 - **Deploy** (`deploy.yml`): al mergear, si el CI de `main` queda en verde. Dispara Render, espera a que `/health` muestre el
   commit nuevo y corre un smoke y un E2E de donación contra Mercado Pago.
@@ -269,6 +276,7 @@ git push -u origin mi-cambio      # GitHub ofrece el botón "Compare & pull requ
 ```
 
 - Con todo en verde, el botón es **"Squash and merge"**: la rama entra en `main` como un solo commit.
+- El pull request recibe un comentario con el link a las **capturas de las pantallas** con el cambio puesto.
 - Si una etapa falla, se corrige en la misma rama y se vuelve a subir: las pruebas corren solas.
 - Si mientras tanto entró otro cambio en `main`, el pull request ofrece "Update branch" y prueba de nuevo.
 

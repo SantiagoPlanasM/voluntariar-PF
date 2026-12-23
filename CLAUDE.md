@@ -28,9 +28,12 @@ Respondé en español rioplatense (voseo).
   - Si tocaste fechas, también con `TZ=America/Argentina/Cordoba`. Todas las combinaciones las corre el CI en cada pull request.
 - **Frontend:** `npm test`, **solo** (a la par del backend varios pasan los 5 s), y `npm run typecheck`. Nunca `npx tsc`: ese
   paquete de npm no es TypeScript.
+- **End to end** (`e2e/`, Playwright): lo corre el CI, que además deja capturas de las pantallas en el pull request. En local,
+  si tocaste un recorrido o un texto que usa: `docs/calidad/COMO_CORRER_PRUEBAS.md`. Cada prueba crea sus datos; sin
+  esperas fijas ni reintentos.
 - **Lo visual** se mira en Chrome headless contra una API local, a 375 px y en escritorio, claro y oscuro. Lo que necesita un
   celular real queda como NO verificado.
-- **`npm audit` en 0** en los dos paquetes: con un aviso, el CI falla y no se despliega. Si aparece uno, avisá.
+- **`npm audit` en 0** en los tres paquetes (`backend`, `frontend`, `e2e`): con un aviso, el CI falla y no se despliega. Si aparece uno, avisá.
 - Scripts del CI: `node --test ".github/scripts/*.test.js"` (con comillas).
 
 ## Cómo trabajamos

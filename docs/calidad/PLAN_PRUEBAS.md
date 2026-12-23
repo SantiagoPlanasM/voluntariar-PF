@@ -3,6 +3,9 @@
 > TP Integrador de Calidad de Software (ejes 1, 3 y 6). Plan general del TP: `docs/archivo/PLAN_CALIDAD_TP.md`.
 > Los números salen de corridas reales; cuando el pipeline exista (`.github/workflows/ci.yml`, T3), la fuente
 > pasa a ser el run del pipeline y este documento cita su número.
+>
+> **Desde el 22/12/2026** la única base es PostgreSQL 18 (§370) y hay un nivel más, end to end en un navegador (§371). Lo
+> que compara SQLite con Postgres cuenta cómo se trabajó hasta entonces.
 
 ## 0. Control de versiones
 
@@ -18,6 +21,7 @@
 | 0.8 | 2026-10-17 | Registro de defectos en GitHub Issues (#2–#19) y trazabilidad completa en `REGISTRO_DEFECTOS.md` (T12, §204) |
 | 0.9 | 2026-10-17 | §2.1 objetivos por perspectiva (usuario, equipo y organización) con la práctica que los sostiene (eje 1, §207) |
 | 1.0 | 2026-10-19 | §10: la plantilla de caso suma **datos de prueba** y **postcondiciones**, con un caso completo de ejemplo; ciclo de vida del defecto (reportado → triage → asignado → verificado → cerrado) contra lo que pasó de verdad (§237) |
+| 1.1 | 2026-12-22 | Nivel end to end en un navegador, con Playwright (§371), y la aclaración de que ya hay una sola base (§370) |
 
 El documento se versiona en git: cada cambio entra en un commit propio y suma una fila a esta tabla.
 
@@ -88,6 +92,7 @@ que lee de la base.
 | Unitario | Funciones puras y módulos aislados (validadores, traducción SQL, firma de MP, tiempo, límites) | `backend/test/unit/` (14 archivos) | `node:test` | Pipeline, cada push |
 | Integración (API) | Endpoints de punta a punta contra una base real temporal, con dobles para MP, Cloudinary y Resend | `backend/test/integration/` (60 archivos + `helpers.js`) | `node:test` + `fetch` contra el servidor en un puerto efímero | Pipeline: SQLite y Postgres 16, en UTC y en Córdoba |
 | Componente (frontend) | Pantallas y componentes con la API simulada | `frontend/src/**/*.test.tsx` (75 archivos) | Vitest + Testing Library + jsdom | Pipeline |
+| Sistema (end to end) | La app entera usada desde un navegador, como una persona: buscar, crear la cuenta, postularse y que la ONG apruebe, un solo lugar para dos, publicar, chat y patrocinio. Cada recorrido, en tamaño compu y celular | `e2e/tests/` | Playwright con Chrome, contra las imágenes de Docker | Pipeline, etapa 3 |
 | Sistema (smoke) | El despliegue responde: API despierta, `/api/projects`, `/api/stats`, portada y una ruta del SPA | `.github/scripts/post-deploy.js smoke` (solo lectura) | Node (`fetch`), sin dependencias | Después de cada deploy (`deploy.yml`) |
 | Integración externa (E2E) | Login de una cuenta dedicada → `POST /api/donaciones` crea la preferencia en Mercado Pago (201 + link con `pref_id`; el checkout no se abre, §194) → la donación queda `pending` (no se paga) | `.github/scripts/post-deploy.js e2e` | Node (`fetch`) | Después de cada deploy (`deploy.yml`) |
 | No funcional (stress y esfuerzo sostenido) | Latencia y errores con carga de solo lectura: rampa hasta 100 usuarios, 20 usuarios durante 10 min, y una corrida corta contra Render | `load/stress.js`, `load/soak.js`, `load/prod.js` | k6 2.3.0 | A mano: workflow `Carga` (producción opcional, nunca después del 31/01/2027) |

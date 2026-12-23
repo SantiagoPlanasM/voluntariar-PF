@@ -33,5 +33,10 @@ Thumbs.db
 .vscode/settings.json
 .idea/
 
+# ── End to end (lo que deja cada corrida) ─────────
+e2e/test-results/
+e2e/playwright-report/
+e2e/capturas.html
+
 # ── Reportes de carga (k6; los genera el workflow Carga) ──
 load/reports/

@@ -3,7 +3,7 @@ name: Node y dependencias
 description: Node en la versión de producción y, si se indica una carpeta, sus dependencias
 inputs:
   carpeta:
-    description: backend o frontend. Vacía, instala solo Node.
+    description: backend, frontend o e2e. Vacía, instala solo Node.
     default: ''
 runs:
   using: composite

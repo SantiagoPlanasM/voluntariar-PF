@@ -52,3 +52,13 @@
 - **El esquema es el mismo:** `pg_dump` de lo que crea `migrate.js` antes y después, sin diferencias.
 - **Carga en producción, 10 usuarios durante 2 minutos (run 51203660942):** p95 de 102 ms, sin errores; en octubre, 419. El freno que impedía correrla después del 25/10 cuidaba la presentación del 5/11: ahora es el 31/01/2027.
 - **La prueba de carga de octubre medía SQLite,** que corre adentro de la API: 3 ms de p95. Con Postgres (run 51191464084) son 94 ms hasta 50 usuarios y 49 ms con 20 usuarios durante 10 minutos, sin errores y dentro de los límites (500 y 300 ms). Con el mismo Postgres, el código de antes y el de ahora tardan lo mismo.
+
+## 371. End to end: la app usada desde un navegador (pipeline, paso 3 de 4)
+
+- **Por qué:** ninguna prueba abría la app. Las de pantallas simulan la API y el navegador, y ese navegador no dibuja: no ve un botón tapado ni dos partes que no se entienden.
+- **Siete pruebas, cada una en compu y en celular,** contra las mismas imágenes de Docker del paso 2. Son pocas a propósito: cubren los recorridos completos, no lo que ya miran los otros niveles.
+- **Carpeta aparte (`e2e/`), una sola librería (Playwright) y el Chrome ya instalado** en la PC y en el servidor del CI: no se baja otro navegador ni cambia lo que instalan la API y el sitio.
+- **Sin reintentos ni esperas fijas:** una prueba que falla a veces se arregla. Para lo que llega en vivo, espera a que el servidor avise que la conexión está abierta.
+- **Comprobado rompiendo la app:** sin aviso en vivo, sin chat en vivo, sin control de cupos y aceptando cualquier contraseña, fallan solo las cuatro pruebas que pasan por ahí. En el CI (run 51208712779), con el botón de inscribirse tapado por la barra del celular, las etapas 1 y 2 dan verde y la 3 frena el cambio.
+- **Las capturas las mira una persona:** compararlas solas, píxel por píxel, frenaría también los cambios buscados.
+- **No cubren** lo que necesita claves: Google, Mercado Pago (tiene su E2E después del deploy), subir archivos y mails. Tampoco otros navegadores ni un celular real.
