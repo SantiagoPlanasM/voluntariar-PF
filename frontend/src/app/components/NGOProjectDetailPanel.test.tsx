@@ -54,6 +54,22 @@ describe('Detalle del voluntariado de la ONG: la forma del panel', () => {
     expect(screen.getByRole('progressbar', { name: 'Voluntarios' })).toHaveAttribute('aria-valuenow', '20');
   });
 
+  // Acá también se aprueba: hay que saber para qué se anotó.
+  test('si el voluntariado tiene roles, cada persona dice el suyo; si no tiene, nada', async () => {
+    const roles = [{ id: 'r1', name: 'Separar reciclables', slots: 2, filled: 0 }];
+    vi.spyOn(api.projects, 'get').mockResolvedValueOnce({ project: { ...project, roles } } as never);
+    vi.spyOn(api.enrollments, 'byProject').mockResolvedValueOnce({
+      enrollments: [{ ...pending, role_id: 'r1', role_name: 'Separar reciclables' }, { ...approved, role_id: null, role_name: null }] });
+    const { unmount } = mount();
+    await screen.findByText('Ana Gómez');
+    expect(document.getElementById('postulacion-e1')).toHaveTextContent('Rol: Separar reciclables');
+    expect(document.getElementById('postulacion-e2')).toHaveTextContent('Rol: Donde haga falta');
+    unmount();
+    mount();
+    expect(await screen.findByText('Ana Gómez')).toBeInTheDocument();
+    expect(screen.queryByText(/Rol:/)).not.toBeInTheDocument();
+  });
+
   // Visto en Chrome a 375 px (§341): con `flex-1` solo (base 0) el título se achicaba hasta 68 px y se partía a mitad
   // de palabra, porque los dos botones nunca bajaban de renglón. Con una base, el `flex-wrap` de la cabecera los baja.
   // jsdom no calcula el layout: acá se cuida la clase; el resultado se miró en el navegador.

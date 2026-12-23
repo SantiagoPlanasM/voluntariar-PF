@@ -15,17 +15,17 @@ import { openCv } from '../../lib/cv';
 import { timeAgo, userMessage } from '../../lib/format';
 import {
   ApplicationFilters, DEFAULT_FILTERS, InterviewFilter, OWN_APPLICATION, SortKey, StatusFilter,
-  bulkOrder, chunk, countByStatus, filterApplications, mergeSummaries, summaryText,
+  bulkOrder, chunk, countByStatus, filterApplications, mergeSummaries, noRoom, summaryText,
 } from '../../lib/applications';
 import { useLatestRequest } from '../../lib/useLatestRequest';
 import { useLiveRefresh } from '../../lib/useLiveRefresh';
 import { Avatar } from '../ui/Avatar';
 import { Button, ButtonLink } from '../ui/Button';
 import { PROFILE_FIELD } from '../ui/fieldStyles';
-import { useConfirm } from '../ui/UiProvider';
+import { useConfirm, useToast } from '../ui/UiProvider';
 import { rejectManyQuestion, rejectQuestion } from '../volunteering/status';
 import { EnrollmentPhone } from './EnrollmentPhone';
-import { interviewWhen } from './InterviewPanel';
+import { hasInterviewPanel, interviewWhen } from './InterviewPanel';
 import { InlineError } from './LoadError';
 
 const NETWORK_ERROR = 'No pudimos conectarnos. Revisá tu conexión y probá de nuevo.';
@@ -50,7 +50,7 @@ export function NGOApplications({ team = false }: { team?: boolean }) {
   const [visible, setVisible] = useState(PAGE);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState<{ text: string; done: boolean } | null>(null);
   const [error, setError] = useState('');
 
   // El pedido de un aviso y el de una decisión pueden cruzarse: el más viejo no puede traer de vuelta a alguien ya resuelto.
@@ -86,7 +86,7 @@ export function NGOApplications({ team = false }: { team?: boolean }) {
 
   const decide = async (ids: string[], status: 'approved' | 'rejected') => {
     setBusy(true);
-    setNotice('');
+    setNotice(null);
     setError('');
     let total = ZERO;
     let done = 0;
@@ -95,7 +95,7 @@ export function NGOApplications({ team = false }: { team?: boolean }) {
         total = mergeSummaries(total, (await api.enrollments.bulk(part, status)).summary);
         done += 1;
       }
-      setNotice(summaryText(total, status));
+      setNotice({ text: summaryText(total, status), done: total.applied > 0 });
       setSelected(new Set());
     } catch (err) {
       setError(userMessage(err, NETWORK_ERROR));
@@ -110,7 +110,7 @@ export function NGOApplications({ team = false }: { team?: boolean }) {
     const what = plural(ids.length, 'postulación', 'postulaciones');
     const ok = await confirm(status === 'approved'
       ? { title: `¿Aprobar ${what}?`, confirmLabel: 'Aprobar', cancelLabel: 'Volver',
-          body: 'Se aprueban por orden de llegada (las más viejas primero) hasta llenar los cupos de cada voluntariado; las que no entren siguen pendientes. A cada persona le llega un aviso y un email.' }
+          body: 'Se aprueban por orden de llegada (las más viejas primero) hasta llenar los cupos de cada voluntariado; las que no entren siguen igual. A cada persona le llega un aviso y un email.' }
       : rejectManyQuestion(what));
     if (ok) await decide(ids, status);
   };
@@ -196,7 +196,7 @@ export function NGOApplications({ team = false }: { team?: boolean }) {
               </label>
             </section>
 
-            {notice && <p role="status" className="text-[15px] font-semibold text-people-text">{notice}</p>}
+            {notice && <p role="status" className={`text-[15px] font-semibold ${notice.done ? 'text-people-text' : 'text-ink'}`}>{notice.text}</p>}
             {error && <p role="alert" className="text-[13px] font-medium text-critical">{error}</p>}
 
             {filtered.length === 0 ? (
@@ -265,6 +265,8 @@ function Row({ e, checked, onToggle, busy, showStatus, interviewHref, project, o
   // Una rechazada también: así se arregla un rechazo por error.
   const canApprove = !e.is_mine && (e.status === 'pending' || e.status === 'rejected');
   const cancelled = project?.status === 'cancelled';
+  // Por qué no entra; una aprobada ya tiene su lugar.
+  const full = canApprove && project ? noRoom(e, project) : '';
   const viewCv = async () => {
     try { await openCv(e.user_id); } catch (err) { onError(userMessage(err, NETWORK_ERROR)); }
   };
@@ -280,7 +282,8 @@ function Row({ e, checked, onToggle, busy, showStatus, interviewHref, project, o
         <p className="text-[13px] text-ink-soft truncate">{e.project_title} · {timeAgo(e.created_at)}</p>
         {e.message && <p className="text-[13px] text-ink-soft line-clamp-2 break-words">{e.message}</p>}
         <EnrollmentPhone phone={e.phone} name={name} />
-        {open && project && !cancelled && <RoleControls e={e} project={project} disabled={busy} onError={onError} onChanged={onChanged} />}
+        {open && project && !cancelled && <RoleControls e={e} project={project} full={full} disabled={busy} onError={onError} onChanged={onChanged} />}
+        {e.status === 'rejected' && full && !cancelled && <p className="text-xs font-semibold text-ink-soft">{full}</p>}
         {live && e.is_mine && <p className="text-xs font-semibold text-ink-soft">{OWN_APPLICATION}</p>}
         {canApprove && cancelled && (
           <p className="text-xs font-semibold text-ink-soft">Este voluntariado está cancelado. Para aceptar gente, hay que volver a activarlo.</p>
@@ -290,7 +293,7 @@ function Row({ e, checked, onToggle, busy, showStatus, interviewHref, project, o
         )}
         <div className="flex flex-wrap gap-1.5 mt-1.5">
           {canApprove && !cancelled && (
-            <Button variant="primary" disabled={busy} onClick={() => onDecide('approved')} aria-label={`Aprobar a ${name}`} className="!h-9 !px-3 !text-[13px]">
+            <Button variant="primary" disabled={busy || full !== ''} onClick={() => onDecide('approved')} aria-label={`Aprobar a ${name}`} className="!h-9 !px-3 !text-[13px]">
               <Check size={16} strokeWidth={2.25} aria-hidden="true" />Aprobar
             </Button>
           )}
@@ -304,7 +307,7 @@ function Row({ e, checked, onToggle, busy, showStatus, interviewHref, project, o
               <FileText size={16} strokeWidth={1.75} aria-hidden="true" />CV
             </Button>
           )}
-          {open && !cancelled && (
+          {!e.is_mine && hasInterviewPanel(e, cancelled) && (
             <ButtonLink variant="text" to={interviewHref} aria-label={`Entrevista con ${name}`} className="!h-9 !px-2 !text-[13px]">
               <CalendarClock size={16} strokeWidth={2} aria-hidden="true" />Entrevista
             </ButtonLink>
@@ -315,10 +318,11 @@ function Row({ e, checked, onToggle, busy, showStatus, interviewHref, project, o
   );
 }
 
-/** §360: el rol de una postulación abierta (pendiente o aprobada) y, si no hay lugar, "Sumar un cupo". */
-function RoleControls({ e, project, disabled, onError, onChanged }: {
-  e: NgoEnrollment; project: ManagedProject; disabled: boolean; onError: (msg: string) => void; onChanged: () => Promise<void>;
+/** §360: el rol de una postulación abierta (pendiente o aprobada) y, si no hay lugar (`full`, de `noRoom`), "Sumar un cupo". */
+function RoleControls({ e, project, full, disabled, onError, onChanged }: {
+  e: NgoEnrollment; project: ManagedProject; full: string; disabled: boolean; onError: (msg: string) => void; onChanged: () => Promise<void>;
 }) {
+  const toast = useToast();
   const [working, setWorking] = useState(false);
   const run = async (action: () => Promise<unknown>) => {
     setWorking(true);
@@ -329,11 +333,11 @@ function RoleControls({ e, project, disabled, onError, onChanged }: {
   };
   const roles = project.roles;
   const role = roles.find((r) => r.id === e.role_id);
-  const projectFull = project.current_volunteers >= project.volunteers_needed;
-  // Solo una pendiente necesita lugar: una aprobada ya lo tiene.
-  const pending = e.status === 'pending';
-  const roleFull = pending && !!role && role.filled >= role.slots;
-  const canAdd = pending && (roleFull || (projectFull && (!roles.length || !!role)));
+  const canAdd = !roles.length || !!role;   // con roles, el cupo se le suma a uno
+  const addSlot = async () => {
+    await api.projects.addSlot(project.id, role?.id);
+    toast(`Sumaste un cupo${role ? ` a ${role.name}` : ''} en "${project.title}"`);
+  };
   const off = disabled || working;
   const selectId = `ap-rol-${e.id}`;
 
@@ -349,14 +353,14 @@ function RoleControls({ e, project, disabled, onError, onChanged }: {
           </select>
         </div>
       )}
-      {pending && (roleFull || projectFull) && (
+      {full && (
         <div className="flex flex-wrap items-center gap-x-2">
           <p className="text-xs font-semibold text-critical">
-            {roleFull ? 'Rol completo' : 'Voluntariado completo'}
+            {full}
             {!canAdd && ': elegí un rol para sumarle un cupo'}
           </p>
           {canAdd && (
-            <Button variant="text" disabled={off} onClick={() => void run(() => api.projects.addSlot(project.id, role?.id))}
+            <Button variant="text" disabled={off} onClick={() => void run(addSlot)}
               aria-label={`Sumar un cupo${role ? ` a ${role.name}` : ''} en ${project.title}`} className="!h-9 !px-2 !text-[13px]">
               <Plus size={16} strokeWidth={2} aria-hidden="true" />Sumar un cupo
             </Button>

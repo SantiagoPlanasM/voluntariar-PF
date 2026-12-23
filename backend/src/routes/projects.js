@@ -60,7 +60,7 @@ function validateKpi({ nombre, descripcion, valor, tipo_valor, unidad, fecha }) 
   if (n !== null && !Number.isFinite(n)) return 'El valor tiene que ser un número';
   if (n !== null && !fitsReal(n)) return 'El valor es demasiado grande o tiene demasiados decimales';
   // Antes se guardaba cualquier texto (§102). Vacía o ausente = sin fecha.
-  if (fecha !== undefined && fecha !== null && fecha !== '' && !isIsoDate(fecha)) return 'La fecha tiene que tener el formato AAAA-MM-DD';
+  if (fecha !== undefined && fecha !== null && fecha !== '' && !isIsoDate(fecha)) return 'La fecha tiene que ser una fecha válida';
   return null;
 }
 // null/''/ausente → null; si no, el número (validateKpi mira que lo sea y que entre en la base).
@@ -195,10 +195,10 @@ function readSchedule(body, current = null) {
 }
 
 function scheduleError({ start_date: sd, end_date: ed, start_time: st, end_time: et }) {
-  if (sd !== null && !isIsoDate(sd)) return 'La fecha de inicio tiene que ser una fecha válida (AAAA-MM-DD)';
-  if (ed !== null && !isIsoDate(ed)) return 'La fecha de fin tiene que ser una fecha válida (AAAA-MM-DD)';
-  if (st !== null && (typeof st !== 'string' || !TIME_RE.test(st))) return 'La hora de inicio tiene que tener el formato HH:MM';
-  if (et !== null && (typeof et !== 'string' || !TIME_RE.test(et))) return 'La hora de fin tiene que tener el formato HH:MM';
+  if (sd !== null && !isIsoDate(sd)) return 'La fecha de inicio tiene que ser una fecha válida';
+  if (ed !== null && !isIsoDate(ed)) return 'La fecha de fin tiene que ser una fecha válida';
+  if (st !== null && (typeof st !== 'string' || !TIME_RE.test(st))) return 'La hora de inicio tiene que ser una hora válida';
+  if (et !== null && (typeof et !== 'string' || !TIME_RE.test(et))) return 'La hora de fin tiene que ser una hora válida';
   if (ed !== null && sd === null) return 'La fecha de fin necesita una fecha de inicio';
   if (ed !== null && ed < sd) return 'La fecha de fin no puede ser anterior a la de inicio';
   if ((st !== null || et !== null) && sd === null) return 'La hora necesita una fecha de inicio';

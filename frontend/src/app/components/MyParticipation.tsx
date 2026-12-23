@@ -256,7 +256,7 @@ export function MyParticipation() {
                 ? <Empty text="No te postulaste a ningún voluntariado" hint="Elegí uno en Explorar y tocá Inscribirme." cta />
                 : (
                   <>
-                    <p className="rounded-xl bg-surface-soft px-3.5 py-3 text-[13px] leading-snug text-ink-soft">Las ONG suelen responder en pocos días. Te avisamos por notificación y por mensaje.</p>
+                    <p className="rounded-xl bg-surface-soft px-3.5 py-3 text-[13px] leading-snug text-ink-soft">Las ONG suelen responder en pocos días. Te avisamos por notificación y por email.</p>
                     <ul className="flex flex-col gap-4">{applications.map(i => row(i, { menu: true, hours: true }))}</ul>
                   </>
                 )

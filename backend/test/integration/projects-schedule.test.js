@@ -73,15 +73,15 @@ describe('Fechas y horas de un voluntariado', () => {
     });
 
     const bad = [
-      [{ start_date: '05/12/2026' }, 'La fecha de inicio tiene que ser una fecha válida (AAAA-MM-DD)'],
-      [{ start_date: '2026-02-30' }, 'La fecha de inicio tiene que ser una fecha válida (AAAA-MM-DD)'],
-      [{ start_date: 20261205 }, 'La fecha de inicio tiene que ser una fecha válida (AAAA-MM-DD)'],
-      [{ start_date: '2026-12-01', end_date: '2026-13-01' }, 'La fecha de fin tiene que ser una fecha válida (AAAA-MM-DD)'],
+      [{ start_date: '05/12/2026' }, 'La fecha de inicio tiene que ser una fecha válida'],
+      [{ start_date: '2026-02-30' }, 'La fecha de inicio tiene que ser una fecha válida'],
+      [{ start_date: 20261205 }, 'La fecha de inicio tiene que ser una fecha válida'],
+      [{ start_date: '2026-12-01', end_date: '2026-13-01' }, 'La fecha de fin tiene que ser una fecha válida'],
       [{ end_date: '2026-12-01' }, 'La fecha de fin necesita una fecha de inicio'],
       [{ start_date: '2026-12-02', end_date: '2026-12-01' }, 'La fecha de fin no puede ser anterior a la de inicio'],
-      [{ start_date: '2026-12-01', start_time: '9:00' }, 'La hora de inicio tiene que tener el formato HH:MM'],
-      [{ start_date: '2026-12-01', start_time: '24:00' }, 'La hora de inicio tiene que tener el formato HH:MM'],
-      [{ start_date: '2026-12-01', start_time: '10:00', end_time: '10:60' }, 'La hora de fin tiene que tener el formato HH:MM'],
+      [{ start_date: '2026-12-01', start_time: '9:00' }, 'La hora de inicio tiene que ser una hora válida'],
+      [{ start_date: '2026-12-01', start_time: '24:00' }, 'La hora de inicio tiene que ser una hora válida'],
+      [{ start_date: '2026-12-01', start_time: '10:00', end_time: '10:60' }, 'La hora de fin tiene que ser una hora válida'],
       [{ start_time: '10:00' }, 'La hora necesita una fecha de inicio'],
       [{ end_time: '12:00' }, 'La hora necesita una fecha de inicio'],
       [{ start_date: '2026-12-01', end_time: '12:00' }, 'La hora de fin necesita una hora de inicio'],

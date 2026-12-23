@@ -8,7 +8,8 @@
 //  - elegir varias (o "todas las filtradas") abre la barra del lote; cambiar un filtro vacía la selección;
 //  - "Aprobar N"/"Rechazar N" preguntan; confirmado, mandan las elegidas de la más vieja a la más nueva, en tandas de 500,
 //    recargan y muestran el resumen ("12 aprobadas · 3 sin cupo…"); si falla, el mensaje y la selección sigue;
-//  - cada pendiente se puede aprobar o rechazar sola: rechazar pregunta (NGOReject.test.tsx); una rechazada se puede aprobar; "Ver CV" solo con CV; "Entrevista" lleva al detalle;
+//  - cada pendiente se puede aprobar o rechazar sola: rechazar pregunta (NGOReject.test.tsx); una rechazada se puede aprobar;
+//  - "Ver CV" solo con CV; "Entrevista" lleva al detalle, solo si ahí hay algo para hacer o para ver;
 //  - la propia (`is_mine`: quien coordina también se postuló): sin acciones, y dice que la resuelve otra persona de la ONG;
 //  - error de carga: el mensaje y "Reintentar"; `truncated`: avisa que se ven las más nuevas.
 import { describe, test, expect, vi, beforeEach } from 'vitest';
@@ -22,6 +23,7 @@ vi.mock('../../lib/cv', async () => {
   return { ...actual, openCv: vi.fn() };
 });
 import { openCv } from '../../lib/cv';
+import { InterviewPanel } from './InterviewPanel';
 import { NGOApplications } from './NGOApplications';
 
 const app = (over: Partial<NgoEnrollment>): NgoEnrollment => ({
@@ -103,6 +105,30 @@ describe('<NGOApplications />: carga y filtros', () => {
     await waitFor(() => expect(openCv).toHaveBeenCalledWith('ua'));
     expect(within(ana).getByRole('link', { name: 'Entrevista con Ana Paz' })).toHaveAttribute('href', '/ngo/dashboard/project/p1?postulacion=a');
     expect(within(screen.getByRole('article', { name: 'Bruno Díaz' })).queryByRole('button', { name: /Ver CV/ })).not.toBeInTheDocument();
+  });
+
+  // Una aprobada llevaba a un detalle sin nada de entrevistas.
+  const iv = (status: string) => ({ id: 'i', enrollment_id: 'x', date: '2030-03-10', time: '18:00', link: null, place: 'Sede', note: null, status });
+  test.each([
+    ['pendiente', { status: 'pending' }, 'active', true],
+    ['pendiente, con una programada', { status: 'pending', interview: iv('scheduled') }, 'active', true],
+    ['pendiente, de un voluntariado cancelado', { status: 'pending' }, 'cancelled', false],
+    ['aprobada', { status: 'approved' }, 'active', false],
+    ['aprobada, con una cancelada', { status: 'approved', interview: iv('cancelled') }, 'active', false],
+    ['aprobada, con una ya hecha', { status: 'approved', interview: iv('done') }, 'active', true],
+    ['rechazada, con una ya hecha', { status: 'rejected', interview: iv('done') }, 'active', true],
+  ])('"Entrevista" está solo si el detalle tiene algo para mostrar: %s', async (_, over, projectStatus, shown) => {
+    const e = app({ id: 'x', volunteer_name: 'Rita Sosa', ...over } as Partial<NgoEnrollment>);
+    const p = page([e]);
+    p.projects[0] = { ...p.projects[0], status: projectStatus as 'active' };
+    loads(p);
+    mount();
+    await loaded();
+    fireEvent.click(tab(/Todas/));
+    expect(screen.queryAllByRole('link', { name: 'Entrevista con Rita Sosa' })).toHaveLength(shown ? 1 : 0);
+    // Lo que hay del otro lado del link.
+    render(<UiProvider><InterviewPanel enrollment={e as never} projectCancelled={projectStatus === 'cancelled'} onChange={() => {}} /></UiProvider>);
+    expect(screen.queryAllByRole('region', { name: 'Entrevista con Rita Sosa' })).toHaveLength(shown ? 1 : 0);
   });
 
   test('desde el equipo, "Entrevista" va al detalle del equipo', async () => {
@@ -220,7 +246,7 @@ describe('<NGOApplications />: decidir', () => {
     expect(dialog).toHaveTextContent(/por orden de llegada/);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Aprobar' }));
     await waitFor(() => expect(bulk).toHaveBeenCalledWith(['b', 'a'], 'approved'));
-    expect(await screen.findByRole('status')).toHaveTextContent('1 aprobada · 1 sin cupo (sigue pendiente)');
+    expect(await screen.findByRole('status')).toHaveTextContent('1 aprobada · 1 sin cupo (sigue igual)');
     expect(manage).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole('region', { name: 'Elegidas' })).not.toBeInTheDocument();
   });
@@ -280,7 +306,8 @@ describe('<NGOApplications />: decidir', () => {
     fireEvent.click(within(ana).getByRole('button', { name: 'Aprobar a Ana Paz' }));
     await waitFor(() => expect(bulk).toHaveBeenCalledWith(['a'], 'approved'));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(await screen.findByRole('status')).toHaveTextContent('1 sin cupo (sigue pendiente)');
+    expect(await screen.findByRole('status')).toHaveTextContent('1 sin cupo (sigue igual)');
+    expect(screen.getByRole('status')).not.toHaveClass('text-people-text');   // no se aprobó a nadie: no va en el verde de lo hecho
     expect(manage).toHaveBeenCalledTimes(2);
   });
 
@@ -297,6 +324,7 @@ describe('<NGOApplications />: decidir', () => {
     fireEvent.click(within(rita).getByRole('button', { name: 'Aprobar a Rita Sosa' }));
     await waitFor(() => expect(bulk).toHaveBeenCalledWith(['r'], 'approved'));
     expect(await screen.findByRole('status')).toHaveTextContent('1 aprobada');
+    expect(screen.getByRole('status')).toHaveClass('text-people-text');
   });
 
   test('una rechazada de un voluntariado cancelado: sin "Aprobar", y dice por qué', async () => {

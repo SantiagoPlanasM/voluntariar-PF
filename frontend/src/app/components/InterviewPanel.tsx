@@ -1,13 +1,14 @@
 // src/app/components/InterviewPanel.tsx — la entrevista de una postulación, en el panel de la ONG (§262).
 //
 // Pendiente sin entrevista programada: "Agendar entrevista". Programada: el resumen, "Reprogramar", "Cancelar
-// entrevista" y, si ya pasó, "Marcar realizada". Las reglas (fecha futura, link https o lugar, una sola programada)
-// las valida el backend: acá se muestra su mensaje tal cual. Con el voluntariado cancelado (`projectCancelled`) no se
-// agenda ni se reprograma: solo queda cancelar la que hubiera.
-import { useState } from 'react';
+// entrevista" y, si ya pasó, "Marcar realizada". Lo que falta completar lo marca el formulario, todo junto; las demás reglas
+// (fecha futura, link https, una sola programada) las valida el backend: acá se muestra su mensaje tal cual. Con el
+// voluntariado cancelado (`projectCancelled`) no se agenda ni se reprograma: solo queda cancelar la que hubiera.
+import { useId, useState } from 'react';
 import { CalendarClock, Loader2 } from 'lucide-react';
 import { api, EnrollmentWithVolunteer, Interview, InterviewInput } from '../../lib/api';
 import { formatDateOnly, userMessage } from '../../lib/format';
+import { PROFILE_FIELD } from '../ui/fieldStyles';
 import { useConfirm } from '../ui/UiProvider';
 import { googleCalendarUrl, icsHref, interviewEvent, toIcs } from '../../lib/calendar';
 
@@ -17,9 +18,77 @@ export const interviewPassed = (iv: Interview) => Date.parse(`${iv.date}T${iv.ti
 /** Fecha y hora de la entrevista, para mostrar: "10 mar 2030 · 18:00". */
 export const interviewWhen = (iv: Interview) => `${formatDateOnly(iv.date)} · ${iv.time}`;
 
+/** Si hay algo para hacer o para ver: agendar, una programada o una ya hecha. El link "Entrevista" de Postulaciones mira lo mismo. */
+export const hasInterviewPanel = ({ status, interview }: { status: string; interview?: Interview | null }, projectCancelled: boolean) =>
+  interview?.status === 'done' || (status === 'pending' && (!projectCancelled || interview?.status === 'scheduled'));
+
 const EMPTY = { date: '', time: '', link: '', place: '', note: '' };
-const field = 'w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-blue-500';
+type Values = typeof EMPTY;
 const smallBtn = 'py-2 px-3 rounded-xl text-xs font-semibold transition-colors disabled:opacity-50';
+
+/** En el orden de la pantalla. */
+const FIELDS = [
+  { name: 'date', label: 'Fecha de la entrevista', type: 'date' },
+  { name: 'time', label: 'Hora de la entrevista', type: 'time' },
+  { name: 'link', label: 'Link de la videollamada', type: 'url', placeholder: 'https://meet.google.com/…' },
+  { name: 'place', label: 'Lugar de la entrevista', placeholder: 'O un lugar: Sede de la ONG', maxLength: 200 },
+  { name: 'note', label: 'Nota (opcional)', maxLength: 500 },
+] as const;
+
+/** Lo que falta para guardar, por campo ('' si no falta). Con el link o el lugar alcanza. */
+function missingIn(form: Values): Values {
+  const where = form.link.trim() || form.place.trim() ? '' : 'Indicá un link o un lugar para la entrevista';
+  return {
+    date: form.date ? '' : 'Elegí la fecha de la entrevista',
+    time: form.time ? '' : 'Elegí la hora de la entrevista',
+    link: where, place: where, note: '',
+  };
+}
+
+/** Al guardar, lo que falta se marca todo junto, sin mandar nada, y el foco va al primero. */
+function InterviewForm({ initial, busy, onSave, onCancel }: {
+  initial: Values; busy: boolean; onSave: (values: Values) => void; onCancel: () => void;
+}) {
+  const id = useId();
+  const [form, setForm] = useState(initial);
+  const [tried, setTried] = useState(false);
+  const missing = missingIn(form);
+
+  const save = () => {
+    const first = FIELDS.find(({ name }) => missing[name]);
+    setTried(true);
+    if (first) document.getElementById(`${id}-${first.name}`)?.focus();
+    else onSave(form);
+  };
+
+  return (
+    // En el celular, de a uno por renglón: de a dos, la fecha elegida quedaba cortada.
+    <div className="p-3 rounded-xl bg-surface-soft grid sm:grid-cols-2 gap-3">
+      {FIELDS.map(({ name, label, ...input }) => {
+        const error = tried && missing[name];
+        // El link y el lugar comparten el mensaje: va una sola vez, debajo del lugar.
+        const errorId = `${id}-${name === 'link' ? 'place' : name}-error`;
+        return (
+          <div key={name} className={name === 'date' || name === 'time' ? 'min-w-0' : 'min-w-0 sm:col-span-2'}>
+            <label htmlFor={`${id}-${name}`} className="block text-[13px] font-semibold text-ink-soft mb-1">{label}</label>
+            <input id={`${id}-${name}`} {...input} value={form[name]} onChange={e => setForm(f => ({ ...f, [name]: e.target.value }))}
+              aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined}
+              className={`${PROFILE_FIELD} ${error ? '!border-critical' : ''}`} />
+            {error && name !== 'link' && <p id={errorId} role="alert" className="text-[13px] font-medium text-critical mt-1">{error}</p>}
+          </div>
+        );
+      })}
+      <div className="sm:col-span-2 flex gap-2">
+        <button type="button" onClick={save} disabled={busy}
+          className={`${smallBtn} flex-1 bg-ink text-on-ink hover:opacity-90 flex items-center justify-center gap-1.5`}>
+          {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}Guardar entrevista
+        </button>
+        <button type="button" onClick={onCancel} disabled={busy}
+          className={`${smallBtn} bg-surface hover:bg-surface-pressed text-ink`}>Cancelar</button>
+      </div>
+    </div>
+  );
+}
 
 export function InterviewPanel({ enrollment, onChange, startOpen = false, projectCancelled = false }: {
   enrollment: EnrollmentWithVolunteer; onChange: (interview: Interview) => void;
@@ -28,7 +97,8 @@ export function InterviewPanel({ enrollment, onChange, startOpen = false, projec
   projectCancelled?: boolean;
 }) {
   const confirm = useConfirm();
-  const [form, setForm] = useState<typeof EMPTY | null>(() =>
+  // Con qué arranca el formulario; null, cerrado.
+  const [form, setForm] = useState<Values | null>(() =>
     (startOpen && enrollment.status === 'pending' && enrollment.interview?.status !== 'scheduled' ? EMPTY : null));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -39,7 +109,7 @@ export function InterviewPanel({ enrollment, onChange, startOpen = false, projec
     && { ...interviewEvent(scheduled, '', ''), title: `Entrevista con ${enrollment.volunteer_name}` };
 
   const canSchedule = enrollment.status === 'pending' && !projectCancelled;
-  if (iv?.status !== 'done' && !canSchedule && !(scheduled && enrollment.status === 'pending')) return null;
+  if (!hasInterviewPanel(enrollment, projectCancelled)) return null;
 
   const run = async (call: () => Promise<{ interview: Interview }>) => {
     setBusy(true);
@@ -55,11 +125,10 @@ export function InterviewPanel({ enrollment, onChange, startOpen = false, projec
     }
   };
 
-  const save = () => {
-    if (!form) return;
+  const save = (values: Values) => {
     // Solo lo cargado: un campo vacío no se manda (el backend lo toma como "sin link" o "sin lugar").
-    const body: InterviewInput = { date: form.date, time: form.time };
-    for (const k of ['link', 'place', 'note'] as const) if (form[k].trim()) body[k] = form[k].trim();
+    const body: InterviewInput = { date: values.date, time: values.time };
+    for (const k of ['link', 'place', 'note'] as const) if (values[k].trim()) body[k] = values[k].trim();
     void run(() => (scheduled ? api.enrollments.updateInterview(enrollment.id, body) : api.enrollments.scheduleInterview(enrollment.id, body)));
   };
 
@@ -73,8 +142,6 @@ export function InterviewPanel({ enrollment, onChange, startOpen = false, projec
     });
     if (ok) void run(() => api.enrollments.updateInterview(enrollment.id, { status: 'cancelled' }));
   };
-
-  const set = (k: keyof typeof EMPTY) => (e: React.ChangeEvent<HTMLInputElement>) => setForm(f => (f ? { ...f, [k]: e.target.value } : f));
 
   return (
     <section aria-label={`Entrevista con ${enrollment.volunteer_name}`} className="mt-3 ml-13 flex flex-col gap-2">
@@ -126,24 +193,7 @@ export function InterviewPanel({ enrollment, onChange, startOpen = false, projec
       )}
 
       {form && canSchedule && (
-        <div className="p-3 rounded-xl bg-surface-soft grid grid-cols-2 gap-2">
-          <input type="date" aria-label="Fecha de la entrevista" value={form.date} onChange={set('date')} className={field} />
-          <input type="time" aria-label="Hora de la entrevista" value={form.time} onChange={set('time')} className={field} />
-          <input type="url" aria-label="Link de la videollamada" placeholder="https://meet.google.com/…" value={form.link}
-            onChange={set('link')} className={`${field} col-span-2`} />
-          <input aria-label="Lugar de la entrevista" placeholder="O un lugar: Sede de la ONG" maxLength={200} value={form.place}
-            onChange={set('place')} className={`${field} col-span-2`} />
-          <input aria-label="Nota para el voluntario" placeholder="Nota (opcional)" maxLength={500} value={form.note}
-            onChange={set('note')} className={`${field} col-span-2`} />
-          <div className="col-span-2 flex gap-2">
-            <button type="button" onClick={save} disabled={busy}
-              className={`${smallBtn} flex-1 bg-ink text-on-ink hover:opacity-90 flex items-center justify-center gap-1.5`}>
-              {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}Guardar entrevista
-            </button>
-            <button type="button" onClick={() => { setForm(null); setError(''); }} disabled={busy}
-              className={`${smallBtn} bg-surface hover:bg-surface-pressed text-ink`}>Cancelar</button>
-          </div>
-        </div>
+        <InterviewForm initial={form} busy={busy} onSave={save} onCancel={() => { setForm(null); setError(''); }} />
       )}
 
       {error && <p role="alert" className="text-xs text-critical">{error}</p>}

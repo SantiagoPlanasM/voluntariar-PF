@@ -57,12 +57,12 @@ describe('Postularse y gestionar una postulación: datos de entrada', () => {
     const BAD = ['2030-13-01', '2030-00-10', '2030-01-32', '2030-02-30', '2029-02-29', '0000-00-00', '9999-99-99', '2030-1-1', ...ODD];
     for (const date of BAD) {
       const r = await scene.call('POST', path, at(date), owner);
-      assert.deepEqual([r.status, r.body.error], [400, 'La fecha tiene que ser AAAA-MM-DD'], JSON.stringify(date));
+      assert.deepEqual([r.status, r.body.error], [400, 'Elegí la fecha de la entrevista'], JSON.stringify(date));
     }
     assert.equal((await scene.call('POST', path, at('2028-02-29'), owner)).status, 201, 'el 29 de febrero de un bisiesto existe');
     for (const date of BAD) {
       const r = await scene.call('PATCH', path, at(date), owner);
-      assert.deepEqual([r.status, r.body.error], [400, 'La fecha tiene que ser AAAA-MM-DD'], JSON.stringify(date));
+      assert.deepEqual([r.status, r.body.error], [400, 'Elegí la fecha de la entrevista'], JSON.stringify(date));
     }
     assert.equal((await db.get('SELECT fecha FROM reuniones WHERE enrollment_id=$1', [person.enrollment])).fecha, '2028-02-29');
   });

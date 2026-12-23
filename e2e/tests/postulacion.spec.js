@@ -40,8 +40,7 @@ test('Con un solo lugar, la ONG no puede aprobar a dos y el que falta lo ve comp
   await ong.getByRole('button', { name: 'Aprobar a María García' }).click();
   const juan = ong.getByRole('article', { name: 'Juan Pérez' });
   await expect(juan).toContainText('Voluntariado completo');
-  await juan.getByRole('button', { name: 'Aprobar a Juan Pérez' }).click();
-  await expect(ong.getByRole('status')).toContainText('1 sin cupo (sigue pendiente)');
+  await expect(juan.getByRole('button', { name: 'Aprobar a Juan Pérez' })).toBeDisabled();
 
   const visita = await abrir();
   await visita.goto(`/project/${voluntariado.id}`);

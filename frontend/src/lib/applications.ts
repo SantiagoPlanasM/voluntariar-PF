@@ -1,6 +1,6 @@
 // src/lib/applications.ts — la lógica de la pantalla de postulaciones (§319): filtros, conteos, el orden del lote y el
 // resumen. Sin React, para probarla sola.
-import type { BulkSummary, NgoEnrollment } from './api';
+import type { BulkSummary, ManagedProject, NgoEnrollment } from './api';
 import { normalizeText, parseBackendDate } from './format';
 
 export type StatusFilter = 'pending' | 'approved' | 'rejected' | 'all';
@@ -22,6 +22,13 @@ export const BULK_MAX = 500;
 
 /** En lugar de los botones, en la postulación de quien mira (`is_mine`). */
 export const OWN_APPLICATION = 'Es tu postulación: la resuelve otra persona de la ONG.';
+
+/** Por qué no se la puede aprobar ahora: su rol o el voluntariado están completos (lo mismo que mira el backend). '' si hay lugar. */
+export function noRoom(e: Pick<NgoEnrollment, 'role_id'>, p: Pick<ManagedProject, 'roles' | 'volunteers_needed' | 'current_volunteers'>) {
+  const role = p.roles.find((r) => r.id === e.role_id);
+  if (role && role.filled >= role.slots) return 'Rol completo';
+  return p.current_volunteers >= p.volunteers_needed ? 'Voluntariado completo' : '';
+}
 
 const time = (e: NgoEnrollment) => parseBackendDate(e.created_at);
 
@@ -68,12 +75,12 @@ export function mergeSummaries(a: BulkSummary, b: BulkSummary): BulkSummary {
 
 const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
-/** "12 aprobadas · 3 sin cupo (siguen pendientes)": solo lo que pasó. */
+/** "12 aprobadas · 3 sin cupo (siguen igual)": solo lo que pasó. */
 export function summaryText(s: BulkSummary, status: 'approved' | 'rejected'): string {
   const approved = status === 'approved';
   const parts = [
     s.applied && n(s.applied, approved ? 'aprobada' : 'rechazada', approved ? 'aprobadas' : 'rechazadas'),
-    s.full && n(s.full, 'sin cupo (sigue pendiente)', 'sin cupo (siguen pendientes)'),
+    s.full && n(s.full, 'sin cupo (sigue igual)', 'sin cupo (siguen igual)'),
     s.cancelled && n(s.cancelled, 'de un voluntariado cancelado (sigue igual)', 'de voluntariados cancelados (siguen igual)'),
     s.unchanged && `${s.unchanged} ${s.unchanged === 1 ? 'ya estaba' : 'ya estaban'} ${approved
       ? (s.unchanged === 1 ? 'aprobada' : 'aprobadas') : (s.unchanged === 1 ? 'rechazada' : 'rechazadas')}`,

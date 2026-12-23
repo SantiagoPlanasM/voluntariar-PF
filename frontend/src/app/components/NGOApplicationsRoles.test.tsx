@@ -5,6 +5,8 @@
 //  - sin roles, con el voluntariado lleno: "Voluntariado completo" y "Sumar un cupo" sin rol;
 //  - con roles, lleno y sin rol: no se puede sumar sin elegir uno (lo dice, sin botón);
 //  - una aprobada no muestra "completo" (ya tiene su lugar); sin roles no hay selector;
+//  - sin lugar, "Aprobar" está apagado, con el porqué a la vista; también en una rechazada;
+//  - sumar un cupo lo confirma con un aviso, y "Aprobar" se prende;
 //  - un error del backend se muestra.
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
@@ -107,6 +109,58 @@ describe('<NGOApplications />: cupos por rol (§360)', () => {
     mount();
     fireEvent.click(await screen.findByRole('tab', { name: /Rechazadas/ }));
     expect(within(await row('Ana')).queryByLabelText('Rol')).not.toBeInTheDocument();
+  });
+
+  const GUIA_LLENO = [{ id: 'r1', name: 'Guía', slots: 2, filled: 2 }, { id: 'r2', name: 'Cocina', slots: 2, filled: 0 }];
+  test.each([
+    ['su rol completo', { role_id: 'r1' }, { roles: GUIA_LLENO, current_volunteers: 2 }, 'Rol completo'],
+    ['el voluntariado completo, sin roles', {}, { roles: [], volunteers_needed: 3, current_volunteers: 3 }, 'Voluntariado completo'],
+    ['el voluntariado completo, con roles y sin elegir', {}, { current_volunteers: 4 }, 'Voluntariado completo: elegí un rol para sumarle un cupo'],
+    ['otro rol completo', { role_id: 'r2' }, { roles: GUIA_LLENO, current_volunteers: 2 }, null],
+    ['con lugar', {}, {}, null],
+  ])('"Aprobar" sabe si hay lugar: %s', async (_, over, project, why) => {
+    vi.spyOn(api.enrollments, 'manage').mockResolvedValue(page([app({ id: 'a', ...over })], [proj(project)]));
+    mount();
+    const r = await row('Ana');
+    const approve = within(r).getByRole('button', { name: 'Aprobar a Ana' });
+    if (why) { expect(approve).toBeDisabled(); expect(within(r).getByText(why)).toBeVisible(); }
+    else { expect(approve).toBeEnabled(); expect(r).not.toHaveTextContent('completo'); }
+    expect(within(r).getByRole('button', { name: 'Rechazar a Ana' })).toBeEnabled();
+  });
+
+  test('una rechazada sin lugar: "Aprobar" apagado y por qué, sin pedirle que elija un rol (ahí no se puede)', async () => {
+    vi.spyOn(api.enrollments, 'manage').mockResolvedValue(page([app({ id: 'a', status: 'rejected' })], [proj({ current_volunteers: 4 })]));
+    mount();
+    fireEvent.click(await screen.findByRole('tab', { name: /Rechazadas/ }));
+    const r = await row('Ana');
+    expect(within(r).getByRole('button', { name: 'Aprobar a Ana' })).toBeDisabled();
+    expect(within(r).getByText('Voluntariado completo')).toBeVisible();
+    expect(r).not.toHaveTextContent('elegí un rol');
+  });
+
+  test.each([
+    ['a un rol', { role_id: 'r1' }, { roles: GUIA_LLENO, current_volunteers: 2 }, { roles: [{ ...GUIA_LLENO[0], slots: 3 }, GUIA_LLENO[1]], current_volunteers: 2 }, 'Sumaste un cupo a Guía en "Huerta"'],
+    ['al voluntariado', {}, { roles: [], current_volunteers: 4 }, { roles: [], volunteers_needed: 5, current_volunteers: 4 }, 'Sumaste un cupo en "Huerta"'],
+  ])('sumar un cupo %s lo confirma con un aviso y prende "Aprobar"', async (_, over, before, after, text) => {
+    const manage = vi.spyOn(api.enrollments, 'manage').mockResolvedValue(page([app({ id: 'a', ...over })], [proj(before)]));
+    vi.spyOn(api.projects, 'addSlot').mockImplementation(async () => {
+      manage.mockResolvedValue(page([app({ id: 'a', ...over })], [proj(after)]));
+      return { project: proj(after) };
+    });
+    mount();
+    fireEvent.click(within(await row('Ana')).getByRole('button', { name: /^Sumar un cupo/ }));
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Aprobar a Ana' })).toBeEnabled());
+    expect(screen.queryByText(/completo/)).not.toBeInTheDocument();
+  });
+
+  test('si el cupo no se pudo sumar, dice por qué y no lo da por hecho', async () => {
+    vi.spyOn(api.enrollments, 'manage').mockResolvedValue(page([app({ id: 'a' })], [proj({ roles: [], current_volunteers: 4 })]));
+    vi.spyOn(api.projects, 'addSlot').mockRejectedValue(new ApiError('Los cupos pueden ser hasta 1000', 400));
+    mount();
+    fireEvent.click(within(await row('Ana')).getByRole('button', { name: /^Sumar un cupo/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Los cupos pueden ser hasta 1000');
+    expect(screen.queryByText(/Sumaste/)).not.toBeInTheDocument();
   });
 
   test('con lugar libre no aparece "Sumar un cupo"', async () => {

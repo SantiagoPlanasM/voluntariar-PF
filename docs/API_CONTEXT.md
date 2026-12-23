@@ -354,8 +354,8 @@
 
 **`POST /:id/entrevista`**
 - **Body:** `{ date, time, link?, place?, note? }`. Errores 400, con estos mensajes literales:
-  - "La fecha tiene que ser AAAA-MM-DD" (también si no existe, como un mes 13);
-  - "La hora tiene que ser HH:MM";
+  - "Elegí la fecha de la entrevista" (falta, tiene otro formato o no existe, como un mes 13);
+  - "Elegí la hora de la entrevista";
   - "La entrevista tiene que ser en el futuro";
   - "Indicá un link o un lugar para la entrevista".
 - El link es `https://` (≤ 500), el lugar ≤ 200 y la nota ≤ 500.

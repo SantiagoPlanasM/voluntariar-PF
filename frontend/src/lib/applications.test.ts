@@ -6,11 +6,12 @@
 //  - los conteos por estado respetan el voluntariado elegido (no los otros filtros: son las pestañas);
 //  - el lote se manda de la más vieja a la más nueva (orden de llegada, para repartir los cupos), en tandas de 500
 //    (el tope del backend), y los resúmenes de las tandas se suman;
-//  - el resumen en castellano, con singular y plural y solo lo que pasó.
+//  - el resumen en castellano, con singular y plural y solo lo que pasó;
+//  - por qué no entra una persona más: su rol está completo, o el voluntariado entero.
 import { describe, test, expect } from 'vitest';
 import type { NgoEnrollment } from './api';
 import {
-  DEFAULT_FILTERS, filterApplications, countByStatus, bulkOrder, chunk, mergeSummaries, summaryText, BULK_MAX,
+  DEFAULT_FILTERS, filterApplications, countByStatus, bulkOrder, chunk, mergeSummaries, noRoom, summaryText, BULK_MAX,
 } from './applications';
 
 const e = (over: Partial<NgoEnrollment>): NgoEnrollment => ({
@@ -101,15 +102,15 @@ test('mergeSummaries suma campo por campo', () => {
 describe('summaryText', () => {
   const zero = { applied: 0, unchanged: 0, full: 0, cancelled: 0, stale: 0, not_found: 0 };
   test('aprobar: solo lo que pasó, con singular y plural', () => {
-    expect(summaryText({ ...zero, applied: 12, full: 3 }, 'approved')).toBe('12 aprobadas · 3 sin cupo (siguen pendientes)');
+    expect(summaryText({ ...zero, applied: 12, full: 3 }, 'approved')).toBe('12 aprobadas · 3 sin cupo (siguen igual)');
     expect(summaryText({ ...zero, applied: 1, full: 1, unchanged: 1, stale: 1, not_found: 1 }, 'approved'))
-      .toBe('1 aprobada · 1 sin cupo (sigue pendiente) · 1 ya estaba aprobada · 1 cambió mientras tanto · 1 no encontrada');
+      .toBe('1 aprobada · 1 sin cupo (sigue igual) · 1 ya estaba aprobada · 1 cambió mientras tanto · 1 no encontrada');
     expect(summaryText({ ...zero, unchanged: 2, stale: 2, not_found: 2 }, 'approved'))
       .toBe('2 ya estaban aprobadas · 2 cambiaron mientras tanto · 2 no encontradas');
   });
   test('las de un voluntariado cancelado se cuentan aparte de las que no entraron por cupo', () => {
     expect(summaryText({ ...zero, applied: 2, full: 1, cancelled: 3 }, 'approved'))
-      .toBe('2 aprobadas · 1 sin cupo (sigue pendiente) · 3 de voluntariados cancelados (siguen igual)');
+      .toBe('2 aprobadas · 1 sin cupo (sigue igual) · 3 de voluntariados cancelados (siguen igual)');
     expect(summaryText({ ...zero, cancelled: 1 }, 'approved')).toBe('1 de un voluntariado cancelado (sigue igual)');
   });
   test('rechazar', () => {
@@ -118,5 +119,25 @@ describe('summaryText', () => {
   });
   test('nada', () => {
     expect(summaryText(zero, 'approved')).toBe('No cambió nada.');
+  });
+});
+
+describe('noRoom', () => {
+  const project = (volunteers_needed: number, current_volunteers: number, filled?: number) => ({
+    volunteers_needed, current_volunteers, roles: filled === undefined ? [] : [{ id: 'r1', name: 'Guía', slots: 2, filled }, { id: 'r2', name: 'Cocina', slots: 2, filled: 0 }],
+  });
+  test.each([
+    ['con lugar', null, project(4, 3), ''],
+    ['justo completo', null, project(4, 4), 'Voluntariado completo'],
+    ['pasado de cupos', null, project(4, 5), 'Voluntariado completo'],
+    ['su rol tiene lugar', 'r1', project(4, 1, 1), ''],
+    ['su rol completo, el voluntariado no', 'r1', project(4, 2, 2), 'Rol completo'],
+    ['otro rol completo', 'r2', project(4, 2, 2), ''],
+    ['sin rol elegido, con uno completo', null, project(4, 2, 2), ''],
+    ['sin rol elegido y todo completo', null, project(4, 4, 2), 'Voluntariado completo'],
+    ['su rol tiene lugar y el voluntariado no', 'r1', project(4, 4, 1), 'Voluntariado completo'],
+    ['un rol que ya no está', 'borrado', project(4, 1, 2), ''],
+  ])('%s', (_, role_id, p, why) => {
+    expect(noRoom({ role_id }, p)).toBe(why);
   });
 });
