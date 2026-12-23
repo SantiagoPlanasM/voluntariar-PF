@@ -108,3 +108,12 @@
 - **Las fotos pasan por `ui/Photo.tsx` o `ui/Avatar.tsx`:** si no cargan, queda el logo o las iniciales. **"Volver" sale de `lib/useGoBack.ts`:** abierta por un link, una pantalla no tiene anterior. Las dos cosas las controla `designRules.test.ts`.
 - **La tarjeta ofrece donar solo si la ONG recibe donaciones:** los listados traen `accepts_donations`.
 - **⚠️ NO verificado:** un lector de pantalla real, un celular y los mosaicos del mapa sin internet (quedan grises).
+
+## 377. Las listas, con una base grande
+
+Medido en local con 300 ONG, 3.000 voluntariados, 99.200 mensajes y 200.000 avisos (medianas; las respuestas, idénticas a las de antes).
+
+- **Postulaciones de una ONG con 6.000: de 28 s a 0,2 s;** su Panel, de 4,4 s a 0,1 s. Faltaba el índice `reuniones(enrollment_id)`: por cada postulación se recorría la tabla de entrevistas entera.
+- **La bandeja de mensajes la resume Postgres** (una fila por conversación): de 124 a 36 ms con 13.741 mensajes. Las personas se piden aparte: con un `JOIN` a la insignia, Postgres compila la consulta (JIT) y tarda más que en correrla.
+- **El listado de voluntariados busca roles y requisitos después del `LIMIT`,** solo para la página: la portada, de 98 a 25 ms.
+- **`indexes.test.js` mira el plan de la consulta que manda cada ruta,** no el tiempo, que depende de la PC.

@@ -368,7 +368,8 @@ router.get('/', optionalAuth, async (req, res) => {
       ) DESC, p.created_at DESC, p.id`; // p.id: desempate, para que las páginas no se pisen (§96)
     }
 
-    // Roles y requisitos como arrays de strings, la misma forma que arma GET /:id
+    // Roles y requisitos como arrays de strings, la misma forma que arma GET /:id. Van como subconsultas y no con JOIN:
+    // así Postgres los busca después del LIMIT, solo para las filas de la página, y no para todo el catálogo.
     let sql = `
       SELECT
         p.*,
@@ -380,8 +381,10 @@ router.get('/', optionalAuth, async (req, res) => {
         c.nombre    AS category_name,
         COALESCE(r.avg_rating, 0) AS avg_rating,
         COALESCE(r.ratings_count, 0) AS ratings_count,
-        COALESCE(json_agg(DISTINCT ro.nombre) FILTER (WHERE ro.nombre IS NOT NULL), '[]'::json) AS roles_json,
-        COALESCE(json_agg(DISTINCT req.descripcion) FILTER (WHERE req.descripcion IS NOT NULL), '[]'::json) AS requisitos_json
+        COALESCE((SELECT json_agg(DISTINCT ro.nombre) FROM project_roles pr JOIN roles ro ON ro.id = pr.rol_id
+                  WHERE pr.project_id = p.id), '[]'::json) AS roles_json,
+        COALESCE((SELECT json_agg(DISTINCT req.descripcion) FROM requisitos req
+                  WHERE req.project_id = p.id), '[]'::json) AS requisitos_json
       FROM projects p
       JOIN ngos n ON n.id = p.ngo_id
       LEFT JOIN project_categorias pc ON pc.project_id = p.id
@@ -391,9 +394,6 @@ router.get('/', optionalAuth, async (req, res) => {
         FROM ratings
         GROUP BY project_id
       ) r ON r.project_id = p.id
-      LEFT JOIN project_roles pr ON pr.project_id = p.id
-      LEFT JOIN roles ro ON ro.id = pr.rol_id
-      LEFT JOIN requisitos req ON req.project_id = p.id
       WHERE 1=1
     `;
     const params = [];
@@ -429,7 +429,6 @@ router.get('/', optionalAuth, async (req, res) => {
       params.push(q, q, q, q, q); i += 5;
     }
 
-    sql += ` GROUP BY p.id, n.nombre, n.foto_perfil, n.followers, c.nombre, r.avg_rating, r.ratings_count`;
     sql += ` ORDER BY ${orderSql} LIMIT $${i++} OFFSET $${i++}`;
     params.push(limit, offset);
 

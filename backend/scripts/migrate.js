@@ -720,6 +720,8 @@ async function migrate() {
     // Notificaciones
     `CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id)`,
     `CREATE INDEX IF NOT EXISTS idx_notifications_read ON notifications(read)`,
+    // La lista: los últimos 50 de una persona salen ya ordenados, sin leer los demás.
+    `CREATE INDEX IF NOT EXISTS idx_notifications_user_created ON notifications(user_id, created_at DESC)`,
     `CREATE INDEX IF NOT EXISTS idx_push_subscriptions_user ON push_subscriptions(user_id)`,   // §365
     // Mensajes (chat 1 a 1)
     `CREATE INDEX IF NOT EXISTS idx_messages_sender     ON messages(sender_id)`,
@@ -740,6 +742,8 @@ async function migrate() {
     // Reuniones
     `CREATE INDEX IF NOT EXISTS idx_reuniones_project  ON reuniones(project_id)`,
     `CREATE INDEX IF NOT EXISTS idx_reuniones_user     ON reuniones(user_id)`,
+    // Las listas de postulaciones buscan la entrevista de cada una: sin esto se recorre la tabla una vez por postulación.
+    `CREATE INDEX IF NOT EXISTS idx_reuniones_enrollment ON reuniones(enrollment_id)`,
     // Una sola entrevista programada por postulación (§261); las canceladas y realizadas no cuentan.
     `CREATE UNIQUE INDEX IF NOT EXISTS idx_reuniones_una_programada ON reuniones(enrollment_id) WHERE estado = 'programada'`,
     // Empleados
