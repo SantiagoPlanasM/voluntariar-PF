@@ -13,6 +13,7 @@ module.exports = defineConfig({
   reporter: process.env.CI ? [['list'], ['github'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: WEB,
+    actionTimeout: 10_000,         // así el error dice qué frenó el clic, y no solo que se acabó el tiempo
     channel: 'chrome',             // el Chrome que ya está instalado, en la PC y en el CI: no se baja otro navegador
     locale: 'es-AR',
     timezoneId: 'America/Argentina/Cordoba',
