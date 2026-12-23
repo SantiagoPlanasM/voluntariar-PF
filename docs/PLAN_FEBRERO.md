@@ -67,9 +67,8 @@
 
 ## Para hacer (con tu OK)
 
-1. **Pipeline** (decidido con tu compañero el 22/12; ya están las etapas con pull requests, §368, Docker, §369, y una sola base,
-   Postgres, §370):
-   - **End to end:** Playwright contra la app entera en el CI, con capturas de las pantallas en el pull request.
+1. **Pipeline** (decidido con tu compañero el 22/12; ya están las etapas con pull requests, §368, Docker, §369, una sola base,
+   Postgres, §370, y end to end, §371):
    - **Sitio de prueba (QA)** y aprobar a mano el paso a producción, con la misma imagen de Docker, tomada por su digest.
      Ahí corren end to end, smoke y el E2E de Mercado Pago; en producción, un smoke. Antes, decidir dónde: Render y Neon, como
      hoy, o Railway (ver "Para decidir").
@@ -120,8 +119,8 @@
 
 **IPI y defensa**
 - [ ] IPI (`docs/IPI`, fuera de git): lo de `PLAN_CIERRE.md` §1, los autores de los antecedentes (`ANTECEDENTES.md`), la
-  comisión de referencia (6,60 % en Córdoba, no 6,29 % de CABA) con su fuente, sacar SQLite (la base es solo
-  Postgres, §370) y si la prueba piloto queda como trabajo futuro.
+  comisión de referencia (6,60 % en Córdoba, no 6,29 % de CABA) con su fuente, contar el pipeline nuevo cuando esté
+  completo (§368 a §371) y si la prueba piloto queda como trabajo futuro.
 - [ ] Practicar oratoria (grabarse, velocidad y dicción) y repasar contenedores: Postgres es la base de datos; Docker, la
   forma de levantarla (imagen, contenedor y volumen).
 

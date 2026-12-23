@@ -25,7 +25,7 @@ test('Crear una cuenta, salir y volver a entrar', async ({ abrir }) => {
   await cuadro.getByLabel('Email').fill(email);
   await cuadro.getByRole('textbox', { name: 'Contraseña' }).fill('NoEsEsta1');
   await cuadro.getByRole('button', { name: 'Ingresar' }).click();
-  await expect(cuadro.getByRole('alert')).toContainText('incorrect');
+  await expect(cuadro.getByRole('alert')).toContainText('Email o contraseña incorrectos');
   await cuadro.getByRole('textbox', { name: 'Contraseña' }).fill(CLAVE);
   await cuadro.getByRole('button', { name: 'Ingresar' }).click();
   await expect(pagina).toHaveURL('/feed');

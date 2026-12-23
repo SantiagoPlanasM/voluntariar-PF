@@ -39,7 +39,7 @@ Express ── src/db/index.js (pg) ──► PostgreSQL 18 (Docker en una PC y 
 |---|---|
 | Backend | Express 4.19, `jsonwebtoken` 9, `bcryptjs` 2.4, `pg` 8, `multer` 2 (subidas), `ws` 8 (chat y avisos), `web-push` 4 (notificaciones push), `google-auth-library` 11.3.1 (login con Google, versión fija), `cors`, `dotenv`. Sin devDependencies: tests con `node:test`, recarga con `node --watch-path=./src` |
 | Frontend | React 18.3, React Router 7, Vite 6, Tailwind 4.1, `lucide-react`, `leaflet` (mapas con OpenStreetMap). TypeScript 7 con `strict` (`npm run typecheck`; Vite no chequea tipos). Vitest 5 + Testing Library 16 |
-| Infra | Render (API y sitio estático gratis) y Postgres 18 en Neon (gratis, no vence). CI y deploy en GitHub Actions; SonarCloud. Docker: el CI arma las dos imágenes, las prueba juntas y guarda la de la API en ghcr.io; Render todavía no la usa |
+| Infra | Render (API y sitio estático gratis) y Postgres 18 en Neon (gratis, no vence). CI y deploy en GitHub Actions; SonarCloud. Docker: el CI arma las dos imágenes, las prueba juntas, también desde un navegador (`e2e/`, Playwright), y guarda la de la API en ghcr.io; Render todavía no la usa |
 
 **No se usa** (regla 18): ORM, migraciones versionadas, Redux/Zustand, React Query, linter.
 

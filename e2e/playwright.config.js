@@ -6,7 +6,7 @@ const { WEB } = require('./app');
 module.exports = defineConfig({
   testDir: 'tests',
   fullyParallel: true,             // se puede porque cada prueba crea sus propios datos
-  workers: 2,                      // con más, cada una tarda más y el total no baja (medido con 2, 4 y 6)
+  workers: 2,                      // con 4, cada una tarda más y el total no baja (medido)
   forbidOnly: Boolean(process.env.CI),
   retries: 0,                      // a propósito: una prueba que falla a veces se arregla, no se repite hasta que pase
   expect: { timeout: 10_000 },
