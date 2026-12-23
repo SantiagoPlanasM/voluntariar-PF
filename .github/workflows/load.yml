@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       produccion:
-        description: 'Además, carga corta contra producción (Render, 10 usuarios, 2 min). Nunca después del 25/10/2026.'
+        description: 'Además, carga corta contra producción (Render, 10 usuarios, 2 min). Nunca después del 31/01/2027.'
         type: boolean
         default: false
 
@@ -86,10 +86,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - name: Nunca después del 25/10/2026 (la defensa es el 05/11)
+      - name: Nunca después del 31/01/2027 (la defensa es después de febrero)
         run: |
-          if [ "$(date -u +%F)" \> "2026-10-25" ]; then
-            echo "::error::La carga contra producción está bloqueada después del 25/10/2026 (PROJECT_ANALYSIS.md §197)"; exit 1
+          if [ "$(date -u +%F)" \> "2027-01-31" ]; then
+            echo "::error::La carga contra producción está bloqueada después del 31/01/2027 (PROJECT_ANALYSIS.md §197)"; exit 1
           fi
       - uses: actions/checkout@v5
       - uses: grafana/setup-k6-action@v1
