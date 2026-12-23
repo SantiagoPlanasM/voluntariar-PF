@@ -72,7 +72,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
             overlayClassName="fixed inset-0 z-[60] bg-[var(--scrim)] flex items-center justify-center p-4"
             className="bg-surface text-ink rounded-2xl shadow-xl w-full max-w-sm p-5 flex flex-col gap-2 animate-riseIn"
           >
-            <h2 className="text-lg font-bold tracking-[-0.2px]">{pending.title}</h2>
+            <h2 className="text-lg font-bold tracking-[-0.2px] break-words">{pending.title}</h2>
             {pending.body && <p className="text-[15px] leading-[1.45] text-ink-soft">{pending.body}</p>}
             <div className="flex justify-end gap-2 mt-3">
               <Button ref={cancelRef} variant="text" onClick={() => answer(false)}>{pending.cancelLabel ?? 'Volver'}</Button>

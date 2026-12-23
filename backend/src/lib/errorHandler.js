@@ -2,7 +2,7 @@
 //
 // Manejador global de errores de Express (el último `app.use` de src/index.js). Antes respondía siempre
 // 500 con `err.message`: un JSON mal formado daba `500 {"error":"Unexpected end of JSON input"}`, un cuerpo
-// de más de 5 MB también 500, y el rechazo de CORS mandaba `CORS: origen no permitido → <origen>`.
+// demasiado grande también 500, y el rechazo de CORS mandaba `CORS: origen no permitido → <origen>`.
 // Ahora (REVISION.md B3): los errores del cliente van con su código y un mensaje fijo en español
 // (AI_RULES regla 19); el detalle técnico queda solo en el log.
 
@@ -11,7 +11,7 @@ const { forLog } = require('./logSafe');   // S5145 (§202)
 
 const BODY_ERRORS = {
   'entity.parse.failed':  [400, 'El cuerpo del pedido no es un JSON válido'],
-  'entity.too.large':     [413, 'El pedido es demasiado grande (máximo 5 MB)'],
+  'entity.too.large':     [413, 'El pedido es demasiado grande (máximo 100 KB)'],
   'charset.unsupported':  [415, 'Codificación no soportada: usá UTF-8'],
   'encoding.unsupported': [415, 'Codificación no soportada: usá UTF-8'],
 };

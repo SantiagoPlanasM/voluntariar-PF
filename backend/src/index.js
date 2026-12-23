@@ -12,9 +12,21 @@ const { errorHandler, corsError } = require('./lib/errorHandler');
 const { connectionMessage } = require('./lib/dbErrors');
 
 const app = express();
-// En producción (Render) hay un proxy delante: sin esto, req.ip sería la IP del proxy y el límite de intentos por IP
-// del login/registro (§103) juntaría a todos los usuarios. Fuera de producción no hay proxy.
+// En producción (Render) hay un balanceador delante: con esto, req.ip sale de lo que anota él y no de su propia conexión.
+// Los topes por dirección (§103) usan lib/clientIp.js, porque antes del balanceador también está Cloudflare.
 if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
+
+// ── Cabeceras de seguridad ────────────────────────────────────────────────
+// Antes que CORS, para que vayan en todas las respuestas, también en los errores. La API contesta siempre JSON: abierta como
+// página no tiene nada que cargar ni por qué verse adentro de otra.
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'Strict-Transport-Security': 'max-age=31536000',
+  'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
+};
+app.disable('x-powered-by');
+app.use((_, res, next) => { res.set(SECURITY_HEADERS); next(); });
 
 // ── CORS ──────────────────────────────────────────────────────────────────
 const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:5173')
@@ -31,8 +43,8 @@ app.use(cors({
   credentials: true,
 }));
 
-app.use(express.json({ limit: '5mb' }));
-app.use(express.urlencoded({ extended: true }));
+// Todo lo que manda la app es JSON, y lo más grande (un lote de cambios de un acuerdo) ronda los 60 KB. Los archivos van aparte, con multer.
+app.use(express.json({ limit: '100kb' }));
 
 // ── Health check ──────────────────────────────────────────────────────────
 // `commit`: el que desplegó Render (RENDER_GIT_COMMIT; null en local). El pipeline de deploy espera a verlo antes

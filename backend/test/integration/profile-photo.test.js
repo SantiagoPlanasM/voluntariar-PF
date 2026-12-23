@@ -5,10 +5,12 @@
 //   - siempre guarda la foto en users.avatar (la foto "viva" de la persona: chat, Momentos, comentarios, reseñas);
 //   - si es ONG o empresa, además en ngos.foto_perfil / empresas.foto_perfil (el logo de su perfil).
 // voluntarios.foto_perfil NO se toca (decisión F2: users.avatar es la única foto del voluntario).
+// La foto subida que deja de usarse, también si se la cambia por una URL (PUT /auth/me), se borra de Cloudinary.
 // Cloudinary se reemplaza por un doble: estos tests no suben nada.
-const { test, describe, before, after, beforeEach, mock } = require('node:test');
+const { test, describe, before, after, beforeEach, afterEach, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const { setupTestServer } = require('./helpers');
+const { crossedRequests } = require('./crossed-requests');
 
 const JPEG_HEAD = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00]);
 const jpg = () => ({ data: Buffer.concat([JPEG_HEAD, Buffer.alloc(200, 1)]), type: 'image/jpeg', name: 'yo.jpg' });
@@ -20,7 +22,7 @@ const USER_KEYS = ['avatar', 'bio', 'email', 'id', 'location', 'name', 'role'];
 describe('PUT /api/auth/me/photo: foto de perfil', () => {
   let server, baseUrl, db, storage;
   let maria, ngo1, company;
-  let uploaded, deleted, failUpload, configured;
+  let uploaded, deleted, failUpload, failDelete, configured, duringUpload, duringDelete;
 
   before(async () => {
     server = await setupTestServer({ seed: true });
@@ -33,15 +35,26 @@ describe('PUT /api/auth/me/photo: foto de perfil', () => {
     mock.method(storage, 'uploadImage', async (buf) => {
       if (failUpload) throw new storage.StorageError('Cloudinary respondió 500: boom', { status: 500 });
       n += 1;
-      uploaded.push({ bytes: buf.length, publicId: `test/avatar-${n}` });
-      return { url: `https://res.cloudinary.com/demo/image/upload/v1/test/avatar-${n}.jpg`, publicId: `test/avatar-${n}`, width: 800, height: 800, bytes: buf.length };
+      const publicId = `test/avatar-${n}`;
+      uploaded.push({ bytes: buf.length, publicId });
+      await duringUpload();
+      return { url: `https://res.cloudinary.com/demo/image/upload/v1/${publicId}.jpg`, publicId, width: 800, height: 800, bytes: buf.length };
     });
-    mock.method(storage, 'deleteImage', async (publicId) => { deleted.push(publicId); return true; });
+    mock.method(storage, 'deleteImage', async (publicId) => {
+      if (failDelete) throw new storage.StorageError('Cloudinary respondió 500: boom', { status: 500 });
+      deleted.push(publicId);
+      await duringDelete();
+      return true;
+    });
   });
 
   after(async () => { mock.restoreAll(); if (server) await server.close(); });
 
-  beforeEach(() => { uploaded = []; deleted = []; failUpload = false; configured = true; });
+  beforeEach(() => {
+    uploaded = []; deleted = [];
+    failUpload = false; failDelete = false; configured = true;
+    duringUpload = async () => {}; duringDelete = async () => {};
+  });
 
   const login = async (email) => {
     const r = await fetch(`${baseUrl}/api/auth/login`, {
@@ -236,6 +249,189 @@ describe('PUT /api/auth/me/photo: foto de perfil', () => {
       assert.deepEqual(deleted, [uploaded[0].publicId]);
       assert.equal(await avatarOf(ngo1.id), userBefore);
       assert.equal((await db.get('SELECT foto_perfil FROM ngos WHERE user_id=$1', [ngo1.id])).foto_perfil, ngoBefore);
+    });
+  });
+
+  // Se borra por el id que se guardó al subirla (users.avatar_provider_id), nunca por lo que diga la URL.
+  describe('la foto que deja de usarse se borra de Cloudinary', () => {
+    const URL_FOTO = 'https://example.com/otra-foto.png';
+    const LOGO_TABLE = { ngo: 'ngos', company: 'empresas' };
+    let cross, n = 0;
+
+    // Sin pasar por el registro, que tiene un tope por hora.
+    const account = async (role = 'volunteer') => {
+      n += 1;
+      const user = await require('../../src/lib/accounts').createAccount({ name: `Cuenta ${n}`, email: `foto-${n}@example.com`, passwordHash: 'x', role });
+      return { ...user, token: require('../../src/middleware/auth').signToken(user) };
+    };
+    const send = (who, method, path, body) => fetch(`${baseUrl}${path}`, {
+      method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${who.token}` }, body: body && JSON.stringify(body),
+    }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => ({})) }));
+    /** PUT /auth/me: datos del perfil, y la foto por URL. */
+    const save = async (who, body) => {
+      const r = await send(who, 'PUT', '/api/auth/me', body);
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      return r.body.user;
+    };
+    const uploadOk = async (who) => {
+      const r = await upload(who);
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      return r.body.user.avatar;
+    };
+    const stored = async (who) => ({ ...await db.get('SELECT avatar, avatar_provider_id FROM users WHERE id=$1', [who.id]) });
+    const logoOf = async (who) => (await db.get(`SELECT foto_perfil FROM ${LOGO_TABLE[who.role]} WHERE user_id=$1`, [who.id])).foto_perfil;
+    const ids = () => uploaded.map((u) => u.publicId);
+
+    before(() => { cross = crossedRequests(db); });
+    beforeEach(() => cross.open());
+    afterEach(() => cross.close());
+
+    for (const [role, title] of [['volunteer', 'voluntario'], ['ngo', 'ONG'], ['company', 'empresa']]) {
+      test(`${title}: subir otra borra la anterior, una sola vez y con la nueva ya guardada; la primera no borra nada`, async () => {
+        const who = await account(role);
+        await uploadOk(who);
+        assert.deepEqual(deleted, []);
+        let whenDeleted;
+        duringDelete = async () => { whenDeleted = await stored(who); };
+        const avatar = await uploadOk(who);
+        const [first, second] = ids();
+        assert.deepEqual(deleted, [first]);
+        assert.deepEqual(await stored(who), { avatar, avatar_provider_id: second });
+        assert.deepEqual(whenDeleted, { avatar, avatar_provider_id: second });
+        if (LOGO_TABLE[role]) assert.equal(await logoOf(who), avatar);
+      });
+
+      test(`${title}: poner una por URL también la borra, y ninguna pantalla queda mostrando el archivo borrado`, async () => {
+        const who = await account(role);
+        await uploadOk(who);
+        assert.equal((await save(who, { avatar: URL_FOTO })).avatar, URL_FOTO);
+        assert.deepEqual(deleted, ids());
+        assert.deepEqual(await stored(who), { avatar: URL_FOTO, avatar_provider_id: null });
+        if (LOGO_TABLE[role]) assert.equal(await logoOf(who), URL_FOTO);
+        await uploadOk(who);
+        assert.equal(deleted.length, 1, 'una URL no es un archivo nuestro: al cambiarla no se borra nada');
+      });
+    }
+
+    test('quedarse sin foto también la borra', async () => {
+      const who = await account('ngo');
+      await uploadOk(who);
+      assert.equal((await save(who, { avatar: null })).avatar, null);
+      assert.deepEqual(deleted, ids());
+      assert.deepEqual(await stored(who), { avatar: null, avatar_provider_id: null });
+      assert.equal(await logoOf(who), null);
+    });
+
+    test('guardar otros datos, o la misma foto, no borra nada', async () => {
+      const who = await account();
+      const avatar = await uploadOk(who);
+      for (const body of [{ bio: 'Hola' }, { avatar }, { name: 'Otro Nombre', avatar }]) await save(who, body);
+      assert.deepEqual(deleted, []);
+      assert.deepEqual(await stored(who), { avatar, avatar_provider_id: ids()[0] });
+    });
+
+    test('un logo puesto aparte no cambia con la foto de la cuenta', async () => {
+      const logo = 'https://example.com/logo.png';
+      const ngo = await account('ngo');
+      await uploadOk(ngo);
+      assert.equal((await send(ngo, 'PUT', '/api/ngos/me', { logo })).status, 200);
+      assert.deepEqual(deleted, [], 'la cuenta la sigue usando');
+      await save(ngo, { avatar: URL_FOTO });
+      assert.deepEqual(deleted, ids());
+      assert.equal(await logoOf(ngo), logo);
+    });
+
+    test('sin una foto subida, cambiar la de la cuenta por URL deja el logo como estaba', async () => {
+      const ngo = await account('ngo');
+      const logo = await logoOf(ngo);
+      assert.equal((await stored(ngo)).avatar, logo, 'al registrarse son la misma imagen');
+      await save(ngo, { avatar: URL_FOTO });
+      assert.equal(await logoOf(ngo), logo);
+    });
+
+    test('cada cuenta borra solo lo que subió ella, aunque dos muestren la misma foto', async () => {
+      const ana = await account();
+      const beto = await account();
+      const avatar = await uploadOk(ana);
+      await save(beto, { avatar });
+      await save(beto, { avatar: URL_FOTO });
+      await save(beto, { avatar });
+      await uploadOk(beto);
+      assert.deepEqual(deleted, []);
+    });
+
+    test('si no se puede borrar, la foto nueva queda igual y queda en el log', async () => {
+      const logged = mock.method(console, 'error', () => {});
+      const who = await account();
+      failDelete = true;
+      await uploadOk(who);
+      const avatar = await uploadOk(who);
+      assert.deepEqual(await stored(who), { avatar, avatar_provider_id: ids()[1] });
+      await save(who, { avatar: URL_FOTO });
+      assert.deepEqual(await stored(who), { avatar: URL_FOTO, avatar_provider_id: null });
+      logged.mock.restore();
+      assert.equal(logged.mock.calls.filter((c) => /no se pudo borrar/.test(c.arguments[0])).length, 2);
+    });
+
+    test('dos subidas a la vez: queda una, y las otras se borran una vez cada una', async () => {
+      const who = await account('ngo');
+      await uploadOk(who);
+      await cross.hold('SELECT 1 FROM users WHERE id=$1 FOR UPDATE', [who.id]);
+      const both = [upload(who), upload(who)];
+      await cross.untilWaiting(2);
+      await cross.release();
+      assert.deepEqual((await Promise.all(both)).map((r) => r.status), [200, 200]);
+      const now = await stored(who);
+      assert.deepEqual([...deleted].sort(), ids().filter((id) => id !== now.avatar_provider_id).sort());
+      assert.equal(deleted.length, 2);
+      assert.equal(await logoOf(who), now.avatar);
+    });
+
+    test('guardar el perfil mientras se cambia la foto no vuelve a poner la anterior', async () => {
+      const who = await account();
+      await uploadOk(who);
+      await cross.hold('SELECT 1 FROM users WHERE id=$1 FOR UPDATE', [who.id]);
+      const photo = upload(who);
+      await cross.untilWaiting(1);
+      const profile = save(who, { bio: 'Una bio nueva' });
+      await cross.untilWaiting(2);
+      await cross.release();
+      assert.equal((await photo).status, 200);
+      assert.equal((await profile).bio, 'Una bio nueva');
+      const now = await stored(who);
+      assert.equal(now.avatar_provider_id, ids()[1]);
+      assert.match(now.avatar, new RegExp(`/${ids()[1]}\\.jpg$`));
+    });
+
+    test('dos guardados del perfil a la vez, de datos distintos, no se pisan', async () => {
+      const who = await account();
+      await cross.hold('SELECT 1 FROM users WHERE id=$1 FOR UPDATE', [who.id]);
+      const both = [save(who, { bio: 'Una bio nueva' }), save(who, { location: 'Córdoba' })];
+      await cross.untilWaiting(2);
+      await cross.release();
+      await Promise.all(both);
+      const { bio, location } = await db.get('SELECT bio, location FROM users WHERE id=$1', [who.id]);
+      assert.deepEqual([bio, location], ['Una bio nueva', 'Córdoba']);
+    });
+
+    test('si la cuenta se borró mientras se subía, se borra lo subido', async () => {
+      const who = await account();
+      duringUpload = () => db.run('DELETE FROM users WHERE id=$1', [who.id]);
+      const r = await upload(who);
+      assert.deepEqual([r.status, r.body.error], [404, 'Perfil no encontrado']);
+      assert.deepEqual(deleted, ids());
+    });
+
+    test('el id del archivo no sale por la API', async () => {
+      const ngo = await account('ngo');
+      await uploadOk(ngo);
+      for (const [method, path, body] of [
+        ['GET', '/api/auth/me'], ['PUT', '/api/auth/me', { bio: 'Hola' }], ['GET', '/api/ngos/me'], ['PUT', '/api/ngos/me', { description: 'Hola' }],
+      ]) {
+        const r = await send(ngo, method, path, body);
+        assert.equal(r.status, 200, path);
+        assert.doesNotMatch(JSON.stringify(r.body), /provider_id/, `${method} ${path}`);
+      }
     });
   });
 

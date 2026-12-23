@@ -154,6 +154,7 @@ describe('Borrar la propia cuenta', () => {
       await db.run(`UPDATE projects SET followers=7 WHERE id='proj-3'`);
       await db.run(`UPDATE voluntarios SET followers=3 WHERE user_id='user-vol-2'`);
       await db.run(`UPDATE voluntarios SET cv_url='test/cv-maria.pdf' WHERE user_id='user-vol-1'`);
+      await db.run(`UPDATE users SET avatar='https://x', avatar_provider_id='test/perfil-maria' WHERE id='user-vol-1'`);
       await db.run(`INSERT INTO posts (id, user_id, project_id, caption) VALUES ('post-del-1','user-vol-1','proj-1','hola')`);
       await db.run(`INSERT INTO post_media (id, post_id, url, provider_id, position, width, height) VALUES ('pm-del-1','post-del-1','https://x','test/foto-maria',0,1,1)`);
       const cupos1 = Number((await db.get(`SELECT cupos_ocupados FROM projects WHERE id='proj-1'`)).cupos_ocupados);
@@ -183,7 +184,7 @@ describe('Borrar la propia cuenta', () => {
       assert.equal(Number((await db.get(`SELECT cupos_ocupados FROM projects WHERE id='proj-9'`)).cupos_ocupados), cupos9);
 
       assert.deepEqual(deletedPdfs, ['test/cv-maria.pdf']);
-      assert.deepEqual(deletedImages, ['test/foto-maria']);
+      assert.deepEqual([...deletedImages].sort(), ['test/foto-maria', 'test/perfil-maria']);
       assert.equal(await login('maria@example.com'), null, 'ya no puede iniciar sesión');
     });
 
@@ -213,6 +214,9 @@ describe('Borrar la propia cuenta', () => {
       // §289: la foto propia del voluntariado (§282) también se borra de Cloudinary.
       await db.run(`UPDATE projects SET foto_perfil='https://x', foto_provider_id='test/proyecto-4' WHERE id='proj-4'`);
       await db.run(`UPDATE projects SET foto_perfil='https://x', foto_provider_id='test/ajena' WHERE id='proj-1'`);   // de ngo-1: no se toca
+      // Su foto es también su logo (la misma subida): se borra una sola vez.
+      await db.run(`UPDATE users SET avatar='https://y', avatar_provider_id='test/logo-4' WHERE id='user-ngo-4'`);
+      await db.run(`UPDATE ngos SET foto_perfil='https://y' WHERE id='ngo-4'`);
       await requestDeletion(ngo4);
       assert.equal((await confirmDeletion(linkToken(sent[0]))).status, 200);
       assert.equal((await db.all(`SELECT 1 FROM projects WHERE ngo_id='ngo-4'`)).length, 0);
@@ -220,7 +224,8 @@ describe('Borrar la propia cuenta', () => {
       assert.equal(await userExists('user-vol-3'), true, 'la voluntaria sigue');
       const d = await db.get(`SELECT project_id, ngo_id FROM donaciones WHERE id='don-del-1'`);
       assert.deepEqual({ project_id: d.project_id, ngo_id: d.ngo_id }, { project_id: null, ngo_id: null });
-      assert.deepEqual([...deletedImages].sort(), ['test/foto-lucia', 'test/proyecto-4'], 'las fotos de sus proyectos y de sus Momentos también');
+      assert.deepEqual([...deletedImages].sort(), ['test/foto-lucia', 'test/logo-4', 'test/proyecto-4'],
+        'su foto y las de sus proyectos y sus Momentos también');
     });
 
     test('empresa: también se puede', async () => {

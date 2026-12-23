@@ -35,6 +35,8 @@ describe('Endpoints públicos: solo columnas elegidas (regla 8)', () => {
     // La cuenta de Mercado Pago de ngo-1 (§216), con el centinela en los tokens: nunca sale por un endpoint público.
     await db.run(`INSERT INTO ngo_cuentas_mp (ngo_id, mp_user_id, access_token_cifrado, refresh_token_cifrado)
                   VALUES ('ngo-1', '3772556008', '${SENTINEL}', '${SENTINEL}')`);
+    // El id de Cloudinary de la foto de perfil: se usa para borrarla y no sale nunca (regla 24).
+    await db.run(`UPDATE users SET avatar_provider_id = '${SENTINEL}'`);
   });
   after(async () => { if (server) await server.close(); });
 

@@ -15,7 +15,8 @@ const { randomUUID } = require('node:crypto');
 const db = require('../db');
 const storage = require('../lib/storage');   // por propiedad, para reemplazarlo en tests
 const { requireAuth, requireRole } = require('../middleware/auth');
-const { createLimiter } = require('../lib/rateLimit');
+const { createLimiter, take } = require('../lib/rateLimit');
+const { tooMany } = require('../lib/authCommon');
 const { isUniqueViolation } = require('../lib/dbErrors');
 const { forLog } = require('../lib/logSafe');
 const { LEGAL_TYPES, fmtValidation } = require('../lib/ngoValidation');
@@ -26,6 +27,7 @@ router.use(requireAuth, requireRole('ngo'));
 
 const DOC_MAX_BYTES = 5 * 1024 * 1024;
 const SUBMITS_PER_NGO = createLimiter({ max: 10, windowMs: 60 * 60 * 1000 });   // cada envío sube dos archivos
+const TOO_MANY = 'Enviaste la validación muchas veces seguidas. Esperá un rato.';
 const DOCS = { statute: { col: 'estatuto_id', label: 'El estatuto', missing: 'Falta el estatuto (PDF)' },
   registration: { col: 'constancia_id', label: 'La constancia de inscripción', missing: 'Falta la constancia de inscripción (PDF)' } };
 
@@ -65,11 +67,8 @@ router.get('/', async (req, res) => {
 
 // ── POST / ───────────────────────────────────────────────────────────────
 router.post('/', (req, res, next) => {
-  const wait = SUBMITS_PER_NGO.blocked(req.user.id);
-  if (wait) {
-    res.set('Retry-After', String(wait));
-    return res.status(429).json({ error: 'Enviaste la validación muchas veces seguidas. Esperá un rato.' });
-  }
+  const wait = SUBMITS_PER_NGO.blocked(req.user.id);   // sin leer los archivos; se cuenta justo antes de subir
+  if (wait) return tooMany(res, wait, TOO_MANY);
   if (!storage.isConfigured()) {
     return res.status(503).json({ error: 'La subida de archivos no está disponible por el momento' });
   }
@@ -96,7 +95,8 @@ router.post('/', (req, res, next) => {
     if (current?.estado === 'aprobada') return res.status(409).json({ error: 'Tu ONG ya está validada' });
 
     // 2. Subir. Si la segunda falla, se borra la primera.
-    SUBMITS_PER_NGO.hit(req.user.id);
+    const { wait } = take([SUBMITS_PER_NGO, req.user.id]);
+    if (wait) return tooMany(res, wait, TOO_MANY);
     const uploaded = {};
     try {
       for (const field of Object.keys(DOCS)) uploaded[field] = (await storage.uploadPdf(files[field], 'validaciones')).publicId;

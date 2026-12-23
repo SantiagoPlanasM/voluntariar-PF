@@ -54,7 +54,7 @@ beforeEach(() => {
   for (const fn of Object.values(f)) if (vi.isMockFunction(fn)) fn.mockReset();
   vi.mocked(api.voluntarios.getProfile).mockReset().mockResolvedValue({
     volunteer: { id: 'u-2', name: 'Juan', avatar: null, bio: '', location: '', followers: 7, following_count: 1 },
-    habilidades: [], stats: { total_enrollments: 0, approved_enrollments: 0, total_horas: 0 }, participaciones: [],
+    habilidades: [], stats: { approved_enrollments: 0, total_horas: 0 }, participaciones: [],
   } as never);
   f.volunteerFollowStatus.mockResolvedValue({ following: false });
   vi.mocked(api.ngos.get).mockReset().mockResolvedValue({ ngo: verde, projects: [] } as never);

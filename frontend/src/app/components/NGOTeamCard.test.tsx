@@ -9,8 +9,8 @@ import { MemoryRouter } from 'react-router';
 import { api, TeamMember } from '../../lib/api';
 import { NGOTeamCard } from './NGOTeamCard';
 
-const member = (user_id: string, status: TeamMember['status']): TeamMember =>
-  ({ user_id, name: user_id, email: `${user_id}@x.com`, avatar: null, role: 'coordinator', status, created_at: '2026-10-20 12:00:00' });
+const member = (id: string, status: TeamMember['status']): TeamMember =>
+  ({ id, email: `${id}@x.com`, role: 'coordinator', status, created_at: '2026-10-20 12:00:00' });
 const mount = () => render(<MemoryRouter><NGOTeamCard /></MemoryRouter>);
 const link = () => screen.getByRole('link', { name: /Equipo/ });
 

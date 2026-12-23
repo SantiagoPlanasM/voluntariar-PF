@@ -1,7 +1,8 @@
 // src/app/components/NGOTeam.test.tsx — "Acceso del equipo" del dueño de la ONG (/ngo/equipo, §296).
 //
 // Lista a quienes tienen acceso (con su rol y si todavía no aceptaron), invita por email con un rol, cambia el rol
-// y saca a alguien (con confirmación). Los errores del backend (sin cuenta, ya invitada) se muestran tal cual.
+// y saca a alguien (con confirmación). De quien no aceptó se muestra solo el mail que se escribió: es lo único que manda
+// la API. Los errores del backend (sin cuenta, ya invitada) se muestran tal cual.
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
@@ -14,15 +15,17 @@ vi.mock('../ui/UiProvider', async () => {
 });
 import { NGOTeam } from './NGOTeam';
 
-const m = (user_id: string, name: string, role: TeamMember['role'], status: TeamMember['status']): TeamMember =>
-  ({ user_id, name, email: `${user_id}@x.com`, avatar: null, role, status, created_at: '2026-10-30 12:00:00' });
+const m = (id: string, name: string, role: TeamMember['role']): TeamMember =>
+  ({ id, user_id: `user-${id}`, name, email: `${id}@x.com`, avatar: null, role, status: 'active', created_at: '2026-10-30 12:00:00' });
+const invited = (id: string, email: string, role: TeamMember['role']): TeamMember =>
+  ({ id, email, role, status: 'invited', created_at: '2026-10-30 12:00:00' });
 const mount = () => render(<MemoryRouter><NGOTeam /></MemoryRouter>);
 const row = async (name: string) => (await screen.findByText(name)).closest('li') as HTMLElement;
 
 beforeEach(() => {
   vi.restoreAllMocks();
   confirm.mockReset().mockResolvedValue(true);
-  vi.spyOn(api.team, 'members').mockResolvedValue({ members: [m('u1', 'Ana', 'coordinator', 'active'), m('u2', 'Beto', 'communicator', 'invited')] });
+  vi.spyOn(api.team, 'members').mockResolvedValue({ members: [m('m1', 'Ana', 'coordinator'), invited('m2', 'beto@x.com', 'communicator')] });
 });
 
 describe('Acceso del equipo', () => {
@@ -30,21 +33,32 @@ describe('Acceso del equipo', () => {
     mount();
     const ana = await row('Ana');
     expect(within(ana).getByRole('combobox', { name: 'Rol de Ana' })).toHaveValue('coordinator');
+    expect(within(ana).getByText('m1@x.com')).toBeInTheDocument();
     expect(within(ana).queryByText('Invitación enviada')).toBeNull();
-    const beto = await row('Beto');
-    expect(within(beto).getByRole('combobox', { name: 'Rol de Beto' })).toHaveValue('communicator');
+    const beto = await row('beto@x.com');
+    expect(within(beto).getAllByText('beto@x.com')).toHaveLength(1);
+    expect(within(beto).getByRole('combobox', { name: 'Rol de beto@x.com' })).toHaveValue('communicator');
     expect(within(beto).getByText('Invitación enviada')).toBeInTheDocument();
   });
 
+  // jsdom no mide: se controla cómo están agrupados.
+  test('en el celular el rol va en su propio renglón, para que se lea el mail', async () => {
+    mount();
+    const beto = await row('beto@x.com');
+    const texts = within(beto).getByRole('combobox', { name: 'Rol de beto@x.com' }).parentElement;
+    expect(texts).toHaveClass('min-w-0', 'flex-col', 'sm:flex-row');
+    expect(texts).toContainElement(within(beto).getByText('beto@x.com'));
+  });
+
   test('invitar por email con un rol: llama a la API y la persona aparece en la lista', async () => {
-    const invite = vi.spyOn(api.team, 'invite').mockResolvedValue({ member: m('u3', 'Caro', 'communicator', 'invited') });
+    const invite = vi.spyOn(api.team, 'invite').mockResolvedValue({ member: invited('m3', 'caro@x.com', 'communicator') });
     mount();
     await row('Ana');
     fireEvent.change(screen.getByLabelText('Email de la persona'), { target: { value: 'caro@x.com' } });
     fireEvent.change(screen.getByLabelText('Rol'), { target: { value: 'communicator' } });
     fireEvent.click(screen.getByRole('button', { name: 'Invitar' }));
     await waitFor(() => expect(invite).toHaveBeenCalledWith('caro@x.com', 'communicator'));
-    expect(await row('Caro')).toBeInTheDocument();
+    expect(await row('caro@x.com')).toBeInTheDocument();
     expect(screen.getByLabelText('Email de la persona')).toHaveValue('');
   });
 
@@ -58,10 +72,11 @@ describe('Acceso del equipo', () => {
   });
 
   test('cambiar el rol', async () => {
-    const setRole = vi.spyOn(api.team, 'setRole').mockResolvedValue({ member: m('u1', 'Ana', 'communicator', 'active') });
+    const setRole = vi.spyOn(api.team, 'setRole').mockResolvedValue({ member: m('m1', 'Ana', 'communicator') });
     mount();
     fireEvent.change(within(await row('Ana')).getByRole('combobox', { name: 'Rol de Ana' }), { target: { value: 'communicator' } });
-    await waitFor(() => expect(setRole).toHaveBeenCalledWith('u1', 'communicator'));
+    await waitFor(() => expect(setRole).toHaveBeenCalledWith('m1', 'communicator'));
+    expect(within(await row('beto@x.com')).getByRole('combobox')).toHaveValue('communicator');
   });
 
   test('sacar a alguien pide confirmación; si se cancela, no pasa nada', async () => {
@@ -74,8 +89,18 @@ describe('Acceso del equipo', () => {
     await waitFor(() => expect(confirm).toHaveBeenCalled());
     expect(remove).not.toHaveBeenCalled();
     fireEvent.click(quitar());
-    await waitFor(() => expect(remove).toHaveBeenCalledWith('u1'));
+    await waitFor(() => expect(remove).toHaveBeenCalledWith('m1'));
     await waitFor(() => expect(screen.queryByText('Ana')).toBeNull());
+    expect(screen.getByText('beto@x.com')).toBeInTheDocument();
+  });
+
+  test('a quien todavía no aceptó se le cancela la invitación', async () => {
+    const remove = vi.spyOn(api.team, 'remove').mockResolvedValue({ removed: true });
+    mount();
+    fireEvent.click(within(await row('beto@x.com')).getByRole('button', { name: 'Cancelar la invitación a beto@x.com' }));
+    await waitFor(() => expect(remove).toHaveBeenCalledWith('m2'));
+    expect(confirm.mock.calls[0][0].title).toBe('¿Cancelar la invitación a beto@x.com?');
+    await waitFor(() => expect(screen.queryByText('beto@x.com')).toBeNull());
   });
 
   test('sin nadie todavía: lo explica', async () => {

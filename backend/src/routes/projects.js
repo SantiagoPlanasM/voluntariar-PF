@@ -6,6 +6,8 @@ const { randomUUID } = require('node:crypto');
 const { toMillis, isIsoDate } = require('../lib/time');
 const { checkText, firstError, clampInt, toStrictInt } = require('../lib/inputs');
 const { hasBadWord } = require('../lib/badWords');
+const { createLimiter, take } = require('../lib/rateLimit');
+const { tooMany } = require('../lib/authCommon');
 const sellerAccounts = require('../lib/sellerAccounts');
 const storage = require('../lib/storage');   // por propiedad (storage.deleteImage), para poder reemplazarlo en tests
 const { verifiedSql } = require('../lib/ngoValidation');   // §317: la insignia de la ONG
@@ -1049,6 +1051,7 @@ router.delete('/:id', requireAuth, requireRole('ngo'), async (req, res) => {
 });
 
 // ── POST /api/projects/:id/comments ──────────────────────────────────────
+const COMMENTS_PER_USER = createLimiter({ max: 30, windowMs: 10 * 60 * 1000 });
 
 router.post('/:id/comments', requireAuth, async (req, res) => {
   try {
@@ -1061,6 +1064,8 @@ router.post('/:id/comments', requireAuth, async (req, res) => {
       return res.status(400).json({ error: 'Comentario muy corto' });
     if (hasBadWord(comment))
       return res.status(400).json({ error: 'El comentario contiene palabras no permitidas' });
+    const { wait } = take([COMMENTS_PER_USER, req.user.id]);
+    if (wait) return tooMany(res, wait, 'Comentaste muchas veces seguidas. Esperá un rato e intentá de nuevo.');
 
     // Proyecto inexistente: 404. Antes el INSERT fallaba por la FK y respondía 500 (REVISION B18).
     const project = await db.get('SELECT id FROM projects WHERE id=$1', [req.params.id]);

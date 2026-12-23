@@ -10,7 +10,8 @@ const db = require('../db');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { isUniqueViolation } = require('../lib/dbErrors');
 const { ngoAccess } = require('../lib/ngoAccess');
-const { validateEmail } = require('../lib/authCommon');
+const { validateEmail, tooMany } = require('../lib/authCommon');
+const { createLimiter, take } = require('../lib/rateLimit');
 const { pendingEnrollmentsOf } = require('./ngos');
 const { notify: createNotification } = require('../lib/notify');
 
@@ -22,20 +23,27 @@ const STATUS_TO_API = { invitado: 'invited', activo: 'active' };
 // Nombre visible del rol en el texto del aviso (el mismo que TEAM_ROLE_LABEL del frontend).
 const ROLE_LABEL = { coordinador: 'Coordinación', comunicador: 'Comunicación' };
 const INVALID_ROLE = 'El rol tiene que ser coordinator o communicator';
+const NOT_MEMBER = 'Esa persona no está en tu equipo';
 
+// Cuentan también las que no encuentran una cuenta: la respuesta dice si ese mail tiene una (le sirve a quien invita).
+const INVITES_PER_ACCOUNT = createLimiter({ max: 20, windowMs: 60 * 60 * 1000 });
+const TOO_MANY_INVITES = 'Mandaste muchas invitaciones seguidas. Esperá un rato e intentá de nuevo.';
+
+// Hasta que la persona acepta, el dueño ve solo el mail que escribió: quién es (user_id, nombre, foto) sale recién después.
+// Por eso cada fila se maneja con su propio `id` y no con el de la persona.
 const fmtMember = (r) => ({
-  user_id: r.user_id, name: r.name, email: r.email, avatar: r.avatar || null,
-  role: ROLE_TO_API[r.rol], status: STATUS_TO_API[r.estado], created_at: r.created_at,
+  id: r.id, email: r.email, role: ROLE_TO_API[r.rol], status: STATUS_TO_API[r.estado], created_at: r.created_at,
+  ...(r.estado === 'activo' && { user_id: r.user_id, name: r.name, avatar: r.avatar || null }),
 });
 const fmtMembership = (r) => ({
   ngo_id: r.ngo_id, ngo_name: r.ngo_name, ngo_logo: r.ngo_logo || null,
   role: ROLE_TO_API[r.rol], status: STATUS_TO_API[r.estado],
 });
-const MEMBER_COLS = `m.user_id, m.rol, m.estado, m.created_at, u.name, u.email, u.avatar`;
+const MEMBER_COLS = `m.id, m.user_id, m.rol, m.estado, m.created_at, u.name, u.email, u.avatar`;
 const ownNgo = (userId) => db.get('SELECT id, nombre FROM ngos WHERE user_id=$1', [userId]);
-const memberRow = (ngoId, userId) => db.get(
-  `SELECT ${MEMBER_COLS} FROM ngo_miembros m JOIN users u ON u.id = m.user_id WHERE m.ngo_id=$1 AND m.user_id=$2`,
-  [ngoId, userId]);
+const memberRow = (ngoId, id) => db.get(
+  `SELECT ${MEMBER_COLS} FROM ngo_miembros m JOIN users u ON u.id = m.user_id WHERE m.ngo_id=$1 AND m.id=$2`,
+  [ngoId, id]);
 // Los avisos no frenan la respuesta si fallan (como el resto de las notificaciones).
 const notify = (userId, type, title, body, data) => createNotification(userId, type, title, body, data).catch(() => {});
 
@@ -61,52 +69,55 @@ router.post('/miembros', requireAuth, requireRole('ngo'), async (req, res) => {
     if (validateEmail(email)) return res.status(400).json({ error: 'Email inválido' });
     const rol = ROLE_TO_DB[role];
     if (!rol) return res.status(400).json({ error: INVALID_ROLE });
+    const { wait } = take([INVITES_PER_ACCOUNT, req.user.id]);
+    if (wait) return tooMany(res, wait, TOO_MANY_INVITES);
     const ngo = await ownNgo(req.user.id);
     if (!ngo) return res.status(404).json({ error: 'Perfil ONG no encontrado' });
     const user = await db.get('SELECT id, role FROM users WHERE email=$1', [email.trim().toLowerCase()]);
     if (!user) return res.status(404).json({ error: 'No hay ninguna cuenta con ese email. Pedile que se registre como voluntario.' });
     if (user.role !== 'volunteer') return res.status(400).json({ error: 'Solo se puede sumar al equipo una cuenta de voluntario' });
 
+    const id = randomUUID();
     try {
       await db.run(
         `INSERT INTO ngo_miembros (id, ngo_id, user_id, rol, estado, invitado_por) VALUES ($1,$2,$3,$4,'invitado',$5)`,
-        [randomUUID(), ngo.id, user.id, rol, req.user.id]);
+        [id, ngo.id, user.id, rol, req.user.id]);
     } catch (err) {
       if (isUniqueViolation(err)) return res.status(409).json({ error: 'Esa persona ya está en el equipo o tiene una invitación' });
       throw err;
     }
     await notify(user.id, 'team_invite', `${ngo.nombre} te invitó a su equipo`,
       `Rol: ${ROLE_LABEL[rol]}. Aceptala o rechazala desde tu Inicio o desde Equipos en tu perfil.`, { ngo_id: ngo.id, role: ROLE_TO_API[rol] });
-    res.status(201).json({ member: fmtMember(await memberRow(ngo.id, user.id)) });
+    res.status(201).json({ member: fmtMember(await memberRow(ngo.id, id)) });
   } catch (err) {
     console.error('POST /equipo/miembros error:', err);
     res.status(500).json({ error: 'Error al invitar' });
   }
 });
 
-// ── Dueño: PATCH /api/equipo/miembros/:userId { role } ───────────────────────
-router.patch('/miembros/:userId', requireAuth, requireRole('ngo'), async (req, res) => {
+// ── Dueño: PATCH /api/equipo/miembros/:id { role } ───────────────────────────
+router.patch('/miembros/:id', requireAuth, requireRole('ngo'), async (req, res) => {
   try {
     const rol = ROLE_TO_DB[req.body?.role];
     if (!rol) return res.status(400).json({ error: INVALID_ROLE });
     const ngo = await ownNgo(req.user.id);
     const r = await db.run(
-      'UPDATE ngo_miembros SET rol=$1, updated_at=CURRENT_TIMESTAMP WHERE ngo_id=$2 AND user_id=$3',
-      [rol, ngo?.id, req.params.userId]);
-    if (r.changes !== 1) return res.status(404).json({ error: 'Esa persona no está en tu equipo' });
-    res.json({ member: fmtMember(await memberRow(ngo.id, req.params.userId)) });
+      'UPDATE ngo_miembros SET rol=$1, updated_at=CURRENT_TIMESTAMP WHERE ngo_id=$2 AND id=$3',
+      [rol, ngo?.id, req.params.id]);
+    if (r.changes !== 1) return res.status(404).json({ error: NOT_MEMBER });
+    res.json({ member: fmtMember(await memberRow(ngo.id, req.params.id)) });
   } catch (err) {
     console.error('PATCH /equipo/miembros error:', err);
     res.status(500).json({ error: 'Error al cambiar el rol' });
   }
 });
 
-// ── Dueño: DELETE /api/equipo/miembros/:userId (saca a alguien o cancela la invitación) ──
-router.delete('/miembros/:userId', requireAuth, requireRole('ngo'), async (req, res) => {
+// ── Dueño: DELETE /api/equipo/miembros/:id (saca a alguien o cancela la invitación) ──
+router.delete('/miembros/:id', requireAuth, requireRole('ngo'), async (req, res) => {
   try {
     const ngo = await ownNgo(req.user.id);
-    const r = await db.run('DELETE FROM ngo_miembros WHERE ngo_id=$1 AND user_id=$2', [ngo?.id, req.params.userId]);
-    if (r.changes !== 1) return res.status(404).json({ error: 'Esa persona no está en tu equipo' });
+    const r = await db.run('DELETE FROM ngo_miembros WHERE ngo_id=$1 AND id=$2', [ngo?.id, req.params.id]);
+    if (r.changes !== 1) return res.status(404).json({ error: NOT_MEMBER });
     res.json({ removed: true });
   } catch (err) {
     console.error('DELETE /equipo/miembros error:', err);

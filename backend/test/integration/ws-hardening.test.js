@@ -7,8 +7,9 @@
 //   - un `type: 'send'` (o cualquier otra cosa que mande el cliente) no se guarda ni se reenvía;
 //   - maxPayload: un frame enorme igual cierra la conexión (1009) en vez de procesarse;
 //   - un frame inválido cierra esa conexión y nada más, haya sesión o no;
+//   - si la base falla al revisar la sesión, el código de cierre es otro que el de la sesión cerrada (el cliente vuelve a probar);
 //   - REST valida los errores del usuario (los MessageInputError de §87 siguen ahí).
-const { test, describe, before, after } = require('node:test');
+const { test, describe, before, after, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const net = require('node:net');
@@ -124,5 +125,18 @@ describe('WebSocket del chat: solo recepción, tamaño acotado', () => {
     assert.equal(await sendRaw('', invalid), 4001, 'sin sesión');
     assert.equal(await sendRaw(juan.token, invalid), 1002, 'con sesión');
     assert.equal((await call('/health')).status, 200);
+  });
+
+  // Con 4001 (token inválido o sesión cerrada) el cliente no vuelve a probar: por una falla de un momento, esa persona se
+  // quedaría sin mensajes en vivo hasta recargar.
+  test('si la base falla al revisar la sesión, cierra con 1011, y con la base de vuelta el mismo token entra', async () => {
+    const logged = mock.method(console, 'error', () => {});
+    const query = mock.method(db, 'get', async () => { throw new Error('la base no contesta'); });
+    try {
+      assert.equal(await sendRaw(juan.token, Buffer.alloc(0)), 1011, 'con un token que vale');
+      assert.match(String(logged.mock.calls.at(-1)?.arguments[0]), /WebSocket/, 'queda en el log');
+      assert.equal(await sendRaw('no-es-un-token', Buffer.alloc(0)), 4001, 'el inválido no depende de la base');
+    } finally { query.mock.restore(); logged.mock.restore(); }
+    assert.equal((await open(juan.token)).closed, null);
   });
 });

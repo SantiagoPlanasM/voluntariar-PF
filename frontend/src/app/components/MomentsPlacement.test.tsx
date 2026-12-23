@@ -41,7 +41,7 @@ vi.mock('../../lib/api', async () => {
       enrollments: { ...actual.api.enrollments, byProject: vi.fn().mockResolvedValue({ enrollments: [] }) },
       voluntarios: { ...actual.api.voluntarios, getProfile: vi.fn().mockResolvedValue({
         volunteer: { id: 'user-55', name: 'María', avatar: null, bio: '', location: '', followers: 0, following_count: 0 },
-        habilidades: [], stats: { total_enrollments: 0, approved_enrollments: 0, total_horas: 0 }, participaciones: [] }) },
+        habilidades: [], stats: { approved_enrollments: 0, total_horas: 0 }, participaciones: [] }) },
     },
   };
 });

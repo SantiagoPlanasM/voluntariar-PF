@@ -5,12 +5,14 @@
 //   - vincular Google a una cuenta que existía con contraseña (POST /auth/google): quien la registró antes que el dueño
 //     del mail pierde la sesión, no solo la contraseña;
 //   - cambiar la contraseña (PUT /auth/me/password): la respuesta trae un token nuevo para seguir;
-//   - recuperarla (POST /auth/reset-password).
+//   - recuperarla (POST /auth/reset-password);
+//   - borrar la cuenta (POST /auth/delete-account): sin cuenta no hay sesión.
 const { test, describe, before, after, beforeEach, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const WebSocket = require('ws');
 const jwt = require('jsonwebtoken');
+const bcrypt = require('bcryptjs');
 const { setupTestServer } = require('./helpers');
 
 describe('Cerrar las sesiones de una cuenta', () => {
@@ -183,6 +185,75 @@ describe('Cerrar las sesiones de una cuenta', () => {
     assert.equal(await abierto.closed, 4001);
     assert.equal(await meStatus(u.token), 401);
     assert.equal(await meStatus(await login(u.email, 'NuevaClave9')), 200);
+  });
+
+  // Guardar una contraseña tarda (bcrypt). Quien entra con la anterior en ese momento también tiene una sesión de antes.
+  const CHANGES = {
+    'cambiar la contraseña': (u) => call('/api/auth/me/password', { method: 'PUT', token: u.token, body: { current_password: 'Password1', new_password: 'NuevaClave9' } }),
+    'vincular Google': (u) => call('/api/auth/google', { method: 'POST', body: { credential: `sub-${u.email}|${u.email}` } }),
+    'recuperar la contraseña': async (u) => {
+      const raw = crypto.randomBytes(32).toString('base64url');
+      await db.run('INSERT INTO password_reset_tokens (token_hash, user_id, expires_at) VALUES ($1,$2,$3)',
+        [crypto.createHash('sha256').update(raw).digest('hex'), u.id, new Date(Date.now() + 60 * 60 * 1000).toISOString()]);
+      return call('/api/auth/reset-password', { method: 'POST', body: { token: raw, new_password: 'NuevaClave9' } });
+    },
+  };
+  for (const [what, change] of Object.entries(CHANGES)) {
+    test(`${what} cierra también la sesión que se abrió mientras se guardaba`, async (t) => {
+      const u = await register();
+      const { hash } = bcrypt;
+      let meanwhile;
+      t.mock.method(bcrypt, 'hash', async (...args) => {
+        if (typeof args[1] === 'number') meanwhile = await login(u.email);   // con un número es un hash nuevo; `compare` pasa la sal
+        return hash(...args);
+      });
+      assert.equal((await change(u)).status, 200);
+      assert.equal(typeof meanwhile, 'string', 'entró en el medio');
+      assert.equal(await meStatus(meanwhile), 401);
+    });
+  }
+
+  // `optionalAuth` directo: muchas rutas que lo usan contestan parecido con y sin sesión.
+  const optionalUser = async (token) => {
+    const req = { headers: { authorization: `Bearer ${token}` } };
+    await require('../../src/middleware/auth').optionalAuth(req, {}, () => {});
+    return req.user?.id;
+  };
+
+  test('un token firmado de otra manera no vale: API, sesión opcional y WebSocket', async () => {
+    const u = await register();
+    const { resolveJwtSecret } = require('../../src/lib/jwtSecret');
+    const sign = (algorithm) => jwt.sign({ id: u.id, email: u.email, role: 'volunteer', name: 'Sesión', iat_ms: Date.now() }, resolveJwtSecret(), { algorithm });
+    const everywhere = async (token) => [await meStatus(token), await optionalUser(token), await wsResult(token)];
+    assert.deepEqual(await everywhere(sign('HS256')), [200, u.id, 'connected'], 'control');
+    assert.deepEqual(await everywhere(sign('HS512')), [401, undefined, 4001]);
+  });
+
+  test('borrar la cuenta termina sus sesiones: API, sesión opcional y WebSocket', { timeout: 5000 }, async () => {
+    const u = await register();
+    const raw = crypto.randomBytes(32).toString('base64url');
+    await db.run('INSERT INTO account_deletion_tokens (token_hash, user_id, expires_at) VALUES ($1,$2,$3)',
+      [crypto.createHash('sha256').update(raw).digest('hex'), u.id, new Date(Date.now() + 60 * 60 * 1000).toISOString()]);
+    const abierto = await openSocket(u.token);
+    assert.deepEqual([await meStatus(u.token), await optionalUser(u.token)], [200, u.id], 'control');
+
+    const r = await call('/api/auth/delete-account', { method: 'POST', body: { token: raw } });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual(await call('/api/auth/me', { token: u.token }),
+      { status: 401, body: { error: 'Tu sesión se cerró. Volvé a entrar.' } });
+    assert.equal((await call('/api/notifications', { token: u.token })).status, 401);
+    assert.equal(await optionalUser(u.token), undefined);
+    assert.equal(await wsResult(u.token), 4001);
+    assert.equal(await abierto.closed, 4001, 'el que estaba abierto se corta');
+  });
+
+  test('los avisos llevan el nombre de hoy, aunque la sesión sea de antes del cambio', async () => {
+    const u = await register();
+    assert.equal((await call('/api/auth/me', { method: 'PUT', token: u.token, body: { name: 'Nombre Nuevo' } })).status, 200);
+    assert.equal((await call('/api/follows/volunteer/user-vol-2', { method: 'POST', token: u.token })).status < 300, true);
+    const aviso = await db.get(
+      `SELECT body FROM notifications WHERE user_id='user-vol-2' AND type='new_follower' AND data->>'follower_id'=$1`, [u.id]);
+    assert.equal(aviso?.body, 'Nombre Nuevo empezó a seguirte');
   });
 
   test('un token sin la hora de emisión en ms (de antes de §358) vale por su iat', async () => {

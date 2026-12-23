@@ -74,9 +74,17 @@ describe('compressImage()', () => {
     expect(fillOrder).toBeLessThan(drawOrder);                      // el fondo va ANTES que la imagen
   });
 
-  test('una foto chica y liviana se devuelve TAL CUAL (no se recomprime: sería perder calidad para nada)', async () => {
+  test.each([['más liviano', 200_000], ['más pesado', 350_000]])('un JPEG chico se recodifica siempre, sin los datos que guarda la cámara (%s)', async (_, outBytes) => {
+    const { deps, canvas } = makeDeps({ width: 1200, height: 800, outBytes });
+    const out = await compressImage(file(300_000), deps);
+    expect([canvas.width, canvas.height]).toEqual([1200, 800]);
+    expect(out.size).toBe(outBytes);
+    expect(out.type).toBe('image/jpeg');
+  });
+
+  test.each(['image/png', 'image/webp'])('un %s chico y liviano se devuelve TAL CUAL (en JPEG perdería la transparencia)', async (type) => {
     const { deps } = makeDeps({ width: 1200, height: 800 });
-    const original = file(300_000);
+    const original = file(300_000, type, 'logo');
     const out = await compressImage(original, deps);
     expect(out).toBe(original);
     expect(deps.makeCanvas).not.toHaveBeenCalled();
@@ -90,9 +98,9 @@ describe('compressImage()', () => {
     expect(out.size).toBe(600_000);
   });
 
-  test('si recomprimir deja un archivo MÁS grande y no hubo reducción, se conserva el original', async () => {
+  test('si recomprimir un PNG deja un archivo MÁS grande y no hubo reducción, se conserva el original', async () => {
     const { deps } = makeDeps({ width: 1500, height: 1000, outBytes: 5_000_000 });
-    const original = file(2_000_000);
+    const original = file(2_000_000, 'image/png', 'logo.png');
     expect(await compressImage(original, deps)).toBe(original);
   });
 

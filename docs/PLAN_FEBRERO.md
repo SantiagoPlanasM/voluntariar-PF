@@ -18,8 +18,8 @@
 - **`JWT_SECRET`:** obligatorio en producción, en un solo lugar (`src/lib/jwtSecret.js`). Un `.env` local con
   `NODE_ENV=production` también lo necesita.
 - **Cloudinary:** borrar un voluntariado borra su foto y las de sus Momentos. Borrar la cuenta borra el CV, los PDF de la
-  validación, las fotos de Momentos y, si es ONG, las de sus voluntariados. Las fotos de perfil anteriores no se borran
-  (no se guarda su id). El límite de 10 publicaciones por hora no es estricto.
+  validación, la foto de perfil, las de Momentos y, si es ONG, las de sus voluntariados. Las fotos de perfil subidas antes de
+  §374 no se borran (no tienen guardado su id). El límite de 10 publicaciones por hora no es estricto.
 - **Mercado Pago (modo prueba):** credenciales `APP_USR-`; hay que pagar logueado con el comprador de prueba. Los avisos
   reales no validan la firma: las donaciones se acreditan por la vuelta.
   - Cada ONG cobra en su cuenta; sin cuenta vinculada no recibe donaciones (409 y botón oculto). Los tokens se cifran con
@@ -74,8 +74,7 @@
      hoy, o Railway (ver "Para decidir").
 2. **Revisión del 22/12.** Confirmado en el código y sin tocar:
    - Nadie se entera cuando alguien aceptado borra su cuenta, ni las personas aceptadas si la que la borra es la ONG.
-   - Chicas: algunos parámetros con un tipo raro dan 500 en vez de 400; los avisos usan el nombre viejo hasta volver a entrar;
-     el JavaScript va en un solo archivo de 876 kB.
+   - Chicas: algunos parámetros con un tipo raro dan 500 en vez de 400; el JavaScript va en un solo archivo de 876 kB.
 3. **Empleados de empresa, paso 4:** reservar cupos desde el acuerdo de patrocinio (`PLAN_EQUIPOS.md` §2). Toca la regla de
    cupos y tiene que convivir con los cupos por rol (§360): mostrar el diseño antes de programar.
 4. **`GUION_DEFENSA.md`:** reescribirlo para la presentación final. Siempre que se cite la encuesta, decir el tamaño y la
@@ -91,6 +90,11 @@
 **En los paneles**
 - [ ] Render: `ADMIN_EMAILS` con un mail con el que entres con Google, `EMAIL_FROM` con el nombre Sumate, y
   `CLOUDINARY_FOLDER` (si dice `voluntariar/posts`, cambiarlo a `voluntariar`).
+- [ ] Render, cabeceras de seguridad del sitio (§374): `curl -sI https://voluntariar-g0u6.onrender.com/explore` tiene que mostrar
+  las seis de `render.yaml`. Si faltan: Blueprints → *Manual sync* o, si el sitio no sale de un Blueprint, cargarlas en *Headers*.
+- [ ] Después, entrar con Google, abrir el mapa, buscar una dirección y abrir un chat con la consola del navegador a la vista. Si
+  no aparece ningún aviso "[Report Only]", se puede activar la política: sacarle `-Report-Only` al nombre en `render.yaml` y
+  borrar la regla vieja en el panel.
 - [ ] Mercado Pago, Webhooks: activar los eventos **Contracargos** y **Vinculación de aplicaciones**.
 
 **Probar en producción**
@@ -103,6 +107,8 @@
 - [ ] Cloudinary: subir una foto de perfil, un Momento, la foto de un voluntariado, un CV y los PDF de una validación, y
   mirar que cada uno quede en su subcarpeta.
 - [ ] La barra lateral y el Panel de la ONG, en tu compu.
+- [ ] Que los topes por dirección cuenten a cada persona por separado (§374): desde la compu, 21 veces `POST /api/auth/register` con
+  `{}` (no crea nada: veinte 400 y un 429). Después, una vez con los datos del celular: 400 está bien; 429 quiere decir que se juntan.
 
 **Trámites y consultas**
 - [ ] Nombre Sumate: INPI y nic.ar, y preguntar si el título del trabajo puede cambiar (el IPI sigue con VoluntariAR).

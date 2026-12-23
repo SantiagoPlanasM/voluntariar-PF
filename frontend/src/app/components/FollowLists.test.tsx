@@ -40,7 +40,7 @@ vi.mock('../../lib/api', async () => {
         habilidades: { list: vi.fn().mockResolvedValue({ habilidades: [] }), update: vi.fn() },
         getProfile: vi.fn().mockResolvedValue({
           volunteer: { id: 'user-55', name: 'Ana', avatar: null, bio: '', location: '', followers: 1, following_count: 1 },
-          habilidades: [], stats: { total_enrollments: 0, approved_enrollments: 0, total_horas: 0 }, participaciones: [],
+          habilidades: [], stats: { approved_enrollments: 0, total_horas: 0 }, participaciones: [],
         }),
       },
     },
@@ -216,7 +216,7 @@ describe('foto del voluntario: users.avatar, nunca la copia vieja de voluntarios
   test('perfil público: el encabezado muestra `avatar` aunque venga `foto_perfil`', async () => {
     vi.mocked(api.voluntarios.getProfile).mockResolvedValueOnce({
       volunteer: { id: 'user-55', name: 'Ana', avatar: 'https://img/ana-nueva.jpg', foto_perfil: 'https://img/ana-vieja.jpg', bio: '', location: '', followers: 1, following_count: 1 },
-      habilidades: [], stats: { total_enrollments: 0, approved_enrollments: 0, total_horas: 0 }, participaciones: [],
+      habilidades: [], stats: { approved_enrollments: 0, total_horas: 0 }, participaciones: [],
     } as never);
     pub();
     expect(await screen.findByRole('img', { name: 'Ana' })).toHaveAttribute('src', 'https://img/ana-nueva.jpg');
@@ -225,7 +225,7 @@ describe('foto del voluntario: users.avatar, nunca la copia vieja de voluntarios
   test('perfil público sin `avatar`: las iniciales, no la copia vieja', async () => {
     vi.mocked(api.voluntarios.getProfile).mockResolvedValueOnce({
       volunteer: { id: 'user-55', name: 'Ana', avatar: null, foto_perfil: 'https://img/ana-vieja.jpg', bio: '', location: '', followers: 1, following_count: 1 },
-      habilidades: [], stats: { total_enrollments: 0, approved_enrollments: 0, total_horas: 0 }, participaciones: [],
+      habilidades: [], stats: { approved_enrollments: 0, total_horas: 0 }, participaciones: [],
     } as never);
     const { container } = pub();
     await screen.findByRole('button', { name: /Seguidores/ });

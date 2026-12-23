@@ -17,7 +17,7 @@ describe('<PrivacyPage />', () => {
   test('título y fecha de actualización', () => {
     mount();
     expect(screen.getByRole('heading', { level: 1, name: 'Privacidad y términos de uso' })).toBeInTheDocument();
-    expect(screen.getByText(/Última actualización: 15 de diciembre de 2026/)).toBeInTheDocument();
+    expect(screen.getByText(/Última actualización: 23 de diciembre de 2026/)).toBeInTheDocument();
   });
 
   test('dice quién es responsable (proyecto final de la UCC, sin nombres) y que es una demo académica', () => {
@@ -45,10 +45,31 @@ describe('<PrivacyPage />', () => {
     expect(item).toHaveTextContent(/10 minutos/);
   });
 
-  test('proveedores: Render, Cloudinary, Mercado Pago y Resend; no se venden datos; la tarjeta la ve solo Mercado Pago', () => {
+  test('teléfono de la postulación: es opcional, y lo ve solo esa ONG mientras está pendiente o aprobada', () => {
+    mount();
+    expect(within(screen.getByRole('region', { name: 'Qué datos guardamos' })).getByText('Lo que hacés en la app:').closest('li'))
+      .toHaveTextContent(/teléfono, si lo dejás al postularte/);
+    const item = within(screen.getByRole('region', { name: 'Quién ve qué' })).getByText('teléfono').closest('li');
+    expect(item).toHaveTextContent(/solo esa ONG/);
+    expect(item).toHaveTextContent(/pendiente o aprobada/);
+  });
+
+  test('Google: qué se guarda si entrás con tu cuenta, y que Sumate no ve esa contraseña', () => {
+    mount();
+    expect(within(screen.getByRole('region', { name: 'Qué datos guardamos' })).getByText('Tu cuenta:').closest('li'))
+      .toHaveTextContent(/Si entrás con Google, en lugar de una contraseña guardamos el identificador de esa cuenta/);
+    expect(within(screen.getByRole('region', { name: 'Con quién compartimos datos' })).getByText('Google:').closest('li'))
+      .toHaveTextContent(/Sumate nunca ve tu contraseña de Google/);
+  });
+
+  test('cada proveedor, con lo que hace; no se venden datos; la tarjeta la ve solo Mercado Pago', () => {
     mount();
     const share = screen.getByRole('region', { name: 'Con quién compartimos datos' });
-    for (const p of ['Render', 'Cloudinary', 'Mercado Pago', 'Resend']) expect(within(share).getAllByText(new RegExp(p)).length).toBeGreaterThan(0);
+    for (const [name, what] of [
+      ['Render:', /donde corre la app/], ['Neon:', /base de datos/], ['Cloudinary:', /fotos, los CV y los documentos/], ['Mercado Pago:', /donaciones/],
+      ['OpenStreetMap:', /mapas y el buscador de direcciones/], ['Resend:', /emails automáticos/],
+    ] as const) expect(within(share).getByText(name).closest('li')).toHaveTextContent(what);
+    expect(within(share).getByText('Render:').closest('li')).not.toHaveTextContent(/base de datos/);
     expect(within(share).getByText(/No vendemos/)).toBeInTheDocument();
     expect(within(share).getByText(/nunca ve los datos de tu tarjeta/)).toBeInTheDocument();
   });
@@ -73,7 +94,7 @@ describe('<PrivacyPage />', () => {
     const lim = screen.getByRole('region', { name: 'Limitaciones de esta demo' });
     expect(within(lim).getByText(/modo prueba/)).toBeInTheDocument();
     expect(within(lim).getByText(/al equipo del proyecto/)).toBeInTheDocument();
-    expect(within(lim).getByText(/fotos de perfil anteriores/)).toBeInTheDocument();
+    expect(within(lim).getByText(/fotos de perfil subidas hasta diciembre de 2026 pueden quedar guardadas en Cloudinary/)).toBeInTheDocument();
   });
 
   test('sin cookies ni analítica: la sesión se guarda en tu navegador', () => {

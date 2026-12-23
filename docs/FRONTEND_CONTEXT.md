@@ -29,6 +29,7 @@ main.tsx: StrictMode > AuthProvider > ChatProvider > UiProvider > RouterProvider
   - Una versión nueva espera: `PwaNotices` (`app/layout`) muestra "Hay una versión nueva · Actualizar" y "Sin conexión".
   - `install.ts`: `beforeinstallprompt` (Chrome, Edge) o instrucciones (iPhone). `push.ts`: activar, desactivar y volver a anotar el dispositivo; `AuthContext` llama a `syncPush` al iniciar o renovar la sesión y a `dropPush` al cerrarla.
   - Íconos: `node scripts/make-icons.mjs` (los dibuja a partir de la misma S del favicon).
+- **Cabeceras de seguridad (`nginx.conf`, la imagen de Docker, y `render.yaml`, producción):** la política (`Content-Security-Policy`) dice de dónde puede cargar cosas la página. Algo nuevo de otro sitio (un script, una API, un `iframe`) se agrega en los dos: si no, el navegador lo bloquea (en producción está en modo aviso: lo anota en la consola). Lo controlan `lib/siteHeaders.test.ts` y el end to end, que falla si algo se bloqueó.
 - **`ScrollToTop`:** una navegación nueva vuelve arriba; "atrás" y los `#ancla`, no.
 - **`RequireRole`:** muestra un esqueleto ("Verificando sesión") mientras verifica. Sin sesión, va al inicio con el login abierto; con otro rol, al inicio de ese rol (`homeFor`). Es solo experiencia de uso: la autorización está en el backend.
 
@@ -41,7 +42,8 @@ frontend/src/
 │   ├── layout/          # AppShell, navConfig
 │   ├── ui/              # kit: Button, PasswordInput, Avatar, Meter, Sheet, UiProvider, ProfileHeader, TypeBadge, Logo, fieldStyles
 │   ├── volunteering/    # lógica pura: cardActions, status, isRemote, imagePosition, projectForm, projectFacts; VolunteeringTile
-│   └── team/            # teamRoles (nombres de los roles), useTeamMemberships (invitaciones y equipos del voluntario)
+│   └── team/            # teamRoles (nombres de los roles), invites (invitaciones sin aceptar, vistas por quien invitó),
+│                        # useTeamMemberships (invitaciones y equipos del voluntario)
 ├── lib/                 # api.ts, AuthContext, ChatContext, format, useLatestRequest, useTheme, badWords, calendar,
 │                        # cv, donations, imageCompress, mapTiles, sponsorship
 └── styles/              # theme.css (tokens), fonts.css, globals.css
@@ -184,6 +186,7 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
 - **`AdminValidations`** (`/admin/validaciones`): "En revisión" o "Todas" (`?status=all`); por fila, la ONG (link al perfil), CUIT, personería, los dos PDF, "Aprobar" (con `useConfirm`) y "Rechazar" (motivo de 10 a 500, `checkRejectReason`). Un error (p. ej. el 409 si otro admin ya decidió) queda en la fila.
 - **Insignia (`ui/VerifiedBadge.tsx`):** ícono azul (`text-brand-text`) con nombre "ONG validada". Va junto al nombre de la ONG solo con `verified`/`ngo_verified` de la API: `ProfileHeader` (perfil público), `ProjectDetails`, `FeedPostCard`, "ONGs para seguir" (`FeedSidebar`) y el feed vacío (`MainFeed`), las ONG seguidas de `VolunteerProfile`, la bandeja y el encabezado del chat (`MessagesScreen`, `ChatThread`), las postulaciones de `MyParticipation`, el autor de `PostCard` cuando es una ONG, el vínculo de `PostCard` (cuando recibe el voluntariado completo), las participaciones de `VolunteerPublicProfile` y `VolunteeringTile` (solo cuando nombra a la ONG: sin nota ni ubicación). En `NotificationsScreen` va pegada al nombre de la ONG dentro del texto: `ngoMention(texto, ngo_name)` busca el nombre fuera de las comillas (lo de adentro es el título del voluntariado), primero en el título y si no en el cuerpo; si el texto no la nombra, no hay insignia.
 - **Equipo, lado del voluntario:** `useTeamMemberships` (`app/team/`) carga `GET /equipo/mias` y acepta, rechaza o sale (salir pide confirmación). Lo usan `TeamSection` ("Equipos", en el perfil y en Configuración; ancla `#equipos`, a la que llevan el aviso `team_invite` y "Volver" de `TeamPanel`) y `TeamInvites` (arriba del Inicio, solo las invitaciones; al aceptar, link al panel). Los dos se ocultan sin datos o si falla la carga. `TeamPanel` es el panel del miembro.
+- **Invitaciones sin aceptar (`NGOTeam` y `CompanyEmployees`):** se muestran con el mail que se escribió, sin nombre ni foto (la API no los manda hasta que la persona acepta), y se sacan como "Cancelar la invitación" (`team/invites.ts`).
 - **Empleados de la empresa (§355):** `CompanyEmployees` (`/company/empleados`, acceso "Empleados" en `CompanyDashboard`; "Panel" queda marcado ahí) suma por email con cargo opcional, edita el cargo en la fila (se guarda al salir del campo, si cambió) y saca con confirmación; los activos muestran "N h en N voluntariados". Del lado del voluntario, `CompanySection` ("Empresas", en el perfil y en Configuración, ancla `#empresas`) acepta, rechaza o deja (dejar pide confirmación) y avisa qué ve la empresa si acepta; se oculta sin datos. Avisos: `company_invite` lleva a `/profile#empresas` y `company_joined` a `/company/empleados`.
 - **`NGOPatrocinios`:** pendientes (logo de la empresa con `Avatar kind="org"`, mensaje, "Ver acuerdo", "Aceptar" y "Rechazar") e historial con el estado como chip (`SPONSORSHIP_BADGE`: "Aceptado" en `people-soft`, el resto gris). Carga con esqueleto; después de decidir vuelve a pedir la lista sin vaciar la pantalla.
 - **`NGOPatrocinios` y `SponsorshipAgreementScreen`:**
@@ -257,7 +260,7 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
   - `formatMoney`: la única forma de escribir plata (`$ 32.000`, espacio duro, `es-AR`, centavos solo si los hay, y entonces con dos decimales: `$ 99,50`).
   - `normalizeText`, `compactNumber`, `truncateText`, `userMessage(err, respaldo)` y `FOLLOW_ERROR`.
 - **Otros de `lib/`:**
-  - `imageCompress.ts`: 1600 px, JPEG 0,82; `MAX_UPLOAD_BYTES` = 8.000.000, igual que el backend.
+  - `imageCompress.ts`: 1600 px, JPEG 0,82; `MAX_UPLOAD_BYTES` = 8.000.000, igual que el backend. Un JPEG se recodifica siempre, para que no suba con la ubicación que guarda la cámara.
   - `cv.ts`: PDF de hasta 5 MB.
   - `donations.ts`: de 100 a 500.000 pesos enteros.
   - `useTheme.ts`: tema en `v_theme`, que `index.html` aplica antes de pintar.

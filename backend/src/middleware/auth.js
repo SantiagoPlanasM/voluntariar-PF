@@ -1,8 +1,8 @@
 // src/middleware/auth.js
 const jwt = require('jsonwebtoken');
 
-const { resolveJwtSecret } = require('../lib/jwtSecret');
-const { isSessionClosed } = require('../lib/sessions');
+const { resolveJwtSecret, JWT_CHECKS } = require('../lib/jwtSecret');
+const { currentSession } = require('../lib/sessions');
 
 const SESSION_CLOSED = 'Tu sesión se cerró. Volvé a entrar.';
 
@@ -11,7 +11,7 @@ const JWT_SECRET = resolveJwtSecret();
 
 /**
  * Middleware de autenticación obligatoria.
- * Coloca req.user con { id, email, role, name } si el token es válido.
+ * Coloca req.user con { id, email, role, name } si el token es válido y su sesión sigue abierta (lib/sessions.js).
  */
 async function requireAuth(req, res, next) {
   const header = req.headers.authorization;
@@ -21,31 +21,33 @@ async function requireAuth(req, res, next) {
 
   let payload;
   try {
-    payload = jwt.verify(header.slice(7), JWT_SECRET);
+    payload = jwt.verify(header.slice(7), JWT_SECRET, JWT_CHECKS);
   } catch (err) {
     return res.status(401).json({ error: 'Token inválido o expirado' });
   }
+  let session;
   try {
-    // §358: un token de antes del último cierre de sesiones de la cuenta no sirve más.
-    if (await isSessionClosed(payload)) return res.status(401).json({ error: SESSION_CLOSED });
+    session = await currentSession(payload);
   } catch (err) {
     console.error('requireAuth error:', err.message);
     return res.status(500).json({ error: 'Error interno' });
   }
-  req.user = payload;
+  if (!session) return res.status(401).json({ error: SESSION_CLOSED });
+  req.user = session;
   next();
 }
 
 /**
  * Middleware de autenticación opcional.
- * Si hay token válido (y su sesión no se cerró, §358) pone req.user; si no, sigue sin req.user.
+ * Si hay token válido y su sesión sigue abierta pone req.user; si no, sigue sin req.user.
  */
 async function optionalAuth(req, res, next) {
   const header = req.headers.authorization;
   if (header && header.startsWith('Bearer ')) {
     try {
-      const payload = jwt.verify(header.slice(7), JWT_SECRET);
-      if (!(await isSessionClosed(payload))) req.user = payload;
+      const payload = jwt.verify(header.slice(7), JWT_SECRET, JWT_CHECKS);
+      const session = await currentSession(payload);
+      if (session) req.user = session;
     } catch (_) {}
   }
   next();

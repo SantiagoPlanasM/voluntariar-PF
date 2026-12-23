@@ -18,4 +18,7 @@ function resolveJwtSecret(env = process.env) {
   return secret || DEV_JWT_SECRET;
 }
 
-module.exports = { resolveJwtSecret, DEV_JWT_SECRET };
+// Para `jwt.verify`: solo vale el algoritmo con el que firma signToken.
+const JWT_CHECKS = { algorithms: ['HS256'] };
+
+module.exports = { resolveJwtSecret, DEV_JWT_SECRET, JWT_CHECKS };

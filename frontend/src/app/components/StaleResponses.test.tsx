@@ -121,7 +121,7 @@ describe('F15: una respuesta vieja no pisa a la nueva', () => {
     );
     fireEvent.click(screen.getByText('ir a /volunteer/juan'));
     const prof = (id: string, name: string) => ({ volunteer: { id, name, avatar: null, bio: '', location: '', followers: 0, following_count: 0 },
-      habilidades: [], stats: { total_enrollments: 0, approved_enrollments: 0, total_horas: 0 }, participaciones: [] });
+      habilidades: [], stats: { approved_enrollments: 0, total_horas: 0 }, participaciones: [] });
     await act(async () => { juan.resolve(prof('juan', 'Juan Pérez') as never); });
     await act(async () => { ana.resolve(prof('ana', 'Ana López') as never); });
 
@@ -174,7 +174,7 @@ describe('F15: los otros órdenes de llegada', () => {
     </MemoryRouter>
   );
   const prof = (id: string, name: string) => ({ volunteer: { id, name, avatar: null, bio: '', location: '', followers: 0, following_count: 0 },
-    habilidades: [], stats: { total_enrollments: 0, approved_enrollments: 0, total_horas: 0 }, participaciones: [] });
+    habilidades: [], stats: { approved_enrollments: 0, total_horas: 0 }, participaciones: [] });
 
   test('perfil: el de Ana llega mientras Juan sigue cargando → sigue cargando', async () => {
     const ana = deferred<never>(); const juan = deferred<never>();

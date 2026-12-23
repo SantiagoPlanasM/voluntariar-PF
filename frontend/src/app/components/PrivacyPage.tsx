@@ -24,7 +24,7 @@ export function PrivacyPage() {
         </Link>
         <header className="flex flex-col gap-1">
           <h1 className="text-[22px] font-bold tracking-[-0.3px]">Privacidad y términos de uso</h1>
-          <p className="text-[13px] text-ink-muted">Última actualización: 15 de diciembre de 2026</p>
+          <p className="text-[13px] text-ink-muted">Última actualización: 23 de diciembre de 2026</p>
         </header>
 
         <Section id="priv-responsable" title="Quién es responsable">
@@ -34,11 +34,12 @@ export function PrivacyPage() {
 
         <Section id="priv-datos" title="Qué datos guardamos">
           <ul className="list-disc pl-5 space-y-1">
-            <li><strong>Tu cuenta:</strong> nombre, email y contraseña. La contraseña no se guarda tal cual: se guarda cifrada (bcrypt).</li>
+            <li><strong>Tu cuenta:</strong> nombre, email y contraseña. La contraseña no se guarda tal cual: se guarda cifrada (bcrypt).
+                Si entrás con Google, en lugar de una contraseña guardamos el identificador de esa cuenta.</li>
             <li><strong>Tu perfil:</strong> lo que cargues (descripción, ubicación, foto). Los voluntarios, además, sus habilidades y, si lo suben, su CV.
                 Las ONG y empresas, los datos de su organización.</li>
-            <li><strong>Lo que hacés en la app:</strong> inscripciones y horas, proyectos que publicás, comentarios, reseñas, Momentos (fotos),
-                mensajes, a quién seguís y notificaciones.</li>
+            <li><strong>Lo que hacés en la app:</strong> inscripciones (con tu teléfono, si lo dejás al postularte) y horas, proyectos que publicás,
+                comentarios, reseñas, Momentos (fotos), mensajes, a quién seguís y notificaciones.</li>
             <li><strong>Notificaciones en el celular:</strong> solo si las activás en Configuración, la dirección que da tu navegador para
                 avisarle a ese dispositivo. Se borra al desactivarlas, al cambiar la contraseña o al borrar la cuenta.</li>
             <li><strong>Donaciones:</strong> el monto, el proyecto y el estado del pago. Los datos de pago los maneja Mercado Pago.</li>
@@ -53,14 +54,20 @@ export function PrivacyPage() {
             <li><strong>Privado:</strong> tus mensajes los ven solo vos y la otra persona. Tus donaciones las ves solo vos; la ONG recibe un aviso con el monto.</li>
             <li>Tu <strong>CV</strong> es privado: lo ves vos y lo puede abrir solo una ONG en cuyos voluntariados te postulaste (inscripción pendiente o aprobada),
                 con un link que vence a los 10 minutos.</li>
+            <li>El <strong>teléfono</strong> que dejes al postularte lo ve solo esa ONG, mientras la inscripción esté pendiente o aprobada.</li>
           </ul>
         </Section>
 
         <Section id="priv-terceros" title="Con quién compartimos datos">
           <p>No vendemos ni cedemos tus datos. Para funcionar, la app usa estos servicios:</p>
           <ul className="list-disc pl-5 space-y-1">
-            <li><strong>Render:</strong> donde corren la app y la base de datos.</li>
-            <li><strong>Cloudinary:</strong> guarda las fotos y los CV (los CV como archivos privados).</li>
+            <li><strong>Render:</strong> donde corre la app.</li>
+            <li><strong>Neon:</strong> guarda la base de datos.</li>
+            <li><strong>Cloudinary:</strong> guarda las fotos, los CV y los documentos con los que una ONG pide su validación (los CV y los
+                documentos, como archivos privados).</li>
+            <li><strong>Google:</strong> su botón aparece al iniciar sesión. Si entrás con tu cuenta de Google, nos confirma tu nombre y tu email;
+                Sumate nunca ve tu contraseña de Google.</li>
+            <li><strong>OpenStreetMap:</strong> los mapas y el buscador de direcciones. Tu navegador se los pide directamente.</li>
             <li><strong>Mercado Pago:</strong> procesa las donaciones. Sumate nunca ve los datos de tu tarjeta: el pago se hace en la página de Mercado Pago.</li>
             <li><strong>El servicio de notificaciones de tu navegador</strong> (Google, Apple, Mozilla o Microsoft): entrega los avisos al
                 celular si los activaste. Viajan cifrados: no puede leer el texto.</li>
@@ -97,7 +104,8 @@ export function PrivacyPage() {
             <li>Las donaciones funcionan en <strong>modo prueba</strong> de Mercado Pago: no se cobra dinero real.</li>
             <li>Los emails automáticos se envían <strong>al equipo del proyecto</strong> y no a cada persona: la cuenta de envío es de prueba.
                 Por eso, para borrar tu cuenta puede hacer falta pedírselo al equipo.</li>
-            <li>Al cambiar la foto de perfil, las fotos de perfil anteriores pueden quedar guardadas en Cloudinary.</li>
+            <li>Las fotos de perfil subidas hasta diciembre de 2026 pueden quedar guardadas en Cloudinary aunque las cambies o borres
+                tu cuenta.</li>
           </ul>
         </Section>
       </div>

@@ -341,14 +341,14 @@ describe('Autorización por dueño entre ONGs', () => {
       // user-vol-1 (María) es coordinadora activa de ngo-1. No Lucía: el seed ya la tiene invitada a ngo-1 (§303).
       await db.run(`INSERT INTO ngo_miembros (id, ngo_id, user_id, rol, estado) VALUES ('mbr-own-1','ngo-1','user-vol-1','coordinador','activo')`);
       const row = () => db.get(`SELECT rol, estado FROM ngo_miembros WHERE id='mbr-own-1'`);
-      assert.equal((await api('/api/equipo/miembros/user-vol-1', { token: other, method: 'PATCH', body: { role: 'communicator' } })).status, 404);
-      assert.equal((await api('/api/equipo/miembros/user-vol-1', { token: other, method: 'DELETE' })).status, 404);
+      assert.equal((await api('/api/equipo/miembros/mbr-own-1', { token: other, method: 'PATCH', body: { role: 'communicator' } })).status, 404);
+      assert.equal((await api('/api/equipo/miembros/mbr-own-1', { token: other, method: 'DELETE' })).status, 404);
       const list = await api('/api/equipo/miembros', { token: other });
-      assert.ok(!list.body.members.some((m) => m.user_id === 'user-vol-1'), 'la otra ONG no ve el equipo ajeno');
+      assert.ok(!list.body.members.some((m) => m.id === 'mbr-own-1'), 'la otra ONG no ve el equipo ajeno');
       assert.deepEqual(await row(), { rol: 'coordinador', estado: 'activo' });
-      assert.equal((await api('/api/equipo/miembros/user-vol-1', { token: owner, method: 'PATCH', body: { role: 'communicator' } })).status, 200);
+      assert.equal((await api('/api/equipo/miembros/mbr-own-1', { token: owner, method: 'PATCH', body: { role: 'communicator' } })).status, 200);
       assert.equal((await row()).rol, 'comunicador');
-      assert.equal((await api('/api/equipo/miembros/user-vol-1', { token: owner, method: 'DELETE' })).status, 200);
+      assert.equal((await api('/api/equipo/miembros/mbr-own-1', { token: owner, method: 'DELETE' })).status, 200);
       assert.equal(await row(), undefined);
     });
   });
@@ -362,13 +362,13 @@ describe('Autorización por dueño entre ONGs', () => {
       assert.ok(otherCompany, JSON.stringify(reg.body));
       await db.run(`INSERT INTO empresa_voluntarios (id, empresa_id, user_id, cargo, estado) VALUES ('emp-own-1', $1, 'user-vol-2', 'Analista', 'activo')`, [empresaId]);
       const row = () => db.get(`SELECT cargo, estado FROM empresa_voluntarios WHERE id='emp-own-1'`);
-      assert.equal((await api('/api/empleados/user-vol-2', { token: otherCompany, method: 'PATCH', body: { position: 'X' } })).status, 404);
-      assert.equal((await api('/api/empleados/user-vol-2', { token: otherCompany, method: 'DELETE' })).status, 404);
+      assert.equal((await api('/api/empleados/emp-own-1', { token: otherCompany, method: 'PATCH', body: { position: 'X' } })).status, 404);
+      assert.equal((await api('/api/empleados/emp-own-1', { token: otherCompany, method: 'DELETE' })).status, 404);
       assert.deepEqual((await api('/api/empleados', { token: otherCompany })).body.employees, []);
       assert.deepEqual(await row(), { cargo: 'Analista', estado: 'activo' });
-      assert.equal((await api('/api/empleados/user-vol-2', { token: company, method: 'PATCH', body: { position: 'Líder' } })).status, 200);
+      assert.equal((await api('/api/empleados/emp-own-1', { token: company, method: 'PATCH', body: { position: 'Líder' } })).status, 200);
       assert.equal((await row()).cargo, 'Líder');
-      assert.equal((await api('/api/empleados/user-vol-2', { token: company, method: 'DELETE' })).status, 200);
+      assert.equal((await api('/api/empleados/emp-own-1', { token: company, method: 'DELETE' })).status, 200);
       assert.equal(await row(), undefined);
     });
   });
