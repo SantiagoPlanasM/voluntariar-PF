@@ -73,11 +73,9 @@
      Ahí corren end to end, smoke y el E2E de Mercado Pago; en producción, un smoke. Antes, decidir dónde: Render y Neon, como
      hoy, o Railway (ver "Para decidir").
 2. **Revisión del 22/12.** Confirmado en el código y sin tocar:
-   - Cancelar un voluntariado no les avisa a los inscriptos, y después se puede seguir aprobando gente.
-   - Una persona aprobada no tiene cómo darse de baja en la app, y la ONG no se entera cuando alguien cancela.
-   - Chicas: una fecha de entrevista imposible y algunos parámetros con un tipo raro dan 500 en vez de 400; los avisos usan
-     el nombre viejo hasta volver a entrar; el aviso y el mail de la aprobación nombran "Mis participaciones", que hoy es
-     "Mis voluntariados"; un voluntariado cancelado figura en "Realizados"; el JavaScript va en un solo archivo de 876 kB.
+   - Nadie se entera cuando alguien aceptado borra su cuenta, ni las personas aceptadas si la que la borra es la ONG.
+   - Chicas: algunos parámetros con un tipo raro dan 500 en vez de 400; los avisos usan el nombre viejo hasta volver a entrar;
+     el JavaScript va en un solo archivo de 876 kB.
 3. **Empleados de empresa, paso 4:** reservar cupos desde el acuerdo de patrocinio (`PLAN_EQUIPOS.md` §2). Toca la regla de
    cupos y tiene que convivir con los cupos por rol (§360): mostrar el diseño antes de programar.
 4. **`GUION_DEFENSA.md`:** reescribirlo para la presentación final. Siempre que se cite la encuesta, decir el tamaño y la

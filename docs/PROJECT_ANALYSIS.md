@@ -71,3 +71,12 @@
 - **La prueba end to end corta la conexión en vivo de una persona,** no la API: las demás corren a la vez.
 - **Un test fallaba a veces, también en `main`** (8 de 40 con la PC cargada): miraba qué pestaña estaba elegida antes de que cambiara.
 - **⚠️ NO verificado:** un celular real, ni una conexión que queda abierta pero muerta (haría falta un latido).
+
+## 373. Cancelar avisa y frena, y darse de baja
+
+- **Cancelar un voluntariado** les avisa a las personas aceptadas (también por mail) y a las pendientes, cancela las entrevistas y corta las aceptaciones. Volver a activarlo les avisa de nuevo, pero no devuelve las entrevistas.
+- **Quien ya fue aceptado puede darse de baja,** y la ONG se entera. De uno finalizado, no: la participación ya quedó registrada.
+- **La postulación de alguien del equipo la resuelve otra persona de la ONG.** Quien coordina también se puede postular.
+- **Orden de bloqueo, para no trabarse:** aprobar toma la postulación y después el voluntariado; editar toma el voluntariado (`FOR UPDATE`) y después sus roles y entrevistas, nunca una postulación; postularse y agendar esperan al voluntariado con `FOR KEY SHARE`.
+- **30 postulaciones por hora y por cuenta:** cada una le manda un mail a la ONG.
+- **⚠️ NO verificado:** un mail y un push reales, un celular y una cancelación con cientos de inscriptos: los mails salen de a uno después de responder, y si la API se reinicia en ese rato, los que falten no salen.
