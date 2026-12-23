@@ -20,8 +20,8 @@ main.tsx: StrictMode > AuthProvider > ChatProvider > UiProvider > RouterProvider
   y como panel flotante (`role="group"`) con solo íconos; `useWide` lee `(min-width: 1024px)` con `matchMedia` y, sin
   él, asume nombres. `isActive(item, pathname, hash)`: un destino con `#ancla` (Mercado Pago) solo se marca con su
   ancla, y el mismo destino sin ancla (Perfil) deja de marcarse cuando hay una.
-- **Contadores (`useBadges` en `AppShell`):** Mensajes (no leídos del chat), Notificaciones (`GET /notifications`), solo para el voluntario **Perfil** con las invitaciones a equipos sin responder (`GET /equipo/mias`) y, solo para la ONG, **Postulaciones** con las que están sin responder (`GET /enrollments/pending-count`).
-  - Los pedidos se repiten al cambiar de pantalla y con cada aviso del servidor por el WebSocket (`notificationTick` de `ChatContext`); si fallan, no hay contador.
+- **Contadores (`useBadges` en `AppShell`):** Mensajes (no leídos del chat), Notificaciones (`GET /notifications/unread-count`), solo para el voluntario **Perfil** con las invitaciones a equipos sin responder (`GET /equipo/mias`) y, solo para la ONG, **Postulaciones** con las que están sin responder (`GET /enrollments/pending-count`).
+  - Los pedidos se repiten al cambiar de pantalla y con cada aviso o conexión del WebSocket (`notificationTick` de `ChatContext`); si fallan, no hay contador.
   - El de Postulaciones es de un ítem dentro del grupo "Panel": se ve en el ítem cuando la lista está a la vista, y en el grupo (la suma de sus hijos) cuando el acordeón está cerrado o la barra es de solo íconos. En el celular no hay contador de postulaciones (el Panel ya las lista).
 - **PWA (§365, `src/pwa/`):** la app se instala y abre sin conexión.
   - `brand.ts`: `APP_NAME`, el nombre con el que se instala. `swBuild.ts`: plugin de Vite que, al compilar, escribe `manifest.webmanifest` y `sw.js` (compilado aparte, en un solo archivo) con la lista de archivos y una versión sacada del contenido.
@@ -219,8 +219,10 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
 - **`NGOProjectDetail`:** muestra el `MomentsFeed` del proyecto sin compositor.
 
 ### Chat y asistente
-- **`MessagesScreen`:** buscador, el asistente fijado arriba y un punto de no leídos.
-- **`ChatThread`:** el historial, el envío por REST y marcar como leído al abrir.
+- **`MessagesScreen`:** buscador, el asistente fijado arriba y un punto de no leídos. Mientras cargan las conversaciones, un esqueleto; si no se pudieron cargar, el motivo con "Reintentar".
+- **`ChatThread`:** el historial, el envío por REST y marcar como leído lo que se muestra.
+  - Con cada conexión (`connectionTick`) vuelve a pedir la conversación y la mezcla por `id` con lo que ya se ve: no repite mensajes, no toca el borrador ni mueve la pantalla si la persona está leyendo más arriba.
+  - Si no se pudo cargar, el motivo con "Reintentar". Un envío que falla vuelve al borrador.
 - **`AssistantScreen`:** usa `api.faqs`.
 
 ## 4. Contextos y cliente HTTP
@@ -229,18 +231,20 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
   - `replaceToken(t)` (§358): cambia el token sin tocar el usuario. Lo usa `PasswordSection`: al cambiar la contraseña el backend cierra las demás sesiones y manda uno nuevo.
   - `isAdmin` sale de `is_admin` de `GET /auth/me`: al montar y, después de entrar (el login no lo trae), con un pedido aparte que no se espera. Una respuesta que llega después de `logout` no cuenta. Es cosmético: solo muestra el link al panel.
   - `account` es la organización de una ONG o una empresa: `{ name, avatar }`, de `profile.nombre` y `profile.foto_perfil` de `GET /auth/me`. Llega junto con `isAdmin` (mismo pedido, mismas reglas). Es `null` para un voluntario, hasta que responde `/auth/me` y si falla. `updateUser` (cambio de foto) le cambia el `avatar`; cambiar el nombre de la organización no lo actualiza hasta recargar. No se guarda en `localStorage`.
-  - Al montar, revalida con `GET /auth/me`. Cierra la sesión **solo** ante un 401 o 404; con otros errores (por ejemplo, un 502 de Render dormido) conserva `v_user`.
+  - Al montar con un token guardado, `user` es el de `v_user` desde el arranque y se revalida con `GET /auth/me` (`initializing` en `true` hasta que contesta). Cierra la sesión **solo** ante un 401 o 404; con otros errores (por ejemplo, un 502 de Render dormido) sigue con `v_user`.
   - `logout` solo borra `v_token` y `v_user`: el token no se invalida en el servidor.
-- **`ChatContext`** (`useChat`; `useChatOptional` da `null` sin proveedor): `conversations`, `unreadTotal`, `connected`, `refreshConversations`, `onMessage(cb)`, `notificationTick`.
+- **`ChatContext`** (`useChat`; `useChatOptional` da `null` sin proveedor): `conversations`, `conversationsLoading`, `conversationsError`, `unreadTotal`, `connected`, `refreshConversations`, `onMessage(cb)`, `notificationTick`, `connectionTick`.
   - `notificationTick` sube en uno con cada `{ type: 'notification' }` del servidor. El aviso no trae el contenido: quien lo usa (`useBadges`, `NotificationsScreen`) lo pone como dependencia y vuelve a pedir sus datos.
   - Abre el WebSocket (`BASE` con `/api` → `/ws`) cuando hay sesión.
-  - Reconecta con backoff (1, 2, 4, 8 s, tope 10 s), salvo ante un `4001`.
+  - Con cada `connected` del servidor, también el primero, se pone al día: vuelve a pedir las conversaciones y sube `notificationTick` y `connectionTick`. Lo que llega sin conexión está guardado, pero el servidor no lo manda.
+  - Reconecta con backoff (1, 2, 4, 8 s, tope 10 s), salvo ante un `4001`. Al volver a la app (`visibilitychange`) o a internet (`online`), en el momento.
   - Cada mensaje entrante refresca las conversaciones.
 - **`UiProvider`:** `useConfirm()` (asíncrono: en los tests se espera con `waitFor`) y `useToast()`. Sin el proveedor, usa `window.confirm` y `console.warn`.
 - **`lib/api.ts`:** único cliente HTTP, con todos los tipos del dominio.
   - `req()` fuerza JSON.
   - `upload(form, método)` **no fija `Content-Type`** (multipart).
-  - `readJson`: si `!res.ok`, lanza `ApiError(data.error || fallback, status)`: "El servidor no está disponible…" para 502/503/504 y "Error del servidor" para el resto. Si la respuesta es OK pero no JSON, "Respuesta inesperada del servidor". Un fallo de red queda como `TypeError` (lo traduce `userMessage`).
+  - `readJson`: si `!res.ok`, lanza `ApiError(data.error || fallback, status)`: "El servidor no está disponible…" para 502/503/504 y "Error del servidor" para el resto. Si la respuesta es OK pero no JSON, "Respuesta inesperada del servidor".
+  - Un corte (la API dormida, sin internet) es `NetworkError`, que extiende `TypeError` y ya trae el texto en castellano; `userMessage` y `describeLoadError` lo reconocen por eso y ponen el de su pantalla. Un pedido abortado (`AbortError`) y un error del código pasan como están.
   - Namespaces: `auth`, `projects`, `enrollments`, `ngos` (con `mercadopago`, `patrocinios`, `validation`), `admin` (`validations`), `empresas`, `sponsorships`, `team`, `follows`, `messages`, `posts`, `donaciones`, `voluntarios` (`cv`, `habilidades`), `faqs`, `notifications`, `catalog`, `stats`; además `geocodeAddress`.
   - `lib/api.contract.test.ts` controla las URLs y los cuerpos.
 - **`lib/format.ts`:**

@@ -18,7 +18,7 @@ vi.mock('../components/AuthModal', () => ({ AuthModal: () => null }));
 vi.mock('../../lib/api', async () => {
   const actual = await vi.importActual<typeof import('../../lib/api')>('../../lib/api');
   return { ...actual, api: { ...actual.api,
-    notifications: { ...actual.api.notifications, list: vi.fn() },
+    notifications: { ...actual.api.notifications, unreadCount: vi.fn(), list: vi.fn().mockResolvedValue({ notifications: [], unread: 0 }) },
     team: { ...actual.api.team, mine: vi.fn() },
     enrollments: { ...actual.api.enrollments, pendingCount: vi.fn() } } };
 });
@@ -33,7 +33,7 @@ const tree = (path: string) => (
   </MemoryRouter>
 );
 const sideBar = () => screen.getAllByRole('navigation', { name: 'Principal' })[0];
-const unread = (n: number) => ({ notifications: [], unread: n }) as never;
+const unread = (n: number) => ({ unread: n });
 
 const realMatchMedia = window.matchMedia;
 const narrow = () => {
@@ -46,7 +46,8 @@ beforeEach(() => {
   as('ngo');
   chat.unreadTotal = 0;
   chat.notificationTick = 0;
-  vi.mocked(api.notifications.list).mockReset().mockResolvedValue(unread(0));
+  vi.mocked(api.notifications.unreadCount).mockReset().mockResolvedValue(unread(0));
+  vi.mocked(api.notifications.list).mockClear();
   vi.mocked(api.team.mine).mockReset().mockResolvedValue({ memberships: [] });
   vi.mocked(api.enrollments.pendingCount).mockReset().mockResolvedValue({ pending: 0 });
 });
@@ -100,14 +101,14 @@ describe('postulaciones sin responder en la barra de la ONG', () => {
   test.each(['volunteer', 'company'])('%s: no pide el contador de postulaciones', async (role) => {
     as(role);
     render(tree('/explore'));
-    await waitFor(() => expect(api.notifications.list).toHaveBeenCalled());
+    await waitFor(() => expect(api.notifications.unreadCount).toHaveBeenCalled());
     expect(api.enrollments.pendingCount).not.toHaveBeenCalled();
   });
 });
 
 describe('aviso por el WebSocket: los contadores se piden de nuevo sin cambiar de pantalla', () => {
   test('ONG: llega un aviso → notificaciones y postulaciones se actualizan', async () => {
-    vi.mocked(api.notifications.list).mockResolvedValueOnce(unread(1)).mockResolvedValue(unread(2));
+    vi.mocked(api.notifications.unreadCount).mockResolvedValueOnce(unread(1)).mockResolvedValue(unread(2));
     vi.mocked(api.enrollments.pendingCount).mockResolvedValueOnce({ pending: 4 }).mockResolvedValue({ pending: 5 });
     const { rerender } = render(tree('/ngo/dashboard'));
     const notifications = within(sideBar()).getByRole('link', { name: 'Notificaciones' });
@@ -119,8 +120,9 @@ describe('aviso por el WebSocket: los contadores se piden de nuevo sin cambiar d
     rerender(tree('/ngo/dashboard'));
     await waitFor(() => expect(within(applications).getByText('5')).toBeInTheDocument());
     expect(within(notifications).getAllByText('2').length).toBeGreaterThan(0);
-    expect(api.notifications.list).toHaveBeenCalledTimes(2);
+    expect(api.notifications.unreadCount).toHaveBeenCalledTimes(2);
     expect(api.enrollments.pendingCount).toHaveBeenCalledTimes(2);
+    expect(api.notifications.list).not.toHaveBeenCalled();   // para el número no hace falta la lista
   });
 
   test('voluntario: llega un aviso → notificaciones e invitaciones a equipos se piden de nuevo', async () => {
@@ -130,7 +132,7 @@ describe('aviso por el WebSocket: los contadores se piden de nuevo sin cambiar d
     chat.notificationTick = 1;
     rerender(tree('/explore'));
     await waitFor(() => expect(api.team.mine).toHaveBeenCalledTimes(2));
-    expect(api.notifications.list).toHaveBeenCalledTimes(2);
+    expect(api.notifications.unreadCount).toHaveBeenCalledTimes(2);
   });
 
   test('sin aviso nuevo (otro render con el mismo número) no se pide nada', async () => {
@@ -138,7 +140,7 @@ describe('aviso por el WebSocket: los contadores se piden de nuevo sin cambiar d
     await waitFor(() => expect(api.enrollments.pendingCount).toHaveBeenCalledTimes(1));
     rerender(tree('/ngo/dashboard'));
     await new Promise(r => setTimeout(r, 20));
-    expect(api.notifications.list).toHaveBeenCalledTimes(1);
+    expect(api.notifications.unreadCount).toHaveBeenCalledTimes(1);
     expect(api.enrollments.pendingCount).toHaveBeenCalledTimes(1);
   });
 });

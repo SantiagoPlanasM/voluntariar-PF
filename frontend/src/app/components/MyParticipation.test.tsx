@@ -98,13 +98,13 @@ describe('MyParticipation: pestañas', () => {
   test('cada pestaña muestra su cantidad y solo lo suyo; con algo próximo se empieza por Próximos', async () => {
     // Arrange / Act
     montar();
-    await within(panel()).findByText('Proyecto 2');
+    // "Proyecto 2" ya se ve en la primera pestaña: hay que esperar a que pase a Próximos.
+    await waitFor(() => expect(pestaña(/Próximos/)).toHaveAttribute('aria-selected', 'true'));
     // Assert: cantidades (Postulaciones no cuenta la cancelada)
     expect(pestaña(/Próximos/)).toHaveTextContent('Próximos · 1');
     expect(pestaña(/Postulaciones/)).toHaveTextContent('Postulaciones · 4');
     expect(pestaña(/Seguidos/)).toHaveTextContent('Seguidos · 1');
     expect(pestaña(/Realizados/)).toHaveTextContent('Realizados · 1');
-    expect(pestaña(/Próximos/)).toHaveAttribute('aria-selected', 'true');
     // Próximos: la aprobada en un voluntariado activo
     expect(within(panel()).queryByText('Proyecto 1')).not.toBeInTheDocument();
     expect(within(panel()).queryByText('Proyecto 3')).not.toBeInTheDocument();

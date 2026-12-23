@@ -3,6 +3,7 @@
 // §152: GET /api/notifications contaba `unread` filtrando en JS las 50 que devuelve (LIMIT 50). Con más de
 // 50 sin leer el contador (el globito de la campana en Root/MainFeed/BottomNav) se quedaba en 50 o menos.
 // Ahora es un COUNT(*) aparte en SQL, sobre TODAS las del usuario. La lista sigue limitada a 50.
+// GET /api/notifications/unread-count da solo ese número: es lo que pide la barra en cada pantalla.
 //
 // COUNT llega de la base como string (bigint) y `read` es BOOLEAN.
 const { test, describe, before, after } = require('node:test');
@@ -29,6 +30,13 @@ describe('GET /api/notifications: contador de no leídas', () => {
     }
   };
   const list = () => call('/api/notifications', { token: maria });
+  /** El número, igual por los dos lados: el de la lista y el del pedido liviano. */
+  const assertUnread = async (expected) => {
+    assert.strictEqual((await list()).body.unread, expected);
+    const light = await call('/api/notifications/unread-count', { token: maria });
+    assert.equal(light.status, 200);
+    assert.deepEqual(light.body, { unread: expected });
+  };
 
   before(async () => {
     server = await setupTestServer({ seed: true });
@@ -45,6 +53,13 @@ describe('GET /api/notifications: contador de no leídas', () => {
     const r = await list();
     assert.equal(r.status, 200);
     assert.deepEqual(r.body, { notifications: [], unread: 0 });
+    await assertUnread(0);
+  });
+
+  test('sin sesión no dice nada', async () => {
+    const r = await call('/api/notifications/unread-count');
+    assert.equal(r.status, 401);
+    assert.equal('unread' in r.body, false);
   });
 
   test('pocas: cuenta solo las no leídas del usuario (no las leídas ni las de otro)', async () => {
@@ -53,7 +68,7 @@ describe('GET /api/notifications: contador de no leídas', () => {
     await insert('user-vol-2', 4, false);   // de otra persona: no cuentan
     const r = await list();
     assert.equal(r.body.notifications.length, 5);
-    assert.strictEqual(r.body.unread, 3);
+    await assertUnread(3);
   });
 
   test('más de 50 sin leer: la lista sigue en 50 pero unread cuenta TODAS (antes quedaba en ≤50)', async () => {
@@ -61,18 +76,18 @@ describe('GET /api/notifications: contador de no leídas', () => {
     const r = await list();
     assert.equal(r.status, 200);
     assert.equal(r.body.notifications.length, 50, 'la lista conserva su LIMIT 50');
-    assert.strictEqual(r.body.unread, 63);
+    await assertUnread(63);
   });
 
   test('marcar una como leída baja el contador en 1; "leer todas" lo deja en 0', async () => {
     const { id } = await db.get('SELECT id FROM notifications WHERE user_id=$1 AND read=false LIMIT 1', ['user-vol-1']);
     const m = await call(`/api/notifications/${id}/read`, { token: maria, method: 'PATCH' });
     assert.equal(m.status, 200);
-    assert.strictEqual((await list()).body.unread, 62);
+    await assertUnread(62);
 
     const all = await call('/api/notifications/read-all', { token: maria, method: 'PATCH' });
     assert.equal(all.status, 200);
-    assert.strictEqual((await list()).body.unread, 0);
+    await assertUnread(0);
     // La de la otra persona sigue sin leer: "leer todas" es solo de quien la pide.
     const otra = await db.all('SELECT id FROM notifications WHERE user_id=$1 AND read=false', ['user-vol-2']);
     assert.equal(otra.length, 4);
@@ -83,6 +98,6 @@ describe('GET /api/notifications: contador de no leídas', () => {
       'INSERT INTO notifications (id, user_id, type, title, body, read) VALUES ($1,$2,$3,$4,$5,NULL)',
       [crypto.randomUUID(), 'user-vol-1', 'new_project', 'Sin estado', '']
     );
-    assert.strictEqual((await list()).body.unread, 1);
+    await assertUnread(1);
   });
 });

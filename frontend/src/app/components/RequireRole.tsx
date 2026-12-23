@@ -21,8 +21,9 @@ export function RequireRole({ role, children }: { role: Role; children: ReactNod
 
   // Sin sesión: se abre el login (el modal vive en el contexto, así que sigue abierto en el inicio). Pero NO si
   // en este panel ya había sesión: eso es un "cerrar sesión" (logout + navigate('/')), no alguien que quiere entrar.
+  // Mientras se verifica, `user` es el guardado: si resulta que esa sesión venció, el login se abre.
   const hadUser = useRef(false);
-  if (user) hadUser.current = true;
+  if (user && !initializing) hadUser.current = true;
   useEffect(() => {
     if (!initializing && !user && !hadUser.current) openAuthModal('Iniciá sesión para entrar a tu panel', 'login');
     // Solo cuando cambia la sesión: no reabrir el modal en cada render.

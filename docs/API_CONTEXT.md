@@ -588,7 +588,7 @@ Solo cuentan los activos. Editar voluntariados, KPIs, Mercado Pago, patrocinios 
   - Guarda y empuja por WebSocket. **201:** `{ message }`.
 - **`PATCH /thread/:userId/read`** → `{ success: true }`.
 - **WebSocket** `ws://host/ws?token=<jwt>`:
-  - Con un token inválido o de una sesión cerrada (§358) cierra con `4001`. Al cerrar las sesiones también se cortan (`4001`) las conexiones ya abiertas de la cuenta (`closeUserSockets`). Al conectar manda `{ type: 'connected' }`; después, `{ type: 'message', message }` por cada mensaje del chat y `{ type: 'notification', kind }` por cada notificación nueva.
+  - Con un token inválido o de una sesión cerrada (§358) cierra con `4001`. Al cerrar las sesiones también se cortan (`4001`) las conexiones ya abiertas de la cuenta (`closeUserSockets`). Con la conexión ya anotada manda `{ type: 'connected' }` (lo que se guardó antes no lo manda: el cliente lo vuelve a pedir); después, `{ type: 'message', message }` por cada mensaje del chat y `{ type: 'notification', kind }` por cada notificación nueva.
   - El aviso de notificación lleva **solo el tipo** (`kind`, el `type` de la notificación): ni el texto ni los ids. El cliente vuelve a pedir `GET /api/notifications` y sus contadores.
   - **Solo recibe:** lo que manda el cliente se ignora, y se envía por REST.
   - `maxPayload` es de 64 KB (cierra con `1009`). Admite varias conexiones por usuario.
@@ -600,6 +600,7 @@ Solo cuentan los activos. Editar voluntariados, KPIs, Mercado Pago, patrocinios 
   - `notifications`: a lo sumo 50, con `id, user_id, type, title, body, read, data, created_at`.
   - Si `data` trae `ngo_id` o `project_id` (gana `ngo_id`) y esa ONG existe, suma `ngo_name` y `ngo_verified`: la ONG de la que habla y su insignia. Se resuelve al leer, con dos consultas fijas, así que vale para las notificaciones viejas y refleja la validación de hoy. Sin ONG, las dos claves no van.
   - `unread`: el total sin leer, contado en SQL.
+- **`GET /api/notifications/unread-count`** → `{ unread }`: solo ese número, sin la lista. Lo piden los contadores (la barra en cada cambio de pantalla y el panel de la ONG).
 - **`PATCH /:id/read`** → `{ message: 'Marcada como leída' }`. Una notificación ajena o inexistente da 200 sin tocar nada.
 - **`PATCH /read-all`** → `{ message: 'Todas marcadas como leídas' }`.
 - **Al instante:** cada notificación que se crea le avisa a su destinatario por el WebSocket (ver arriba), si tiene una conexión abierta. Sin conexión no se pierde nada: queda guardada y se ve al pedir la lista.

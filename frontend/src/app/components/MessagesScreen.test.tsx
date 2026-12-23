@@ -12,12 +12,13 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 
-const { state, navigate } = vi.hoisted(() => ({
-  state: { user: null as null | { role: string }, conversations: [] as unknown[] },
+const { state, navigate, refreshConversations } = vi.hoisted(() => ({
+  state: { user: null as null | { role: string }, conversations: [] as unknown[], conversationsLoading: false, conversationsError: '' },
   navigate: vi.fn(),
+  refreshConversations: vi.fn(),
 }));
 vi.mock('../../lib/AuthContext', () => ({ useAuth: () => ({ user: state.user }) }));
-vi.mock('../../lib/ChatContext', () => ({ useChat: () => ({ conversations: state.conversations }) }));
+vi.mock('../../lib/ChatContext', () => ({ useChat: () => ({ ...state, refreshConversations }) }));
 vi.mock('react-router', async (orig) => ({ ...(await orig<typeof import('react-router')>()), useNavigate: () => navigate }));
 
 import { MessagesScreen } from './MessagesScreen';
@@ -27,7 +28,11 @@ const conv = (over: Record<string, unknown> = {}) => ({
   last_from_me: false, unread: 0, ...over,
 });
 
-beforeEach(() => { navigate.mockReset(); state.user = { role: 'volunteer' }; state.conversations = []; });
+beforeEach(() => {
+  navigate.mockReset();
+  refreshConversations.mockReset();
+  Object.assign(state, { user: { role: 'volunteer' }, conversations: [], conversationsLoading: false, conversationsError: '' });
+});
 
 describe('MessagesScreen: sin conversaciones', () => {
   test('voluntario: el aviso y la ayuda de escribirle a una ONG', () => {
@@ -42,6 +47,35 @@ describe('MessagesScreen: sin conversaciones', () => {
     state.user = { role: 'ngo' };
     render(<MessagesScreen />);
     expect(screen.getByText('Escribile a un voluntario inscripto desde el detalle de un voluntariado.')).toBeInTheDocument();
+  });
+});
+
+// Sin conexión, o con la API despertándose, decía "Todavía no tenés conversaciones": parecía que se habían perdido.
+describe('MessagesScreen: cuando no se sabe si hay conversaciones', () => {
+  const NONE = 'Todavía no tenés conversaciones';
+
+  test('si no se pudieron cargar, dice por qué y se puede reintentar', () => {
+    state.conversationsError = 'No pudimos cargar tus conversaciones. Revisá tu conexión.';
+    render(<MessagesScreen />);
+    expect(screen.getByRole('alert')).toHaveTextContent('No pudimos cargar tus conversaciones. Revisá tu conexión.');
+    expect(screen.queryByText(NONE)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+    expect(refreshConversations).toHaveBeenCalledTimes(1);
+  });
+
+  test('mientras cargan, un esqueleto; buscar no dice que no hay nada', () => {
+    state.conversationsLoading = true;
+    render(<MessagesScreen />);
+    expect(screen.getByRole('status', { name: 'Cargando conversaciones' })).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar conversaciones' }), { target: { value: 'ana' } });
+    expect(screen.queryByText(NONE)).not.toBeInTheDocument();
+    expect(screen.queryByText('No encontramos esa conversación')).not.toBeInTheDocument();
+  });
+
+  test('el asistente está siempre: no depende de las conversaciones', () => {
+    state.conversationsError = 'No pudimos cargar tus conversaciones. Revisá tu conexión.';
+    render(<MessagesScreen />);
+    expect(screen.getByRole('button', { name: /Asistente Sumate/ })).toBeInTheDocument();
   });
 });
 

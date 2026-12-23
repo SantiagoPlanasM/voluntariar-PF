@@ -18,7 +18,7 @@ vi.mock('../../lib/api', async () => {
     ...actual,
     api: {
       ...actual.api,
-      notifications: { ...actual.api.notifications, list: vi.fn().mockResolvedValue({ notifications: [], unread: 0 }) },
+      notifications: { ...actual.api.notifications, unreadCount: vi.fn().mockResolvedValue({ unread: 0 }) },
       ngos: {
         ...actual.api.ngos,
         me: vi.fn().mockResolvedValue({

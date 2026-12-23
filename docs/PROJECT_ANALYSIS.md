@@ -62,3 +62,12 @@
 - **Comprobado rompiendo la app:** sin aviso en vivo, sin chat en vivo, sin control de cupos y aceptando cualquier contraseña, fallan solo las cuatro pruebas que pasan por ahí. En el CI (run 51208712779), con el botón de inscribirse tapado por la barra del celular, las etapas 1 y 2 dan verde y la 3 frena el cambio.
 - **Las capturas las mira una persona:** compararlas solas, píxel por píxel, frenaría también los cambios buscados.
 - **No cubren** lo que necesita claves: Google, Mercado Pago (tiene su E2E después del deploy), subir archivos y mails. Tampoco otros navegadores ni un celular real.
+
+## 372. Que un corte no se note: chat, avisos, sesión y errores de red
+
+- **El chat se pone al día con el aviso `connected` del servidor, no al abrirse el socket:** la conexión se anota después de revisar la sesión, y lo que se guardaba en el medio no llegaba. Va también en la primera: cuesta repetir 2 o 3 pedidos chicos.
+- **La sesión guardada vale hasta que la API diga que no:** con la API dormida, seis pantallas y la barra pedían iniciar sesión con la sesión iniciada. Los permisos los sigue dando el backend.
+- **El corte de red tiene su error (`NetworkError`), que extiende `TypeError`:** las pantallas que muestran `e.message` quedaron en castellano sin tocarlas. Con la API apagada, 17 de 28 casos salían en inglés; ahora, ninguno.
+- **La prueba end to end corta la conexión en vivo de una persona,** no la API: las demás corren a la vez.
+- **Un test fallaba a veces, también en `main`** (8 de 40 con la PC cargada): miraba qué pestaña estaba elegida antes de que cambiara.
+- **⚠️ NO verificado:** un celular real, ni una conexión que queda abierta pero muerta (haría falta un latido).

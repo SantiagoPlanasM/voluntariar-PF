@@ -85,7 +85,7 @@ vi.mock('../../lib/api', async () => {
         thread: ok({ messages: [{ id: 'm1', sender_id: 'u-2', receiver_id: 'u-vol', body: 'Hola', created_at: '2026-10-14T12:00:00Z', read: true }],
           other: { id: 'u-2', name: 'Juan' } }),
         markRead: ok({}), send: vi.fn() },
-      notifications: { ...actual.api.notifications, list: ok({ notifications: [] }), markAllRead: vi.fn() },
+      notifications: { ...actual.api.notifications, list: ok({ notifications: [] }), unreadCount: ok({ unread: 0 }), markAllRead: vi.fn() },
       faqs: { list: ok({ faqs: [] }), ask: vi.fn() },
       team: { ...actual.api.team, mine: ok({ memberships: [] }), members: ok({ members: [] }) },
     },

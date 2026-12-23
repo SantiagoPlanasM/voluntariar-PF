@@ -8,10 +8,11 @@ import { Avatar } from '../ui/Avatar';
 import { VerifiedBadge } from '../ui/VerifiedBadge';
 import { LogoMark } from '../ui/Logo';
 import { messagesBase } from './AssistantScreen';
+import { InlineError } from './LoadError';
 
 export function MessagesScreen() {
   const { user } = useAuth();
-  const { conversations } = useChat();
+  const { conversations, conversationsLoading, conversationsError, refreshConversations } = useChat();
   const navigate = useNavigate();
   const [q, setQ] = useState('');
 
@@ -47,7 +48,19 @@ export function MessagesScreen() {
         <Pin size={16} strokeWidth={1.75} className="text-ink-muted" aria-label="Fijado" role="img" />
       </button>
 
-      {shown.length === 0 ? (
+      {conversationsLoading && (
+        <div role="status" aria-label="Cargando conversaciones">
+          {[1, 2, 3].map(i => (
+            <div key={i} aria-hidden="true" className="h-[72px] px-4 flex items-center gap-3">
+              <div className="w-14 h-14 rounded-full skeleton flex-shrink-0" />
+              <div className="flex-1 flex flex-col gap-2"><div className="h-4 w-1/2 rounded skeleton" /><div className="h-3 w-3/4 rounded skeleton" /></div>
+            </div>
+          ))}
+        </div>
+      )}
+      {conversationsError && <div className="px-4 py-2"><InlineError message={conversationsError} onRetry={refreshConversations} /></div>}
+
+      {!conversationsLoading && !conversationsError && (shown.length === 0 ? (
         <div className="px-6 py-16 text-center">
           <p className="text-[15px] font-semibold">{q ? 'No encontramos esa conversación' : 'Todavía no tenés conversaciones'}</p>
           {!q && (
@@ -86,7 +99,7 @@ export function MessagesScreen() {
             );
           })}
         </ul>
-      )}
+      ))}
     </div>
   );
 }
