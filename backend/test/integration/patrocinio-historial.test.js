@@ -52,7 +52,7 @@ const uno = async (url, token, change) => {
   return call(`${url}/cambios`, { token, method: 'POST', body: { version, changes: [change] } });
 };
 const agregar = (url, token, body) => uno(url, token, { action: 'add', ...body });
-const ongDecide = (estado) => call(`/api/ngos/me/patrocinios/${empresaId}/${projectId}`, { token: ngo1, method: 'PATCH', body: { estado } });
+const ongDecide = (estado, version = 1) => call(`/api/ngos/me/patrocinios/${empresaId}/${projectId}`, { token: ngo1, method: 'PATCH', body: { estado, version } });
 
 before(async () => {
   server = await setupTestServer({ seed: true });
@@ -149,7 +149,7 @@ describe('Acuerdo de patrocinio: quién cambió qué', () => {
     assert.deepEqual(a.accepted_versions, { company: 1, ngo: 2 });
     assert.ok(a.accepted_at.ngo);
 
-    const r = await ongDecide('aceptado');            // el PATCH de siempre: la ONG ya había aceptado, sigue igual
+    const r = await ongDecide('aceptado', 2);         // el PATCH de siempre: la ONG ya había aceptado, sigue igual
     assert.equal(r.status, 200, JSON.stringify(r.body));
     const e = await call(`${url}/aceptar`, { token: company, method: 'POST', body: { version: 2 } });
     assert.equal(e.status, 200, JSON.stringify(e.body));

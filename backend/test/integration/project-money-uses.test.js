@@ -107,7 +107,18 @@ describe('A qué se destina el dinero (money_uses)', () => {
       ['monto null', [{ concept: 'Plantines', amount: null }], /mayor a 0/],
       ['monto booleano', [{ concept: 'Plantines', amount: true }], /mayor a 0/],
       ['monto infinito (texto)', [{ concept: 'Plantines', amount: 'Infinity' }], /mayor a 0/],
+      ['monto de menos de un centavo', [{ concept: 'Plantines', amount: 1e-50 }], /mayor a 0/],
+      ['monto de casi un centavo', [{ concept: 'Plantines', amount: 0.009 }], /mayor a 0/],
+      ['monto que no entra en la base', [{ concept: 'Plantines', amount: 1e39 }], /^El monto de cada destino del dinero puede ser hasta 1\.000\.000\.000$/],
+      ['monto apenas pasado del tope', [{ concept: 'Plantines', amount: 1e9 + 1 }], /puede ser hasta 1\.000\.000\.000/],
     ];
+    test('un centavo y mil millones entran', async () => {
+      const list = [{ concept: 'Plantines', amount: 0.01 }, { concept: 'Herramientas', amount: 1e9 }];
+      const r = await create({ money_uses: list });
+      assert.equal(r.status, 201, JSON.stringify(r.body));
+      assert.deepEqual((await detail(r.body.project.id)).money_uses, list);
+    });
+
     for (const [name, value, re] of invalid) {
       test(`rechaza ${name} con 400 y no crea el voluntariado`, async () => {
         const before = await projectCount();

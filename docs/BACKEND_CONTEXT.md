@@ -61,11 +61,11 @@ validaciones; lo controla `test/unit/async-handlers.test.js`. Por lo mismo, el W
 | `projectNotices.js` | A quién avisarle al cancelar un voluntariado o volver a activarlo: `statusNotice` (dentro de la transacción), `notifyPeople` y `emailsOf` (después) |
 | `recommender.js` | Puntaje de `/projects/recommended`: 9 señales puras, `scoreProject`, `rankRecommendations` |
 | `projectAssoc.js` | `attachAssoc`: roles, requisitos y categoría de varios proyectos en 3 consultas |
-| `inputs.js` | `checkText()`/`firstError()`: tipo, vacío y largo de textos libres |
+| `inputs.js` | `checkText()`/`firstError()`: tipo, vacío y largo de textos libres. `orKeep()`: en una edición parcial, lo que no vino queda como está. `moneyError()`: la regla de los montos que carga una persona (meta, costo, destinos del dinero y puntos de patrocinio) |
 | `badWords.js` | `hasBadWord`: palabras completas, sin mayúsculas ni acentos; igual a `frontend/src/lib/badWords.ts` (lo controla un test) |
 | `errorHandler.js` | 400/413/415/403 con mensaje fijo en español; el resto, 500 genérico |
 | `dbErrors.js` | `isUniqueViolation(err)` → 409; `connectionMessage(err)`, qué mostrar si no se puede usar la base |
-| `rateLimit.js` | Limitador en memoria (ventana deslizante): login, registro, contraseñas, donaciones, postulaciones, CV, fotos, invitaciones, comentarios y mensajes. `take([tope, clave], …)` mira y cuenta en el mismo paso, antes de cualquier `await`: si no, los pedidos que llegan juntos pasan todos. `countFailures` es lo mismo para los topes que cuentan solo los fallidos |
+| `rateLimit.js` | Limitador en memoria (ventana deslizante): login, registro, contraseñas, donaciones, propuestas de patrocinio, postulaciones, CV, fotos, invitaciones, comentarios y mensajes. `take([tope, clave], …)` mira y cuenta en el mismo paso, antes de cualquier `await`: si no, los pedidos que llegan juntos pasan todos. `countFailures` es lo mismo para los topes que cuentan solo los fallidos |
 | `clientIp.js` | `clientIp(req)`: la dirección de quien pide, para los topes por IP. En Render (variable `RENDER`, la pone Render) es `CF-Connecting-IP`; si no, `req.ip`. Nadie más usa `req.ip` (lo controla un test) |
 | `time.js` | `toMillis()`: fecha (`Date` o string) → ms |
 | `push.js` | Push a los dispositivos (VAPID, `web-push`): `sendPush`, alta y baja. `transport.send` se reemplaza en los tests |

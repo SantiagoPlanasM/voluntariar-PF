@@ -42,7 +42,7 @@ const activeProject: Project = {
 } as Project;
 
 const patrocinioAceptado: Patrocinio = {
-  empresa_id: 'emp-1', project_id: 'proj-9', estado: 'aceptado', aporte: 0,
+  empresa_id: 'emp-1', project_id: 'proj-9', estado: 'aceptado', version: 1, aporte: 0,
   created_at: '', updated_at: '', project_title: 'Banco de Alimentos', ngo_name: 'Sustentando',
 };
 

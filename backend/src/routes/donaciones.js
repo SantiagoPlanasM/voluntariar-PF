@@ -14,10 +14,12 @@
 //   - El estado SOLO cambia después de consultar el pago a Mercado Pago (payments.getPayment), nunca por el cuerpo de
 //     un aviso ni por la URL de vuelta. Y solo `approved` lo cambia: un rechazo deja la donación pendiente, porque
 //     Mercado Pago permite reintentar el pago con la misma preferencia.
-//   - Devolución o contracargo perdido del pago que la acreditó (§311): 'completada' → 'reembolsada' y `recaudado`
-//     baja, también en una transacción. Una donación revertida no se vuelve a acreditar.
 //   - Acreditar = compare-and-swap 'pendiente' → 'completada' + `recaudado = recaudado + monto`, en UNA transacción
 //     (regla 21). La notificación a la ONG va después del COMMIT.
+//   - Cada pago aprobado tiene su fila: si la persona paga dos veces la misma donación, el segundo se registra en otra
+//     (`donacion_original_id`), también suma y le avisa a la ONG de un posible pago doble.
+//   - Devolución o contracargo perdido de un pago (§311): SU fila pasa de 'completada' a 'reembolsada' y `recaudado`
+//     baja, también en una transacción. Un pago revertido no se vuelve a acreditar.
 //
 // `payments.*` se llama por propiedad (no desestructurado) para poder reemplazarlo en los tests.
 
@@ -28,6 +30,7 @@ const payments = require('../lib/payments');
 const sellerAccounts = require('../lib/sellerAccounts');
 const { createLimiter } = require('../lib/rateLimit');
 const { checkText } = require('../lib/inputs');
+const { isUniqueViolation } = require('../lib/dbErrors');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { forLog } = require('../lib/logSafe');   // S5145: nada externo entra crudo a un log (§202)
 const { notify } = require('../lib/notify');
@@ -64,6 +67,8 @@ router.post('/', requireAuth, requireRole('volunteer', 'company'), async (req, r
     }
     const amountErr = amountError(amount);
     if (amountErr) return res.status(400).json({ error: amountErr });
+    // Antes de esperar nada: contado después, varios pedidos juntos pasarían todos.
+    DONATIONS_PER_USER.hit(req.user.id);
 
     const project = await db.get('SELECT id, ngo_id, titulo, status FROM projects WHERE id=$1', [projectId.trim()]);
     if (!project || project.status !== 'active') {
@@ -81,7 +86,6 @@ router.post('/', requireAuth, requireRole('volunteer', 'company'), async (req, r
       throw err;
     }
 
-    DONATIONS_PER_USER.hit(req.user.id);
     const id = randomUUID();   // regla 23: el id se genera acá y es el external_reference del pago
     await db.run(
       `INSERT INTO donaciones (id, user_id, project_id, ngo_id, monto, estado, moneda, cobrador_mp_user_id)
@@ -118,57 +122,118 @@ router.post('/', requireAuth, requireRole('volunteer', 'company'), async (req, r
   }
 });
 
+// Avisa a la ONG del voluntariado, si todavía existe. Va después del COMMIT (regla 21): si falla, lo que ya pasó con la
+// donación queda. `message(titulo)` → { type, title, body }.
+async function notifyNgo(projectId, donationId, message) {
+  if (!projectId) return;
+  try {
+    const ngo = await db.get(
+      'SELECT n.user_id, p.titulo FROM projects p JOIN ngos n ON n.id = p.ngo_id WHERE p.id=$1', [projectId]);
+    if (!ngo) return;
+    const { type, title, body } = message(ngo.titulo);
+    await notify(ngo.user_id, type, title, body, { project_id: projectId, donation_id: donationId });
+  } catch (err) {
+    console.error('donaciones: no se pudo avisar a la ONG:', err.message);
+  }
+}
+
 // ── Devoluciones y contracargos (§311) ─────────────────────────────────────
-// Revierte una donación el pago que la acreditó si Mercado Pago lo informa devuelto (`refunded`, devolución total) o
-// con un contracargo perdido (`charged_back`, salvo `in_process`: en disputa, la plata queda retenida; y `reimbursed`:
-// lo ganó la ONG). Un detalle desconocido se trata como perdido. La devolución parcial (el pago sigue `approved`) no
-// se trata. Una vez 'reembolsada', la donación no se vuelve a acreditar.
+// Revierte un pago acreditado si Mercado Pago lo informa devuelto (`refunded`, devolución total) o con un contracargo
+// perdido (`charged_back`, salvo `in_process`: en disputa, la plata queda retenida; y `reimbursed`: lo ganó la ONG).
+// Un detalle desconocido se trata como perdido. La devolución parcial (el pago sigue `approved`) no se trata. Una vez
+// 'reembolsada', la fila no se vuelve a acreditar.
 const CHARGEBACK_NOT_LOST = new Set(['in_process', 'reimbursed']);
 const isReversal = (p) => p.status === 'refunded' || (p.status === 'charged_back' && !CHARGEBACK_NOT_LOST.has(p.statusDetail));
 
-// Compare-and-swap 'completada' → 'reembolsada' (y solo si ESTE pago fue el que la acreditó) + `recaudado` baja sin
-// quedar negativo, en UNA transacción (regla 21). Devuelve true si la revirtió esta llamada. El aviso a la ONG va
-// después del COMMIT. Sobre una donación pendiente no hace nada: sigue el camino de un pago no aprobado.
-async function reverseDonation(d, p) {
+// Compare-and-swap 'completada' → 'reembolsada' en la fila que acreditó ESTE pago (la donación, o la de un pago de más)
+// + `recaudado` baja sin quedar negativo, en UNA transacción (regla 21). Devuelve el id de la fila, o null si no revirtió
+// nada: sobre una donación pendiente sigue el camino de un pago no aprobado.
+async function reversePayment(d, p) {
   const monto = Number(d.monto);
-  let reversed = false;
-  await db.transaction(async (tx) => {
+  const reversedId = await db.transaction(async (tx) => {
     const upd = await tx.run(
       `UPDATE donaciones SET estado='reembolsada', external_status=$1
-       WHERE id=$2 AND estado='completada' AND external_payment_id=$3`,
-      [p.status, d.id, p.id]
+       WHERE external_payment_id=$2 AND estado='completada' AND (id=$3 OR donacion_original_id=$3)
+       RETURNING id`,
+      [p.status, p.id, d.id]
     );
-    if (upd.changes !== 1) return;
-    reversed = true;
+    if (upd.changes !== 1) return null;
     if (d.project_id) {
       await tx.run(
         `UPDATE projects SET recaudado = CASE WHEN COALESCE(recaudado, 0) > $1 THEN recaudado - $1 ELSE 0 END WHERE id=$2`,
         [monto, d.project_id]
       );
     }
+    return upd.lastID;
   });
-  if (!reversed) return false;
+  if (!reversedId) return null;
 
-  if (d.project_id) {
-    try {
-      const ngo = await db.get(
-        'SELECT n.user_id, p.titulo FROM projects p JOIN ngos n ON n.id = p.ngo_id WHERE p.id=$1', [d.project_id]);
-      if (ngo) {
-        const why = p.status === 'refunded' ? 'se devolvió' : 'tuvo un contracargo';
-        await notify(ngo.user_id, 'donation_reversed', 'Se revirtió una donación',
-          `Una donación de $${monto.toLocaleString('es-AR')} a "${ngo.titulo}" ${why} y ya no suma a lo recaudado`,
-          { project_id: d.project_id, donation_id: d.id });
-      }
-    } catch (err) {
-      console.error('reverseDonation: no se pudo avisar a la ONG:', err.message);
-    }
-  }
-  return true;
+  const why = p.status === 'refunded' ? 'se devolvió' : 'tuvo un contracargo';
+  await notifyNgo(d.project_id, reversedId, (titulo) => ({
+    type: 'donation_reversed',
+    title: 'Se revirtió una donación',
+    body: `Una donación de $${monto.toLocaleString('es-AR')} a "${titulo}" ${why} y ya no suma a lo recaudado`,
+  }));
+  return reversedId;
 }
+
+// ── Acreditar ──────────────────────────────────────────────────────────────
+// Un pago aprobado se acredita una sola vez, en UNA transacción (regla 21) con lo que suma a `recaudado`: en la donación,
+// si seguía pendiente (compare-and-swap); si otro pago ya la había tomado, en una fila aparte. De dos avisos del mismo
+// pago a la vez, el índice único de `external_payment_id` deja entrar a uno.
+// Devuelve { result: 'credited' | 'credited_extra' | 'already', donationId, double }.
+async function creditPayment(d, p) {
+  try {
+    return await db.transaction(async (tx) => {
+      const upd = await tx.run(
+        `UPDATE donaciones SET estado='completada', external_payment_id=$1, external_status='approved'
+         WHERE id=$2 AND estado='pendiente'`,
+        [p.id, d.id]
+      );
+      const outcome = upd.changes === 1
+        ? { result: 'credited', donationId: d.id, double: false }
+        : await addExtraPayment(tx, d, p);
+      if (outcome.result !== 'already' && d.project_id) {
+        await tx.run('UPDATE projects SET recaudado = COALESCE(recaudado, 0) + $1 WHERE id=$2', [Number(d.monto), d.project_id]);
+      }
+      return outcome;
+    });
+  } catch (err) {
+    if (isUniqueViolation(err)) return { result: 'already', donationId: d.id };
+    throw err;
+  }
+}
+
+// El pago llegó a una donación que ya no está pendiente. Si no es ninguno de los que ya tiene, va en una fila propia, así
+// se puede devolver sin tocar los otros. `double`: la ONG tiene, además, la plata de otro pago de la misma donación.
+async function addExtraPayment(tx, d, p) {
+  const rows = await tx.all('SELECT external_payment_id, estado FROM donaciones WHERE id=$1 OR donacion_original_id=$1', [d.id]);
+  if (rows.some((r) => r.external_payment_id === p.id)) return { result: 'already', donationId: d.id };
+  const id = randomUUID();
+  await tx.run(
+    `INSERT INTO donaciones (id, user_id, project_id, ngo_id, monto, moneda, estado, external_id, external_payment_id,
+                             external_status, cobrador_mp_user_id, donacion_original_id)
+     SELECT $1, user_id, project_id, ngo_id, monto, moneda, 'completada', external_id, $2, 'approved', cobrador_mp_user_id, id
+     FROM donaciones WHERE id=$3`,
+    [id, p.id, d.id]
+  );
+  return { result: 'credited_extra', donationId: id, double: rows.some((r) => r.estado === 'completada') };
+}
+
+const creditNotice = (monto, double) => (titulo) => {
+  const amount = `$${monto.toLocaleString('es-AR')}`;
+  if (!double) return { type: 'donation_received', title: 'Recibiste una donación', body: `Donaron ${amount} a "${titulo}"` };
+  return {
+    type: 'donation_received',
+    title: 'Posible pago doble',
+    body: `Entró otro pago de ${amount} por una donación a "${titulo}" que ya estaba paga. Si fue un error, devolvelo desde Mercado Pago.`,
+  };
+};
 
 // ── applyPayment ───────────────────────────────────────────────────────────
 // Consulta el pago a Mercado Pago y, si corresponde, acredita la donación. Devuelve { result, donationId? }:
-//   credited | reversed (§311) | already | amount_mismatch | not_approved | mismatch | unknown_donation | ignored.
+//   credited | credited_extra (otro pago de la misma donación) | reversed (§311) | already | amount_mismatch |
+//   not_approved | mismatch | unknown_donation | ignored.
 // Si Mercado Pago falla al consultar, o la base a mitad de la transacción, LANZA: el que llama decide (el webhook
 // responde 5xx para que Mercado Pago reintente).
 // Marketplace (§217): `accessToken`/`mpUserId` son los de la cuenta con la que se consulta (sin ellos, la de la
@@ -188,8 +253,8 @@ async function applyPayment(paymentId, { expectDonationId, accessToken, mpUserId
   }
 
   if (isReversal(p)) {
-    const reversed = await reverseDonation(d, p);
-    if (reversed) return { result: 'reversed', donationId: d.id };
+    const donationId = await reversePayment(d, p);
+    if (donationId) return { result: 'reversed', donationId };
   }
 
   if (p.status !== 'approved') {
@@ -205,35 +270,9 @@ async function applyPayment(paymentId, { expectDonationId, accessToken, mpUserId
     return { result: 'amount_mismatch', donationId: d.id };
   }
 
-  let credited = false;
-  await db.transaction(async (tx) => {
-    const upd = await tx.run(
-      `UPDATE donaciones SET estado='completada', external_payment_id=$1, external_status='approved'
-       WHERE id=$2 AND estado='pendiente'`,
-      [p.id, d.id]
-    );
-    if (upd.changes !== 1) return;
-    credited = true;
-    if (d.project_id) {
-      await tx.run('UPDATE projects SET recaudado = COALESCE(recaudado, 0) + $1 WHERE id=$2', [monto, d.project_id]);
-    }
-  });
-  if (!credited) return { result: 'already', donationId: d.id };
-
-  // Después del COMMIT (regla 21): avisar a la ONG. Si falla, la acreditación ya quedó.
-  if (d.project_id) {
-    try {
-      const ngo = await db.get(
-        'SELECT n.user_id, p.titulo FROM projects p JOIN ngos n ON n.id = p.ngo_id WHERE p.id=$1', [d.project_id]);
-      if (ngo) {
-        await notify(ngo.user_id, 'donation_received', 'Recibiste una donación',
-          `Donaron $${monto.toLocaleString('es-AR')} a "${ngo.titulo}"`, { project_id: d.project_id, donation_id: d.id });
-      }
-    } catch (err) {
-      console.error('applyPayment: no se pudo avisar a la ONG:', err.message);
-    }
-  }
-  return { result: 'credited', donationId: d.id };
+  const { result, donationId, double } = await creditPayment(d, p);
+  if (result !== 'already') await notifyNgo(d.project_id, donationId, creditNotice(monto, double));
+  return { result, donationId };
 }
 
 /** Un id de Mercado Pago (solo dígitos) como texto, o null. El cuerpo de un aviso puede traer cualquier cosa. */
@@ -339,42 +378,29 @@ async function handleMpConnect(req, res, dataId) {
 }
 
 // ── GET /api/donaciones/:id?payment_id=… — estado y conciliación (§171) ────
-// Solo quien donó (otra persona → 404, igual que si no existiera). Si sigue pendiente y viene `payment_id` (Mercado
-// Pago lo agrega a la URL de vuelta), se le pregunta a Mercado Pago por ESE pago y applyPayment comprueba que sea de
-// ESTA donación. Cubre el aviso perdido (la API gratuita de Render se duerme). Nunca se usa el `status` de la URL.
+// Solo quien donó (otra persona → 404, igual que si no existiera). Con `payment_id` (Mercado Pago lo agrega a la URL de
+// vuelta) el estado es el de ESE pago. Si todavía no está registrado se le pregunta a Mercado Pago, aunque otro pago ya
+// haya completado la donación, y applyPayment comprueba que sea de ESTA. Cubre el aviso perdido (la API gratuita de
+// Render se duerme). Nunca se usa el `status` de la URL.
 const STATUS_EN = { pendiente: 'pending', completada: 'completed', fallida: 'failed', reembolsada: 'refunded' };
 router.get('/:id', requireAuth, async (req, res) => {
   try {
+    const { payment_id: raw } = req.query;
+    const paymentId = typeof raw === 'string' && /^\d{1,30}$/.test(raw) ? raw : null;
     const load = () => db.get(
-      `SELECT d.id, d.estado, d.monto, d.moneda, d.project_id, d.cobrador_mp_user_id, p.titulo AS project_title
-       FROM donaciones d LEFT JOIN projects p ON p.id = d.project_id
+      `SELECT d.id, COALESCE(pago.estado, d.estado) AS estado, pago.id AS pago_id, d.monto, d.moneda, d.project_id,
+              d.cobrador_mp_user_id, p.titulo AS project_title
+       FROM donaciones d
+       LEFT JOIN projects p ON p.id = d.project_id
+       LEFT JOIN donaciones pago ON pago.external_payment_id = $3 AND (pago.id = d.id OR pago.donacion_original_id = d.id)
        WHERE d.id = $1 AND d.user_id = $2`,
-      [req.params.id, req.user.id]
+      [req.params.id, req.user.id, paymentId]
     );
     let d = await load();
     if (!d) return res.status(404).json({ error: 'Donación no encontrada' });
-
-    const paymentId = req.query.payment_id;
-    if (d.estado === 'pendiente' && typeof paymentId === 'string' && /^\d{1,30}$/.test(paymentId)) {
-      try {
-        // Con la cuenta que cobró la donación (§217): la de la ONG, o la de la aplicación si es de antes. Si la ONG
-        // desvinculó la cuenta, ya no se puede consultar: queda el estado actual.
-        let account = null;
-        if (d.cobrador_mp_user_id) {
-          const ngoId = await sellerAccounts.findNgoByMpUser(d.cobrador_mp_user_id);
-          const seller = ngoId ? await sellerAccounts.getValidToken(ngoId) : null;
-          if (seller) account = { accessToken: seller.accessToken, mpUserId: seller.mpUserId };
-        } else if (payments.isConfigured()) {
-          account = {};
-        }
-        const { result } = account
-          ? await applyPayment(paymentId, { expectDonationId: d.id, ...account })
-          : { result: 'sin cuenta para consultar' };
-        console.log(`[donaciones] conciliación del pago ${paymentId} (donación ${d.id}): ${result}`);
-        d = await load();
-      } catch (err) {
-        console.error('GET /donaciones/:id: no se pudo conciliar:', forLog(err.message));   // se responde el estado actual
-      }
+    if (paymentId && !d.pago_id) {
+      await reconcile(d, paymentId);
+      d = await load();
     }
     res.json({
       donation: {
@@ -391,6 +417,27 @@ router.get('/:id', requireAuth, async (req, res) => {
     res.status(500).json({ error: 'Error al obtener la donación' });
   }
 });
+
+// Consulta un pago con la cuenta que cobró la donación (§217): la de la ONG, o la de la aplicación si es de antes. Si la
+// ONG desvinculó la cuenta, ya no se puede. Nunca lanza: si no se pudo, se responde el estado que ya había.
+async function reconcile(d, paymentId) {
+  try {
+    let account = null;
+    if (d.cobrador_mp_user_id) {
+      const ngoId = await sellerAccounts.findNgoByMpUser(d.cobrador_mp_user_id);
+      const seller = ngoId ? await sellerAccounts.getValidToken(ngoId) : null;
+      if (seller) account = { accessToken: seller.accessToken, mpUserId: seller.mpUserId };
+    } else if (payments.isConfigured()) {
+      account = {};
+    }
+    const { result } = account
+      ? await applyPayment(paymentId, { expectDonationId: d.id, ...account })
+      : { result: 'sin cuenta para consultar' };
+    console.log(`[donaciones] conciliación del pago ${paymentId} (donación ${d.id}): ${result}`);
+  } catch (err) {
+    console.error('GET /donaciones/:id: no se pudo conciliar:', forLog(err.message));
+  }
+}
 
 module.exports = router;
 module.exports.applyPayment = applyPayment;   // mismo patrón de exports que projects.js

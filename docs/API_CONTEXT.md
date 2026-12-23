@@ -132,7 +132,7 @@
   - **200:** `{ sent: true }`.
   - **Errores:** 429 (más de 3 por hora) · 503 sin Resend · 502 si falla el mail. En los dos últimos casos no queda ningún link.
 - **`POST /delete-account`** (sin sesión): body `{ token }`.
-  - En una transacción borra sus postulaciones, corrige los contadores (seguidores y `cupos_ocupados`, un lugar por cada aprobada) y borra el usuario. El resto cae en cascada. Bloquea en el mismo orden que una decisión de la ONG (la postulación antes que el voluntariado): si coinciden, una espera a la otra.
+  - En una transacción borra sus postulaciones, corrige los contadores (seguidores y `cupos_ocupados`, un lugar por cada aprobada) y borra el usuario. El resto cae en cascada, menos sus donaciones, que quedan sin la persona (`user_id` NULL). Bloquea en el mismo orden que una decisión de la ONG (la postulación antes que el voluntariado): si coinciden, una espera a la otra.
   - Después corta su WebSocket y borra en Cloudinary el CV, su foto de perfil, los Momentos y, si es ONG, las fotos de sus voluntariados y los documentos de su validación.
   - **200:** `{ deleted: true }`.
   - **Errores:** 400 "El link no es válido o ya se usó…" · 400 "El link venció…" · 500 sin borrar nada (el link sirve para reintentar).
@@ -207,11 +207,11 @@
 - **Validación** (todo antes de crear nada → 400):
   - **Textos:** título de 3 a 80 · descripción de 10 a 1000 · `full_description` ≤ 5000 · `location` obligatoria, ≤ 150 · `duration` ≤ 100, obligatoria si es `fugaz` · `image` ≤ 1000.
   - **Tipo y modalidad:** `type` es `fugaz` (por defecto) o `sostenido`. `modality` es `presencial`, `remoto` o `hibrido`; si falta, se deduce de la ubicación.
-  - **Números:** `volunteers_needed` de 1 a 100000 y `hours_per_week` de 1 a 168 (obligatorio si es `sostenido`), los dos **enteros estrictos** (`toStrictInt`). Los montos son finitos ≥ 0 (vacío = 0).
+  - **Números:** `volunteers_needed` de 1 a 100000 y `hours_per_week` de 1 a 168 (obligatorio si es `sostenido`), los dos **enteros estrictos** (`toStrictInt`). Los montos (`moneyError`) son 0 o de 0,01 a 1.000.000.000 (vacío = 0): "<Campo> tiene que ser un número mayor o igual a 0" o "<Campo> puede ser hasta 1.000.000.000".
   - **Coordenadas:** latitud de −90 a 90 y longitud de −180 a 180 (vacío = sin coordenadas).
   - **Listas:** `roles_needed` y `requirements` son arrays, hasta 20 cada uno (rol de 2 a 40, requisito de 3 a 100), recortados y sin repetidos.
   - **Cupos por rol** (§360, `cleanRoleList`): cada rol es un texto (1 lugar) o `{ name, slots }` con `slots` entero de 1 a 100000 ("Los lugares de cada rol tienen que ser un número entero entre 1 y 100000"). Un nombre repetido cuenta una vez, con los lugares del primero. **Con roles, `cupos` es la suma de sus lugares** y `volunteers_needed` no se mira. `accepts_when_full` es `true` o `false` (por defecto `false`).
-  - **A qué se destina el dinero** (§359, `parseMoneyUses`): `money_uses` es opcional (ausente o `null` = sin destinos); si viene, es una lista de hasta 10 `{ concept, amount }`. `concept` es texto de 2 a 80 caracteres (recortado); `amount` es un número, o texto de número, finito y **> 0**. Se permiten conceptos repetidos y no se compara con la meta. Errores: "A qué se destina el dinero: tiene que ser una lista", "… máximo 10 destinos", "Cada destino del dinero tiene que tener un concepto de entre 2 y 80 caracteres", "El monto de cada destino del dinero tiene que ser un número mayor a 0".
+  - **A qué se destina el dinero** (§359, `parseMoneyUses`): `money_uses` es opcional (ausente o `null` = sin destinos); si viene, es una lista de hasta 10 `{ concept, amount }`. `concept` es texto de 2 a 80 caracteres (recortado); `amount` es un número, o texto de número, **de 0,01 a 1.000.000.000**. Se permiten conceptos repetidos y no se compara con la meta. Errores: "A qué se destina el dinero: tiene que ser una lista", "… máximo 10 destinos", "Cada destino del dinero tiene que tener un concepto de entre 2 y 80 caracteres", "El monto de cada destino del dinero tiene que ser un número mayor a 0", "El monto de cada destino del dinero puede ser hasta 1.000.000.000".
   - **Otros:** `category` ≤ 60; `image_position` es `top`, `center` (por defecto) o `bottom`.
   - **Cuándo** (§315), todo opcional (`null` o `''` = sin dato): `start_date`/`end_date` son fechas `AAAA-MM-DD` que existen; `start_time`/`end_time` son `HH:MM` (hora de Argentina). La fecha de fin y las horas necesitan fecha de inicio; la hora de fin, hora de inicio; el fin no es anterior al inicio; en un mismo día, la hora de fin es posterior.
   - Las respuestas de un proyecto (`fmt`) traen `start_date`, `end_date`, `start_time` y `end_time` (o `null`), y `GET /enrollments/my` también.
@@ -401,6 +401,7 @@
   - `cuit` tiene 11 dígitos y dígito verificador de AFIP, y se guarda `XX-XXXXXXXX-X`.
   - `transparency_url` es `https://`, ≤ 500.
   - `''` o `null` los borra.
+- **Efecto:** los datos y la categoría se guardan juntos, en una transacción que toma la fila: dos guardados a la vez van uno después del otro. `PUT /api/empresas/me` hace lo mismo.
 - **200:** `{ ngo }`.
 - **Errores:** 400 · 409 "El alias ya está en uso" · 404.
 
@@ -429,7 +430,7 @@ Una por ONG (tabla `ngo_validaciones`). Estados en la API: `none` (sin pedido) �
 - 403 `Para administrar, entrá con Google` si el mail está en la lista pero se entró con contraseña (el registro con contraseña no verifica el mail); si no, 403 `Solo para administradores`.
 - **`GET /`:** `{ validations }` en revisión, de la más vieja a la más nueva; `?status=all`, todas. Cada una: la forma de arriba con `id, ngo_id, ngo_name`.
 - **`GET /:id/documento/:tipo`:** link firmado, como el de la ONG.
-- **`POST /:id/aprobar`** · **`POST /:id/rechazar`** `{ reason }` (10 a 500): `{ validation }`. Compare-and-swap sobre `en_revision` → 409 si ya se decidió. Después, aviso `ngo_validation_approved`/`_rejected` (`data: { ngo_id }`) y email a la ONG.
+- **`POST /:id/aprobar`** `{ submitted_at }` · **`POST /:id/rechazar`** `{ submitted_at, reason }` (motivo de 10 a 500): `{ validation }`. `submitted_at` es el envío que se vio, como vino en la lista; sin él, 400 "Recargá la página…". Compare-and-swap sobre `en_revision` y ese envío → 409 si ya se decidió ("Esa validación ya no está en revisión") o si la ONG volvió a enviar ("La ONG volvió a enviar los documentos. Revisá los nuevos antes de decidir."). Después, aviso `ngo_validation_approved`/`_rejected` (`data: { ngo_id }`) y email a la ONG.
 
 ## Empresas (`routes/empresas.js`)
 
@@ -449,25 +450,28 @@ Una por ONG (tabla `ngo_validaciones`). Estados en la API: `none` (sin pedido) �
 
 ### Propuesta (`empresas.js` y `ngos.js`; tabla `empresa_voluntariados`)
 - **`POST /api/empresas/me/patrocinios`** (company):
-  - **Body:** `{ project_id, mensaje? (≤ 1000), points? }`. El proyecto tiene que estar `active` (si no, 404).
-  - `points[]` (§329, opcional, hasta 20): `{ type, detail, amount? }`, lo que la empresa propone aportar. Se validan como un `add` de `POST …/cambios` y se guardan en la misma transacción que la propuesta: son del lado `company`, van en la versión de la propuesta (la 1) con su registro en `patrocinio_cambios`, en el orden en que llegaron, y esa es la versión que la empresa acepta al proponer. Sin `points`, con `null` o con `[]`, la versión 1 queda sin cambios.
+  - **Body:** `{ project_id, mensaje? (≤ 1000), points? }`.
+  - `points[]` (§329, opcional, hasta 20): `{ type, detail, amount? }`, lo que la empresa propone aportar. Se validan como un `add` de `POST …/cambios` y se guardan en la misma transacción que la propuesta: son del lado `company`, van en la versión de la propuesta con su registro en `patrocinio_cambios`, en el orden en que llegaron, y esa es la versión que la empresa acepta al proponer. Sin `points`, con `null` o con `[]`, esa versión queda sin cambios.
+  - La versión de una propuesta nueva es la 1, o la que sigue a la última que la empresa retiró de ese voluntariado: un número no se repite, así que con la retirada en pantalla no se puede aceptar la nueva (409).
   - Si la propuesta anterior fue rechazada, se reutiliza con un compare-and-swap: una versión nueva (una sola), con los `points` registrados en ella. Los puntos de antes quedan, de las dos partes; el tope de 20 cuenta todos los de la empresa.
-  - **Errores:** 400 "points inválido" (no es una lista), "Punto inválido" (no es un objeto) y los de un punto · 409 "Hasta 20 puntos por lado" (no se crea ni cambia nada) · 409 "Ya existe una propuesta de patrocinio con este proyecto" (también si llegan dos a la vez).
+  - **Errores:** 400 "points inválido" (no es una lista), "Punto inválido" (no es un objeto) y los de un punto · 404 si el voluntariado no existe · 409 si no está activo (abajo) · 409 "Hasta 20 puntos por lado" (no se crea ni cambia nada) · 409 "Ya existe una propuesta de patrocinio con este proyecto" (también si llegan dos a la vez) · 429 (20 por hora por cuenta, contadas antes de consultar nada: también las que terminan en 404 o 409; un dato mal escrito no cuenta).
   - Avisa a la ONG en la app y por mail. **201:** `{ message }`.
-- **`DELETE /api/empresas/me/patrocinios/:projectId`:** retira la propuesta solo si está `propuesto` (si no, 404).
-- **`GET /api/empresas/me/patrocinios`** y **`GET /api/ngos/me/patrocinios`:** todas las propuestas, con los datos del otro lado.
-- **`PATCH /api/ngos/me/patrocinios/:empresaId/:projectId`** `{ estado: 'aceptado'|'rechazado' }`:
-  - `aceptado` acepta la versión vigente (`acceptVersion`). Si la empresa ya la había aceptado, se cierra ("Propuesta aceptada", aviso `sponsor_accepted` y mail). Si no, responde "Aceptaste esta versión del acuerdo; falta que la empresa la acepte".
+- **Solo con el voluntariado activo:** proponer y aceptar (por `PATCH` o por `…/aceptar`) con uno cancelado o finalizado es 409 "El voluntariado está cancelado: no se puede acordar un patrocinio" ("finalizado", si es el caso) y no cambia nada. Se mira en la misma transacción, con la fila del voluntariado tomada (`requireActiveProject`). Rechazar, retirar y charlar siguen andando.
+- **`DELETE /api/empresas/me/patrocinios/:projectId`:** retira la propuesta solo si está `propuesto` (si no, 404). Borra el acuerdo con sus puntos, su charla y su historial; queda solo hasta qué versión llegó (`patrocinio_retiros`).
+- **`GET /api/empresas/me/patrocinios`** y **`GET /api/ngos/me/patrocinios`:** todas las propuestas, con la `version` de cada una y los datos del otro lado.
+- **`PATCH /api/ngos/me/patrocinios/:empresaId/:projectId`** `{ estado: 'aceptado'|'rechazado', version }`:
+  - `aceptado` acepta `version`, la que mostraba la lista (`acceptVersion`); rechazar no la mira. Si la empresa ya la había aceptado, se cierra ("Propuesta aceptada", aviso `sponsor_accepted` y mail). Si no, responde "Aceptaste esta versión del acuerdo; falta que la empresa la acepte".
   - Usa compare-and-swap.
-  - **Errores:** 404 si no es de un proyecto propio · 409 si ya se decidió.
+  - **Errores:** 400 "Recargá la página para ver el acuerdo como está ahora y volvé a aceptarlo" (aceptar sin `version`: una pantalla abierta desde antes de que la lista la mandara) · 404 si no es de un proyecto propio · 409 si ya se decidió, si el voluntariado no está activo, o "El acuerdo cambió: revisalo de nuevo" si `version` no es la vigente.
 
 ### Acuerdo negociado (`routes/patrocinios.js`)
 - **Quién:** solo las dos partes. Para cualquier otro, 404 "Acuerdo no encontrado".
-- **Forma:** `agreement = { company_id, project_id, company_name, ngo_name, project_title, status, version, message, my_side, accepted: { company, ngo }, accepted_versions: { company, ngo }, accepted_at: { company, ngo }, points[], messages[] }`.
+- **Forma:** `agreement = { company_id, project_id, company_name, ngo_name, project_title, status, version, first_version, message, my_side, accepted: { company, ngo }, accepted_versions: { company, ngo }, accepted_at: { company, ngo }, points[], messages[] }`.
   - `points[] = { id, side, type, detail, amount, created_at, updated_at, created_by_name, edited_by_name, edited_at }`, con `type` igual a `money`, `supplies`, `volunteers`, `outreach` u `other`.
   - §324: `created_by_name` es quién lo agregó; `edited_by_name`/`edited_at`, quién y cuándo lo editó por última vez (null si nadie lo editó desde §324). Los nombres son null si la cuenta ya no existe.
+  - `first_version`: en qué versión arrancó esta propuesta (1, o la que sigue a la última que la empresa retiró).
   - `accepted_versions.*`: la última versión que aceptó cada parte (null si ninguna); `accepted_at.*`: cuándo aceptó la vigente (null si no la aceptó).
-  - `amount` va solo en `money` (> 0 y ≤ 1.000.000.000) y es privado.
+  - `amount` va solo en `money` (de 0,01 a 1.000.000.000) y es privado.
   - `accepted.*` cuenta solo la versión vigente.
 - **`GET`** → `{ agreement }`.
 - **Reglas de un punto** (las mismas en `POST …/cambios` y al proponer):
@@ -480,7 +484,7 @@ Una por ONG (tabla `ngo_validaciones`). Estados en la API: `none` (sin pedido) �
   - Una edición que no cambia nada no cuenta. El tope de 20 por lado se mira después del lote (quitar uno y agregar otro entra).
   - **400:** "No hay cambios para guardar" (vacío o sin cambios reales), "version inválida", "Hasta 60 cambios por vez", "Cambio inválido", "Un punto aparece dos veces en los cambios" y los de un punto. **404:** "Punto no encontrado" (del otro lado o inexistente). **409:** "El acuerdo cambió: revisalo de nuevo", cerrado, "Hasta 20 puntos por lado". Cualquier error: no se aplica nada.
 - **`POST …/aceptar`** `{ version }`:
-  - **Errores:** 400 "version inválida" · 409 "El acuerdo cambió: revisalo de nuevo" · 409 si está cerrado.
+  - **Errores:** 400 "version inválida" · 409 "El acuerdo cambió: revisalo de nuevo" · 409 si está cerrado o si el voluntariado no está activo.
   - Si cierra el acuerdo, avisa `sponsorship_closed`; si no, `sponsorship_accepted_by_other`.
 - **`POST …/rechazar`:** pasa de `propuesto` a `rechazado` → aviso `sponsorship_rejected`.
 - **`GET …/historial`** (§324) → `{ versions[] }`, de la más nueva a la más vieja. Solo las partes (404 para el resto), también con el acuerdo cerrado.
@@ -651,7 +655,7 @@ Solo cuentan los activos. Editar voluntariados, KPIs, Mercado Pago, patrocinios 
 - **201:** `{ donation_id, checkout_url }`.
 - **Errores:**
   - 400: "Falta el proyecto", "El monto tiene que ser un número entero de pesos", "El monto mínimo es de $ 100" o "El monto máximo es de $ 500.000".
-  - 403 (ONG) · 404 "Proyecto no encontrado o no recibe donaciones" · 429 (10 por hora).
+  - 403 (ONG) · 404 "Proyecto no encontrado o no recibe donaciones" · 429 (10 por hora, contados antes de consultar nada: también los que terminan en 404, 409 o 503; un dato mal escrito no cuenta).
   - **409 "Esta ONG todavía no recibe donaciones"**, cuando la ONG no tiene una cuenta vinculada.
   - **503 "Esta ONG no puede recibir donaciones en este momento"**, si la cuenta requiere reconexión, falta `MP_TOKEN_KEY` o Mercado Pago responde 401 (en ese caso la donación queda `fallida`).
   - 502 si falla la preferencia (la donación queda `fallida` con `external_status='preference_error'`).
@@ -674,8 +678,8 @@ Solo cuentan los activos. Editar voluntariados, KPIs, Mercado Pago, patrocinios 
 
 ### `GET /api/donaciones/:id` — quien donó
 - **200:** `{ donation: { id, status (pending/completed/failed/refunded), amount, currency, project_id, project_title } }`.
-- **Conciliación:** con `?payment_id=` (numérico, hasta 30 dígitos) y la donación pendiente, llama a `applyPayment(payment_id, { expectDonationId })`. Consulta con la cuenta que cobró, o con `MP_ACCESS_TOKEN` si la donación es vieja. Nunca usa el `status` de la URL de vuelta.
-- **Errores:** 404 "Donación no encontrada", también si es de otra persona.
+- **Conciliación:** con `?payment_id=` (numérico, hasta 30 dígitos), `status` es el de ese pago. Si todavía no está registrado, llama a `applyPayment(payment_id, { expectDonationId })`, también con la donación ya completada por otro pago. Consulta con la cuenta que cobró, o con `MP_ACCESS_TOKEN` si la donación es vieja. Nunca usa el `status` de la URL de vuelta.
+- **Errores:** 404 "Donación no encontrada", también si es de otra persona o si quien donó borró su cuenta (`applyPayment` la sigue acreditando y revirtiendo igual).
 
 ### `applyPayment(paymentId, { expectDonationId? })` (exportada, no es un endpoint)
 1. Consulta el pago a Mercado Pago, que es la única fuente de verdad.
@@ -684,13 +688,15 @@ Solo cuentan los activos. Editar voluntariados, KPIs, Mercado Pago, patrocinios 
    - `mismatch`: otra donación, u otra cuenta que la que cobró;
    - `unknown_donation`.
 3. Devolución o contracargo perdido → `reversed`: el pago está `refunded`, o `charged_back` con un `status_detail` distinto de `in_process` (en disputa) y `reimbursed` (ganado por la ONG).
-   - En una transacción, compare-and-swap `completada` → `reembolsada`, solo si **ese** pago fue el que la acreditó, y `recaudado` baja sin quedar negativo.
-   - Después del COMMIT avisa a la ONG (`donation_reversed`). Una donación revertida no se vuelve a acreditar.
+   - En una transacción, compare-and-swap `completada` → `reembolsada` en la fila que acreditó **ese** pago, y `recaudado` baja sin quedar negativo. Los otros pagos de la misma donación siguen contando.
+   - Después del COMMIT avisa a la ONG (`donation_reversed`). Un pago revertido no se vuelve a acreditar.
    - La devolución parcial (el pago sigue `approved`) no se trata.
 4. No aprobado → `not_approved`: solo anota `external_status` (también si una donación pendiente tiene el pago devuelto).
 5. Monto o moneda distintos → `amount_mismatch`.
-6. Aprobado: en una transacción, compare-and-swap `pendiente` → `completada` y `recaudado += monto` → `credited`. Si ya estaba completada → `already`.
-7. Después del COMMIT avisa a la ONG (`donation_received`). Si Mercado Pago o la base fallan, **lanza**.
+6. Aprobado: en una transacción, compare-and-swap `pendiente` → `completada` y `recaudado += monto` → `credited`.
+   - Si la donación ya no estaba pendiente y este pago no está registrado (la persona pagó dos veces la misma preferencia): una fila nueva de `donaciones` con `donacion_original_id`, que también suma → `credited_extra`.
+   - Si ya estaba registrado, también por otro aviso a la vez (índice único de `external_payment_id`) → `already`.
+7. Después del COMMIT avisa a la ONG (`donation_received`: "Recibiste una donación" o, si otro pago de la misma donación sigue acreditado, "Posible pago doble"). Si Mercado Pago o la base fallan, **lanza**.
 
 ## Cuenta de Mercado Pago de la ONG (`routes/mercadopago.js`)
 

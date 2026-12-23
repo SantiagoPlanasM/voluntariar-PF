@@ -40,8 +40,22 @@ const toStrictInt = (value) => {
   return Number.NaN;
 };
 
+/** La regla de los montos en pesos que carga una persona (meta, costo, destinos del dinero, puntos de un patrocinio): un
+ *  número finito, desde un centavo (o 0, con `zero`) y hasta mil millones. Las columnas son REAL: lo que no les entra
+ *  (1e39, 1e-50) hace fallar la consulta. `invalid` es el texto de cada campo. Devuelve el error o null. */
+const MIN_MONEY = 0.01;
+const MAX_MONEY = 1e9;
+function moneyError(n, { label, invalid, zero = false }) {
+  const enough = n >= MIN_MONEY || (zero && n === 0);
+  if (!Number.isFinite(n) || !enough) return invalid;
+  return n > MAX_MONEY ? `${label} puede ser hasta 1.000.000.000` : null;
+}
+
 /** El primer error de una lista de chequeos, o null. */
 const firstError = (...errors) => errors.find(Boolean) || null;
+
+/** En una edición parcial, un dato que no vino (undefined) queda como está; null lo borra. */
+const orKeep = (value, current) => (value === undefined ? current : value);
 
 // Teléfono de contacto opcional (§291): dígitos, espacios, guiones, paréntesis y un + inicial, con 6 a 15 dígitos (15
 // es el máximo de E.164) y hasta 25 caracteres en total. Ausente, null, vacío o solo espacios → null. Devuelve
@@ -58,4 +72,4 @@ function parsePhone(value) {
   return { value: phone };
 }
 
-module.exports = { checkText, firstError, clampInt, toStrictInt, parsePhone };
+module.exports = { checkText, firstError, orKeep, clampInt, toStrictInt, moneyError, parsePhone };

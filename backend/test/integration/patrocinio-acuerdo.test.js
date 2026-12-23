@@ -114,6 +114,9 @@ describe('Acuerdo de patrocinio: puntos', () => {
       [{ type: 'money', detail: 'Plata', amount: 0 }, 'Un punto de dinero necesita un monto mayor a 0'],
       [{ type: 'money', detail: 'Plata', amount: '500' }, 'Un punto de dinero necesita un monto mayor a 0'],
       [{ type: 'money', detail: 'Plata', amount: 1e10 }, 'El monto puede ser hasta 1.000.000.000'],
+      [{ type: 'money', detail: 'Plata', amount: 1e39 }, 'El monto puede ser hasta 1.000.000.000'],
+      [{ type: 'money', detail: 'Plata', amount: 1e-50 }, 'Un punto de dinero necesita un monto mayor a 0'],
+      [{ type: 'money', detail: 'Plata', amount: 0.009 }, 'Un punto de dinero necesita un monto mayor a 0'],
       [{ type: 'supplies', detail: 'Guantes', amount: 10 }, 'Solo un punto de dinero lleva monto'],
     ];
     for (const [point, error] of casos) {
@@ -132,6 +135,8 @@ describe('Acuerdo de patrocinio: puntos', () => {
     assert.deepEqual([toMoney.status, toMoney.body.error], [400, 'Un punto de dinero necesita un monto mayor a 0']);
     const money = await lote(url, company, 3, [{ action: 'edit', point_id: pid, type: 'money', amount: 50000 }]);
     assert.deepEqual([money.status, money.body.agreement?.points[0].amount], [200, 50000]);
+    const tiny = await lote(url, company, 4, [{ action: 'edit', point_id: pid, amount: 1e-50 }]);
+    assert.deepEqual([tiny.status, tiny.body.error], [400, 'Un punto de dinero necesita un monto mayor a 0']);
     const back = await lote(url, company, 4, [{ action: 'edit', point_id: pid, type: 'supplies' }]);
     assert.deepEqual([back.status, back.body.agreement?.points[0].amount], [200, null], 'pasar a otro tipo borra el monto');
     assert.equal(back.body.agreement.version, 5);

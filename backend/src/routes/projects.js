@@ -4,7 +4,7 @@ const db = require('../db');
 const { requireAuth, optionalAuth, requireRole } = require('../middleware/auth');
 const { randomUUID } = require('node:crypto');
 const { toMillis, isIsoDate } = require('../lib/time');
-const { checkText, firstError, clampInt, toStrictInt } = require('../lib/inputs');
+const { checkText, firstError, clampInt, toStrictInt, moneyError } = require('../lib/inputs');
 const { hasBadWord } = require('../lib/badWords');
 const { createLimiter, take } = require('../lib/rateLimit');
 const { tooMany } = require('../lib/authCommon');
@@ -162,12 +162,12 @@ function parseCoord(value, label, lim) {
 const parseLat = (v) => parseCoord(v, 'La latitud', 90);
 const parseLng = (v) => parseCoord(v, 'La longitud', 180);
 
-// Un monto del body: null o '' = 0; si no, número finito >= 0 (antes un negativo daba 500 por el CHECK de la
-// base y "abc" se guardaba como 0). Lo usan el alta y la edición.
+// Un monto del body: null o '' = 0; si no, 0 o lo que acepta `moneyError`. Lo usan el alta y la edición.
 function parseMoney(value, label) {
   if (value === null || value === '') return { value: 0 };
   const n = Number(value);
-  return Number.isFinite(n) && n >= 0 ? { value: n } : { error: `${label} tiene que ser un número mayor o igual a 0` };
+  const error = moneyError(n, { label, invalid: `${label} tiene que ser un número mayor o igual a 0`, zero: true });
+  return error ? { error } : { value: n };
 }
 
 // ── Cuándo es el voluntariado (§315) ──────────────────────────────────────
@@ -245,11 +245,14 @@ function cleanTextList(val, { label, min, max, maxItems }) {
 
 // ── A qué se destina el dinero (§359) ─────────────────────────────────────
 // money_uses del body: ausente o null → []; si no, una lista de hasta 10 { concept, amount }, con el concepto de 2 a
-// 80 caracteres (recortado) y el monto un número finito > 0 (número o texto de número, como meta y costo en
-// parseMoney, pero sin el 0). Los mismos límites que CreateVoluntariado (volunteering/projectForm). Devuelve
-// { list: [{ concepto, monto }] } o { error }.
+// 80 caracteres (recortado) y el monto un número o texto de número que acepte `moneyError`, sin el 0. Los mismos
+// límites que CreateVoluntariado (volunteering/projectForm). Devuelve { list: [{ concepto, monto }] } o { error }.
 const MAX_MONEY_USES = 10;
 const MONEY_USE_CONCEPT = { min: 2, max: 80 };
+const MONEY_USE_AMOUNT = {
+  label: 'El monto de cada destino del dinero',
+  invalid: 'El monto de cada destino del dinero tiene que ser un número mayor a 0',
+};
 function parseMoneyUses(val) {
   if (val === undefined || val === null) return { list: [] };
   if (!Array.isArray(val)) return { error: 'A qué se destina el dinero: tiene que ser una lista' };
@@ -260,10 +263,10 @@ function parseMoneyUses(val) {
     if (concept.length < MONEY_USE_CONCEPT.min || concept.length > MONEY_USE_CONCEPT.max)
       return { error: `Cada destino del dinero tiene que tener un concepto de entre ${MONEY_USE_CONCEPT.min} y ${MONEY_USE_CONCEPT.max} caracteres` };
     const { amount } = item;
-    // Texto vacío o de espacios: Number('') es 0 y no pasa el > 0.
+    // Texto vacío o de espacios: Number('') es 0, y acá el 0 no vale.
     const n = typeof amount === 'number' || typeof amount === 'string' ? Number(amount) : Number.NaN;
-    if (!Number.isFinite(n) || n <= 0)
-      return { error: 'El monto de cada destino del dinero tiene que ser un número mayor a 0' };
+    const error = moneyError(n, MONEY_USE_AMOUNT);
+    if (error) return { error };
     list.push({ concepto: concept, monto: n });
   }
   return { list };

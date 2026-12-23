@@ -54,14 +54,18 @@
      [tarifas](https://www.mercadopago.com.ar/herramientas-para-vender/suscripciones): 6,99 % + IVA al instante, 4,49 % a 10 días,
      3,39 % a 18 y 1,49 % a 35 (sin contrastar). Informe propio: [opciones de Mercado Pago](https://claude.ai/artifact/WF4evt666tG7cXNkGWJGc2).
 3. **Pago del patrocinio:** por la pasarela (6,60 % al instante en Córdoba) o por transferencia.
-4. **Dónde va el sitio de prueba (pipeline).** Recomendado: seguir en Render y Neon, gratis. La alternativa es pasar todo a
+4. **Una ONG que vincula otra cuenta de Mercado Pago.** Hoy la nueva pisa a la anterior: la plata de lo pagado con la vieja le
+   llega igual, pero esas donaciones quedan "pendientes" en la app, y si se devuelve una ya acreditada, sigue sumando.
+   - Barato: avisarle, antes de cambiarla, cuántas donaciones tiene sin acreditar.
+   - Completo: guardar la cuenta vieja aparte, solo para consultar pagos. Se guardan más tiempo sus tokens (cifrados).
+5. **Dónde va el sitio de prueba (pipeline).** Recomendado: seguir en Render y Neon, gratis. La alternativa es pasar todo a
    Railway, con el plan Hobby (USD 5 por mes, con USD 5 de consumo incluido):
    - A favor: la API no se duerme, y QA y producción son dos entornos del mismo proyecto. La memoria alcanza: los tres
      contenedores usan unos 70 a 120 MB en reposo (22/12), cerca de USD 1 por mes por entorno.
    - En contra: el sitio queda en la cuenta de uno solo (sumar miembros es de los planes Pro y Enterprise), cambian las
      direcciones cargadas en Google y Mercado Pago, y hay que rehacer los costos del IPI.
    - Si lo que molesta es la espera el día de la defensa: en Render, una API que no se duerme cuesta USD 7 por mes.
-5. **Chicas:** el "Aceptado" de un patrocinio sigue en verde (el verde es para personas); al editar un voluntariado, "Guardar
+6. **Chicas:** el "Aceptado" de un patrocinio sigue en verde (el verde es para personas); al editar un voluntariado, "Guardar
    cambios" está en todos los pasos y los campos obligatorios no llevan "*"; las categorías de los filtros (7, con
    "Construcción") no son las del alta (8, con "Arte y Cultura" y "Deportes").
 
@@ -130,6 +134,6 @@
 - **En el navegador** (se puede mirar en Chrome local): a qué se destina el dinero (§359: el paso 4, la página del
   voluntariado y la hoja de donar), Empleados después del arreglo (§361), el autor de una publicación de ONG (§362), el
   certificado impreso, los mails con el nombre nuevo, 768 y 1024 px, texto al 200 %, foco con teclado y lector de pantalla.
-- **Contra Mercado Pago real:** el formato de los avisos de contracargo y de `mp-connect`, y que una devolución avise. La
-  devolución parcial no se trata. Lo que dijo su asistente (5/11) no es documentación: confirmarlo antes de citarlo.
+- **Contra Mercado Pago real:** el formato de los avisos de contracargo y de `mp-connect`, que una devolución avise, y si deja
+  pagar dos veces la misma donación (§375). La devolución parcial no se trata. Lo que dijo su asistente (5/11) no es documentación: confirmarlo antes de citarlo.
 - **A escala:** miles de postulaciones, y el tope de Resend con muchos mails seguidos (decisión en lote).

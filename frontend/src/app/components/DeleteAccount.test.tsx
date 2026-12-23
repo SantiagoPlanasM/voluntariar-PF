@@ -68,12 +68,14 @@ describe('<DeleteAccountSection />', () => {
     openConfirm();
     expect(screen.getByText(/tus proyectos/)).toBeInTheDocument();
     expect(screen.getByText(/inscripciones de los voluntarios/)).toBeInTheDocument();
+    expect(screen.queryByText(/donaciones/)).toBeNull();   // una ONG no dona
   });
 
   test('a un voluntario no le habla de proyectos', () => {
     render(<DeleteAccountSection />);
     openConfirm();
     expect(screen.queryByText(/tus proyectos/)).toBeNull();
+    expect(screen.getByText(/Momentos, CV\)\. De tus donaciones queda el registro del pago, sin tu cuenta\. No se puede deshacer\./)).toBeInTheDocument();
   });
 
   test('error del servidor: muestra su mensaje y se puede reintentar', async () => {
@@ -123,6 +125,7 @@ describe('/cuenta/borrar (DeleteAccountPage)', () => {
     expect(screen.getByRole('heading', { name: 'Borrar tu cuenta' })).toBeInTheDocument();
     expect(screen.getByText(/no se puede deshacer/i)).toBeInTheDocument();
     expect(screen.getByText(/si sos una ONG/i)).toBeInTheDocument();
+    expect(screen.getByText(/De las donaciones que hiciste queda el registro del pago, sin tu cuenta/)).toBeInTheDocument();
     expect(del).not.toHaveBeenCalled();
   });
 

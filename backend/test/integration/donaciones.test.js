@@ -242,6 +242,25 @@ describe('Donaciones (Mercado Pago)', () => {
       assert.equal(r.body.error, 'Hiciste muchas donaciones seguidas. Esperá un rato e intentá de nuevo.');
       assert.equal(prefs.length, 0);
     });
+
+    test('25 pedidos juntos: entran 10; los demás son 429 y no crean ni una donación ni una preferencia', async () => {
+      const lucia = await login('lucia@example.com');
+      donaciones.donationLimiter.reset(lucia.id);
+      const before = await count();
+      const rs = await Promise.all(Array.from({ length: 25 }, () => donate(lucia, { project_id: 'proj-1', amount: 100 })));
+      const n = (status) => rs.filter((r) => r.status === status).length;
+      assert.deepEqual([n(201), n(429)], [10, 15]);
+      assert.equal(prefs.length, 10);
+      assert.equal(await count(), before + 10);
+    });
+
+    test('un monto mal escrito no gasta el límite; un intento a un voluntariado que no existe, sí', async () => {
+      const lucia = await login('lucia@example.com');
+      donaciones.donationLimiter.reset(lucia.id);
+      for (let i = 0; i < 12; i++) assert.equal((await donate(lucia, { project_id: 'proj-1', amount: 1 })).status, 400);
+      for (let i = 0; i < 10; i++) assert.equal((await donate(lucia, { project_id: 'no-existe', amount: 100 })).status, 404, `intento ${i + 1}`);
+      assert.equal((await donate(lucia, { project_id: 'proj-1', amount: 100 })).status, 429);
+    });
   });
 
   describe('applyPayment(): la única transición', () => {

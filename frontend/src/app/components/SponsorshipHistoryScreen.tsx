@@ -41,6 +41,13 @@ function summary(changes: SponsorshipChange[]): string {
   return parts.join(' y ');
 }
 
+/** Por qué la lista no llega hasta la versión 1, si no llega. */
+function startNote(oldest: number, a: SponsorshipAgreement): string | null {
+  if (oldest > a.first_version) return `El historial empieza en la versión ${oldest}: los cambios anteriores no se guardaban.`;
+  if (oldest > 1) return `Empieza en la versión ${oldest}: las anteriores son de una propuesta que ${a.company_name} retiró.`;
+  return null;
+}
+
 export function SponsorshipHistoryScreen() {
   const { empresaId, projectId } = useParams();
   const { pathname } = useLocation();
@@ -83,10 +90,12 @@ export function SponsorshipHistoryScreen() {
   const party = (side: Side) => (side === 'company' ? a.company_name : a.ngo_name);
   const sideLabel = (side: Side) => (side === 'company' ? `Aporta ${a.company_name}` : `Ofrece ${a.ngo_name}`);
   const sel = versions.find(v => v.version === picked) ?? null;
-  const oldest = versions.length ? versions[versions.length - 1].version : null;
+  const note = versions.length ? startNote(versions[versions.length - 1].version, a) : null;
 
-  const listLine = (v: SponsorshipVersion) =>
-    (v.changes.length ? `${v.author_name ?? 'Una cuenta borrada'}: ${summary(v.changes)}` : v.version === 1 ? `Propuesta de ${a.company_name}` : 'Sin cambios de puntos');
+  const listLine = (v: SponsorshipVersion) => {
+    if (v.changes.length) return `${v.author_name ?? 'Una cuenta borrada'}: ${summary(v.changes)}`;
+    return v.version === a.first_version ? `Propuesta de ${a.company_name}` : 'Sin cambios de puntos';
+  };
   const acceptLine = (v: SponsorshipVersion) => {
     const who = v.accepted_by.map(x => party(x.side));
     return who.length ? `La aceptó ${who.join(' y ')}` : 'Nadie la aceptó';
@@ -116,11 +125,7 @@ export function SponsorshipHistoryScreen() {
           <p className={`${card} p-4 text-sm text-ink-muted`}>Todavía no hay versiones registradas.</p>
         ) : (
           <>
-            {oldest != null && oldest > 1 && (
-              <p className="text-[13px] text-ink-soft">
-                El historial empieza en la versión {oldest}: los cambios anteriores no se guardaban.
-              </p>
-            )}
+            {note && <p className="text-[13px] text-ink-soft">{note}</p>}
             <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)] items-start">
               <nav aria-label="Versiones" className={`${card} p-1.5`}>
                 <ol className="flex flex-col gap-0.5">
@@ -168,7 +173,7 @@ export function SponsorshipHistoryScreen() {
                   {sel.changes.length === 0 ? (
                     <div className="p-4 flex flex-col gap-3">
                       <p className="text-sm text-ink-soft">No hubo cambios de puntos en esta versión.</p>
-                      {sel.version === 1 && a.message && (
+                      {sel.version === a.first_version && a.message && (
                         <div className="p-3 rounded-xl bg-surface-soft">
                           <p className="text-xs font-bold text-ink-soft mb-1">Mensaje al proponer</p>
                           <p className="text-sm">{a.message}</p>

@@ -3,7 +3,7 @@
 // acuerdo y "Aceptar" / "Rechazar"; abajo, el historial con el estado como chip.
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { api, Patrocinio } from '../../lib/api';
+import { api, ApiError, Patrocinio } from '../../lib/api';
 import { userMessage } from '../../lib/format';
 import { SPONSORSHIP_BADGE, SPONSORSHIP_LABEL } from '../../lib/sponsorship';
 import { Avatar } from '../ui/Avatar';
@@ -22,29 +22,33 @@ export function NGOPatrocinios() {
 
   useEffect(() => { void load(); }, []);
 
+  const refresh = async () => { const { patrocinios: p } = await api.ngos.patrocinios.list(); setPatrocinios(p); };
+
   // Solo corre con la lista todavía sin cargar (al entrar y en "Reintentar"): por eso se ve el esqueleto.
   const load = async () => {
     setLoadError('');
-    try { const { patrocinios: p } = await api.ngos.patrocinios.list(); setPatrocinios(p); }
+    try { await refresh(); }
     // Antes se tragaba y se veía "Todavía no recibiste propuestas" (REVISION F9).
     catch (e) { setLoadError(userMessage(e, 'No pudimos cargar las propuestas. Revisá tu conexión.')); }
   };
 
-  const decide = async (empresaId: string, projectId: string, estado: 'aceptado' | 'rechazado') => {
-    const key = `${empresaId}-${projectId}`;
-    setDecidingKey(key);
+  // Va con la versión de la tarjeta: se acepta lo que se vio, no lo que el acuerdo diga en ese momento.
+  const decide = async (p: Patrocinio, estado: 'aceptado' | 'rechazado') => {
+    setDecidingKey(`${p.empresa_id}-${p.project_id}`);
     setActionError('');
     try {
-      const { message } = await api.ngos.patrocinios.decide(empresaId, projectId, estado);
+      const { message } = await api.ngos.patrocinios.decide(p.empresa_id, p.project_id, estado, p.version);
       // §264: si los puntos cambiaron, aceptar no cierra el acuerdo: falta la empresa. Se avisa en vez de no mostrar nada.
       setNotice(estado === 'aceptado' && message.startsWith('Aceptaste esta versión') ? message : '');
     } catch (e) {
       setActionError(userMessage(e, 'No se pudo guardar tu decisión. Revisá tu conexión y probá de nuevo.'));
+      // 409: la propuesta ya no es la que se ve (cambió, o alguien la decidió). Si no se puede traer, queda el mensaje.
+      if (e instanceof ApiError && e.status === 409) await refresh().catch(() => {});
       setDecidingKey(null);
       return;
     }
     // La decisión ya está guardada: la lista se vuelve a pedir sin vaciar la pantalla.
-    try { const { patrocinios: p } = await api.ngos.patrocinios.list(); setPatrocinios(p); }
+    try { await refresh(); }
     catch { setActionError('Tu decisión se guardó, pero no pudimos actualizar la lista. Recargá la página para verla.'); }
     finally { setDecidingKey(null); }
   };
@@ -100,11 +104,11 @@ export function NGOPatrocinios() {
                       </Link>
                       <div className="flex gap-2">
                         <Button variant="primary" className="flex-1" busy={busy} busyLabel="Guardando…"
-                          onClick={() => decide(p.empresa_id, p.project_id, 'aceptado')}>
+                          onClick={() => decide(p, 'aceptado')}>
                           Aceptar
                         </Button>
                         <Button variant="secondary" className="flex-1" disabled={busy}
-                          onClick={() => decide(p.empresa_id, p.project_id, 'rechazado')}>
+                          onClick={() => decide(p, 'rechazado')}>
                           Rechazar
                         </Button>
                       </div>

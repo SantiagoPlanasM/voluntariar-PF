@@ -3,6 +3,37 @@ require('dotenv').config();
 const db = require('../src/db');
 const { connectionMessage } = require('../src/lib/dbErrors');
 
+// Un pago de Mercado Pago acredita una sola fila de `donaciones`: con dos avisos del mismo pago a la vez, la base deja
+// entrar a uno (los NULL no chocan). Si ya hubiera pagos repetidos, el índice no se puede crear: se dice cuáles son y se
+// sigue, porque sin migración no arranca la API. Se vuelve a intentar en cada corrida.
+async function createPaymentIndex() {
+  const repeated = await db.all(
+    `SELECT external_payment_id AS pago, COUNT(*) AS filas FROM donaciones WHERE external_payment_id IS NOT NULL
+     GROUP BY external_payment_id HAVING COUNT(*) > 1 ORDER BY external_payment_id`);
+  if (repeated.length > 0) {
+    console.warn('  ⚠️  Falta el índice idx_donaciones_pago: hay pagos en más de una donación. Dejá una fila de cada uno y volvé a migrar: '
+      + repeated.map((r) => `${r.pago} (${r.filas} filas)`).join(', '));
+    return;
+  }
+  await db.query('CREATE UNIQUE INDEX IF NOT EXISTS idx_donaciones_pago ON donaciones(external_payment_id)');
+  console.log('  ✅ Índice: idx_donaciones_pago');
+}
+
+// Quien donó puede borrar su cuenta: la donación queda, con `user_id` en NULL. Es plata de una ONG: explica lo recaudado,
+// y una devolución que llegue después tiene que poder restar. Una base de antes de 2026-12-23 la borraba con la cuenta.
+// Es la única restricción que se cambia en vez de agregarse (excepción a la regla 12, decisión del dueño). Va en un solo
+// ALTER, para que no quede a medias, y solo si hace falta.
+async function keepDonationsWithoutUser() {
+  const old = await db.get(
+    `SELECT quote_ident(conname) AS name FROM pg_constraint
+     WHERE contype = 'f' AND conrelid = 'donaciones'::regclass AND confrelid = 'users'::regclass AND confdeltype <> 'n'`);
+  if (!old) return;
+  await db.query(
+    `ALTER TABLE donaciones ALTER COLUMN user_id DROP NOT NULL, DROP CONSTRAINT ${old.name},
+       ADD FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL`);
+  console.log('  ✅ Donaciones: quedan aunque se borre la cuenta de quien donó');
+}
+
 async function migrate() {
   console.log('🔧 Ejecutando migraciones...');
 
@@ -185,7 +216,7 @@ async function migrate() {
     // ── 13. DONACIONES ────────────────────────────────────────────────────
     `CREATE TABLE IF NOT EXISTS donaciones (
       id              ${UUID_PK},
-      user_id         TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      user_id         TEXT REFERENCES users(id) ON DELETE SET NULL,
       project_id      TEXT REFERENCES projects(id) ON DELETE SET NULL,
       ngo_id          TEXT REFERENCES ngos(id) ON DELETE SET NULL,
       monto           REAL NOT NULL CHECK(monto > 0),
@@ -488,6 +519,9 @@ async function migrate() {
   // la que se creó la preferencia. NULL = cobrada con la cuenta de la aplicación (donaciones de antes de §217). La
   // conciliación y el webhook solo aceptan un pago leído con ESA misma cuenta.
   await addColumnIfNotExists('donaciones', 'cobrador_mp_user_id', 'TEXT');
+  // Agregada 2026-12-22 (dos pagos aprobados de la misma donación): cada pago tiene su fila. NULL = la donación que creó
+  // la persona; en las demás, a cuál corresponde ese otro pago.
+  await addColumnIfNotExists('donaciones', 'donacion_original_id', 'TEXT REFERENCES donaciones(id) ON DELETE SET NULL');
   // Agregadas 2026-10-29 (entrevistas, PROJECT_ANALYSIS.md §261, docs/archivo/PLAN_ENTREVISTAS.md): una entrevista es una
   // reunión atada a una postulación. Cancelar la postulación la borra (DELETE), y con ella sus entrevistas.
   await addColumnIfNotExists('reuniones', 'enrollment_id', 'TEXT REFERENCES enrollments(id) ON DELETE CASCADE');
@@ -592,6 +626,15 @@ async function migrate() {
       created_at  ${NOW},
       FOREIGN KEY (empresa_id, project_id) REFERENCES empresa_voluntariados(empresa_id, project_id) ON DELETE CASCADE
     )`);
+  // 2026-12-22: hasta qué versión llegó la última propuesta que la empresa retiró de cada voluntariado (retirar borra el
+  // acuerdo con todo lo suyo). La propuesta siguiente sigue desde ahí: con un número repetido, la ONG que tenía abierta la
+  // retirada aceptaría la nueva sin haberla visto.
+  await db.query(`CREATE TABLE IF NOT EXISTS patrocinio_retiros (
+      empresa_id  TEXT NOT NULL REFERENCES empresas(id) ON DELETE CASCADE,
+      project_id  TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      version     INTEGER NOT NULL,
+      PRIMARY KEY (empresa_id, project_id)
+    )`);
   // §293 (2026-10-30, docs/PLAN_EQUIPOS.md): el equipo de la ONG. Un usuario voluntario es miembro de una o varias ONG,
   // con un rol en cada una; cuenta solo si aceptó la invitación (estado 'activo'). La cuenta dueña sigue siendo
   // ngos.user_id: acá no está. Quién puede qué lo responde src/lib/ngoAccess.js.
@@ -693,6 +736,7 @@ async function migrate() {
     `CREATE INDEX IF NOT EXISTS idx_donaciones_user    ON donaciones(user_id)`,
     `CREATE INDEX IF NOT EXISTS idx_donaciones_project ON donaciones(project_id)`,
     `CREATE INDEX IF NOT EXISTS idx_donaciones_external ON donaciones(external_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_donaciones_original ON donaciones(donacion_original_id)`,
     // Reuniones
     `CREATE INDEX IF NOT EXISTS idx_reuniones_project  ON reuniones(project_id)`,
     `CREATE INDEX IF NOT EXISTS idx_reuniones_user     ON reuniones(user_id)`,
@@ -726,6 +770,9 @@ async function migrate() {
     const match = idx.match(/INDEX IF NOT EXISTS (\w+)/i);
     console.log(`  ✅ Índice: ${match ? match[1] : '?'}`);
   }
+
+  await createPaymentIndex();
+  await keepDonationsWithoutUser();
 
   // ── Datos base (categorías y roles predefinidos) ───────────────────────────
   console.log('\n🌱 Insertando datos base...');

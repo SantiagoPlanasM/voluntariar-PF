@@ -90,3 +90,12 @@
 - **Quien invita a un equipo ve solo el mail que escribió** hasta que la persona acepta.
 - **Cloudinary:** al cambiar la foto de perfil o borrar la cuenta se borra el archivo anterior, por el id guardado al subirlo. Las subidas antes de este cambio no lo tienen y quedan.
 - **⚠️ NO verificado:** el botón real de Google con la política, y una foto sacada con un celular de verdad.
+
+## 375. Pagos repetidos, acuerdos sin sorpresas y perfiles que se guardan enteros
+
+- **Cada pago aprobado queda registrado y suma una vez:** si Mercado Pago cobra dos veces la misma donación, el segundo va en otra fila (`donacion_original_id`) y la ONG recibe "Posible pago doble". Lo asegura un índice único por pago; con repetidos viejos, `migrate.js` dice cuáles son y sigue.
+- **Se acepta la versión que se está viendo:** la lista manda el número de versión, y volver a proponer después de retirar sigue la numeración (`patrocinio_retiros`). Lo mismo con el admin y los documentos de una ONG (`submitted_at`).
+- **Un patrocinio se propone y se acepta solo con el voluntariado activo.**
+- **Al borrar la cuenta, sus donaciones quedan sin nombre** (decisión del 22/12): lo recaudado no puede cambiar porque alguien se vaya. Es el único cambio de una restricción que ya existía: `migrate.js` lo hace una sola vez.
+- **Los montos van de 0,01 a mil millones** (`moneyError`): las columnas son `REAL` y lo que no entra daba 500. Pasarlas a un tipo exacto quedó afuera (22/12).
+- **⚠️ NO verificado:** que Mercado Pago deje pagar dos veces la misma preferencia; se probó qué hace la app si pasa.

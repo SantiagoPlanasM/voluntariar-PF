@@ -8,7 +8,8 @@
 //  - "Aprobar" pregunta antes; si confirma, la fila queda "Validada" y sin botones; si no, nada;
 //  - "Rechazar" pide el motivo (de 10 a 500, como el backend): corto → el error y no sale nada; bien → la fila queda
 //    "Rechazada" con el motivo;
-//  - si la decisión falla (p. ej. 409: otro admin ya decidió), el mensaje y la fila sigue igual.
+//  - la decisión va con el envío que muestra la fila. Con un 409 (la ONG volvió a enviar, u otro admin ya decidió), el
+//    mensaje queda en la fila y la fila pasa a mostrar lo que hay ahora; con otro error, sigue igual.
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
@@ -147,7 +148,7 @@ describe('<AdminValidations />: decidir', () => {
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent('¿Validar Manos Unidas?');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Validar' }));
-    await waitFor(() => expect(approve).toHaveBeenCalledWith('v1'));
+    await waitFor(() => expect(approve).toHaveBeenCalledWith(item()));
     expect(await within(row('Manos Unidas')).findByText('Validada')).toBeInTheDocument();
     expect(within(row('Manos Unidas')).queryByRole('button', { name: 'Aprobar' })).not.toBeInTheDocument();
     expect(within(row('Manos Unidas')).queryByRole('button', { name: 'Rechazar' })).not.toBeInTheDocument();
@@ -179,7 +180,7 @@ describe('<AdminValidations />: decidir', () => {
     expect(reject).not.toHaveBeenCalled();
     fireEvent.change(reason, { target: { value: '  Falta la firma del estatuto  ' } });
     fireEvent.click(within(r).getByRole('button', { name: 'Confirmar rechazo' }));
-    await waitFor(() => expect(reject).toHaveBeenCalledWith('v1', 'Falta la firma del estatuto'));
+    await waitFor(() => expect(reject).toHaveBeenCalledWith(item(), 'Falta la firma del estatuto'));
     expect(await within(row('Manos Unidas')).findByText('Rechazada')).toBeInTheDocument();
     expect(row('Manos Unidas')).toHaveTextContent('Falta la firma del estatuto');
     expect(within(row('Manos Unidas')).queryByLabelText('Motivo del rechazo')).not.toBeInTheDocument();
@@ -207,15 +208,59 @@ describe('<AdminValidations />: decidir', () => {
     expect(within(r).getByText('10/500')).toBeInTheDocument();
   });
 
-  test('si la decisión falla (otro admin ya decidió): el mensaje y la fila sigue en revisión', async () => {
-    lists([item()]);
+  const approveIt = async () => {
+    fireEvent.click(within(await screen.findByRole('article', { name: 'Manos Unidas' })).getByRole('button', { name: 'Aprobar' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Validar' }));
+    return within(row('Manos Unidas')).findByRole('alert');
+  };
+  const RESENT = 'La ONG volvió a enviar los documentos. Revisá los nuevos antes de decidir.';
+
+  test('si la ONG volvió a enviar: el mensaje, la fila con lo nuevo, y la próxima decisión va con el envío nuevo', async () => {
+    const other = item({ id: 'v2', ngo_name: 'Otra ONG' });
+    const resent = item({ cuit: '30-70000000-7', submitted_at: '2026-11-12T09:30:00.250Z' });
+    const list = vi.spyOn(api.admin.validations, 'list').mockResolvedValueOnce({ validations: [item(), other] }).mockResolvedValue({ validations: [other, resent] });
+    const approve = vi.spyOn(api.admin.validations, 'approve').mockRejectedValue(new ApiError(RESENT, 409));
+    mount();
+    expect(await approveIt()).toHaveTextContent(RESENT);
+    const r = row('Manos Unidas');
+    await waitFor(() => expect(r).toHaveTextContent('30-70000000-7'));
+    expect(list).toHaveBeenLastCalledWith(true);
+    expect(within(r).getByRole('alert')).toHaveTextContent(RESENT);
+    expect(row('Otra ONG')).toHaveTextContent('30-71234567-1');
+    await waitFor(() => expect(within(r).getByRole('button', { name: 'Aprobar' })).toBeEnabled());
+    await approveIt();
+    expect(approve).toHaveBeenLastCalledWith(resent);
+  });
+
+  test('si otro admin ya decidió: el mensaje, y la fila muestra la decisión, sin botones', async () => {
+    vi.spyOn(api.admin.validations, 'list').mockResolvedValueOnce({ validations: [item()] })
+      .mockResolvedValue({ validations: [item({ status: 'rejected', reason: 'Falta la firma del estatuto' })] });
     vi.spyOn(api.admin.validations, 'approve').mockRejectedValue(new ApiError('Esa validación ya no está en revisión', 409));
     mount();
-    const r = await screen.findByRole('article', { name: 'Manos Unidas' });
-    fireEvent.click(within(r).getByRole('button', { name: 'Aprobar' }));
-    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Validar' }));
-    expect(await within(r).findByRole('alert')).toHaveTextContent('Esa validación ya no está en revisión');
+    expect(await approveIt()).toHaveTextContent('Esa validación ya no está en revisión');
+    const r = row('Manos Unidas');
+    expect(await within(r).findByText('Rechazada')).toBeInTheDocument();
+    expect(r).toHaveTextContent('Falta la firma del estatuto');
+    expect(within(r).queryByRole('button', { name: 'Aprobar' })).not.toBeInTheDocument();
+  });
+
+  test('si no se puede traer lo nuevo, queda el mensaje y se puede volver a intentar', async () => {
+    vi.spyOn(api.admin.validations, 'list').mockResolvedValueOnce({ validations: [item()] }).mockRejectedValue(new ApiError('Error', 500));
+    vi.spyOn(api.admin.validations, 'approve').mockRejectedValue(new ApiError(RESENT, 409));
+    mount();
+    expect(await approveIt()).toHaveTextContent(RESENT);
+    await waitFor(() => expect(within(row('Manos Unidas')).getByRole('button', { name: 'Aprobar' })).toBeEnabled());
+    expect(within(row('Manos Unidas')).getByRole('alert')).toHaveTextContent(RESENT);
+  });
+
+  test('con otro error, el mensaje y la fila sigue igual, sin pedir la lista de nuevo', async () => {
+    const list = lists([item()]);
+    vi.spyOn(api.admin.validations, 'approve').mockRejectedValue(new ApiError('Error al guardar la decisión', 500));
+    mount();
+    expect(await approveIt()).toHaveTextContent('Error al guardar la decisión');
+    const r = row('Manos Unidas');
+    await waitFor(() => expect(within(r).getByRole('button', { name: 'Aprobar' })).toBeEnabled());
     expect(within(r).getByText('En revisión')).toBeInTheDocument();
-    expect(within(r).getByRole('button', { name: 'Aprobar' })).toBeEnabled();
+    expect(list).toHaveBeenCalledTimes(1);
   });
 });

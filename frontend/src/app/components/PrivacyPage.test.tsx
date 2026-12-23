@@ -89,6 +89,14 @@ describe('<PrivacyPage />', () => {
     expect(within(rights).getByText(/Borrar mi cuenta/)).toBeInTheDocument();
   });
 
+  test('al borrar la cuenta queda el registro de las donaciones, sin la cuenta: qué, y por qué', () => {
+    mount();
+    const howLong = screen.getByRole('region', { name: 'Cuánto tiempo los guardamos' });
+    expect(howLong).toHaveTextContent(/De tus donaciones queda el registro del pago \(monto, fecha, proyecto y número de operación\), ya sin tu cuenta/);
+    expect(within(screen.getByRole('region', { name: 'Tus derechos' })).getByText('"Borrar mi cuenta"').closest('li'))
+      .toHaveTextContent(/se borra todo menos el registro de tus donaciones/);
+  });
+
   test('es honesta sobre los límites de la demo: pagos de prueba, emails al equipo y fotos viejas que pueden quedar', () => {
     mount();
     const lim = screen.getByRole('region', { name: 'Limitaciones de esta demo' });

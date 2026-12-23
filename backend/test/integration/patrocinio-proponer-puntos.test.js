@@ -29,6 +29,7 @@ async function login(email) {
   return r.body.token;
 }
 async function proyectoNuevo() {
+  require('../../src/routes/empresas').proposalLimiter.reset('user-comp-1');   // acá se propone más de 20 veces por hora
   const title = `Proponer con puntos ${++seq}`;
   const p = await call('/api/projects', {
     token: ngo1, method: 'POST',
@@ -154,6 +155,7 @@ describe('Proponer un patrocinio con puntos', () => {
       ['dinero sin monto', [{ type: 'money', detail: 'Plata' }], 'Un punto de dinero necesita un monto mayor a 0'],
       ['dinero con monto 0', [{ type: 'money', detail: 'Plata', amount: 0 }], 'Un punto de dinero necesita un monto mayor a 0'],
       ['monto de más', [{ type: 'money', detail: 'Plata', amount: 1e9 + 1 }], 'El monto puede ser hasta 1.000.000.000'],
+      ['monto de menos de un centavo', [{ type: 'money', detail: 'Plata', amount: 1e-50 }], 'Un punto de dinero necesita un monto mayor a 0'],
       ['monto en un punto que no es de dinero', [{ type: 'supplies', detail: 'Bolsas', amount: 10 }], 'Solo un punto de dinero lleva monto'],
       ['el segundo punto inválido', [insumo('Bolsas'), { type: 'money', detail: 'Plata' }], 'Un punto de dinero necesita un monto mayor a 0'],
     ];

@@ -27,6 +27,7 @@ const base = (over: Partial<SponsorshipAgreement> = {}): SponsorshipAgreement =>
   status: 'propuesto', version: 3, message: 'Queremos ayudar', my_side: 'company',
   accepted: { company: false, ngo: true },
   accepted_versions: { company: 2, ngo: 3 }, accepted_at: { company: null, ngo: '2026-10-29T11:00:00.000Z' },   // §324
+  first_version: 1,
   points: [
     { id: 'pt1', side: 'company', type: 'money', detail: 'Aporte para materiales', amount: 200000, created_at: '', updated_at: '',
       created_by_name: 'Laura', edited_by_name: null, edited_at: null },
