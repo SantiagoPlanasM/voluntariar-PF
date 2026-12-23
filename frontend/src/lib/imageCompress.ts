@@ -13,7 +13,7 @@ export const MAX_SIDE = 1600;                       // lado mayor de la foto ya 
 export const JPEG_QUALITY = 0.82;
 export const MAX_UPLOAD_BYTES = 8_000_000;    // mismo tope que el servidor (HTTP 413 si lo supera; §232)
 export const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-const SKIP_IF_SMALLER_THAN = 1.5 * 1024 * 1024;     // una foto chica y liviana no se recomprime
+const SKIP_IF_SMALLER_THAN = 1.5 * 1024 * 1024;     // un PNG o un WebP chico y liviano no se recomprime
 
 /** Tamaño final: mantiene la proporción, el lado mayor no pasa de `max` y NUNCA agranda. */
 export function fitWithin(width: number, height: number, max: number): { width: number; height: number } {
@@ -35,7 +35,8 @@ const browserDeps: CompressDeps = {
 };
 
 /**
- * Devuelve la foto lista para subir. Si no hace falta tocarla (chica y liviana) devuelve el MISMO archivo.
+ * Devuelve la foto lista para subir. Un JPEG sale siempre recodificado: el original lleva los datos de la cámara, entre ellos el
+ * lugar donde se sacó. Un PNG o un WebP que no hace falta tocar (chico y liviano) es el MISMO archivo.
  * Lanza un Error con un mensaje pensado para mostrárselo al usuario tal cual.
  */
 export async function compressImage(file: File, deps: CompressDeps = browserDeps): Promise<File> {
@@ -54,8 +55,9 @@ export async function compressImage(file: File, deps: CompressDeps = browserDeps
     const target = fitWithin(bitmap.width, bitmap.height, MAX_SIDE);
     const resized = target.width !== bitmap.width || target.height !== bitmap.height;
 
-    // Chica en píxeles y liviana: recomprimirla solo le restaría calidad.
-    if (!resized && file.size <= SKIP_IF_SMALLER_THAN) return file;
+    // Suele ser un logo: recomprimirlo solo le restaría calidad, y la transparencia.
+    const canKeep = !resized && file.type !== 'image/jpeg';
+    if (canKeep && file.size <= SKIP_IF_SMALLER_THAN) return file;
 
     const canvas = deps.makeCanvas();
     canvas.width = target.width;
@@ -72,7 +74,7 @@ export async function compressImage(file: File, deps: CompressDeps = browserDeps
     if (!blob) throw new Error('No pudimos procesar esa foto');
 
     // Si no se redujo y recomprimir dejó algo más grande, el original era mejor.
-    if (!resized && blob.size >= file.size) return file;
+    if (canKeep && blob.size >= file.size) return file;
 
     if (blob.size > MAX_UPLOAD_BYTES) {
       throw new Error('La foto pesa demasiado. Probá con una de menor tamaño.');

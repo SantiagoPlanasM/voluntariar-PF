@@ -1,8 +1,8 @@
 // test/integration/error-handler.test.js
 //
 // Errores que llegan al manejador global de Express (REVISION.md B3). Antes respondía SIEMPRE 500 con
-// err.message: un JSON roto daba `500 {"error":"Unexpected end of JSON input"}`, un cuerpo de más de
-// 5 MB también 500, y el rechazo de CORS filtraba `CORS: origen no permitido → <origen>`. Son errores
+// err.message: un JSON roto daba `500 {"error":"Unexpected end of JSON input"}`, un cuerpo demasiado
+// grande también 500, y el rechazo de CORS filtraba `CORS: origen no permitido → <origen>`. Son errores
 // del cliente: van con su código (400/413/415/403) y un mensaje fijo en español (regla 19).
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -40,12 +40,25 @@ describe('Manejador global de errores', () => {
     assert.match(r.body.error, /JSON válido/);
   });
 
-  test('cuerpo de más de 5 MB → 413 con mensaje en español', async () => {
-    const big = JSON.stringify({ x: 'a'.repeat(5 * 1024 * 1024 + 10) });
+  test('cuerpo de más de 100 KB → 413 con mensaje en español', async () => {
+    const big = JSON.stringify({ x: 'a'.repeat(100 * 1024) });
     const r = await raw('/api/auth/login', { headers: { 'Content-Type': 'application/json' }, body: big });
     assert.equal(r.status, 413);
     isFriendly(r.body.error);
-    assert.match(r.body.error, /5 MB/, 'dice cuál es el límite');
+    assert.match(r.body.error, /100 KB/, 'dice cuál es el límite');
+  });
+
+  test('el pedido más grande que arma la app entra: 60 cambios de un acuerdo, de 300 caracteres', async () => {
+    const changes = Array.from({ length: 60 }, () => ({ action: 'edit', point_id: '3f0c9a1e-6f0b-4b52-9d6e-0a1b2c3d4e5f', type: 'money', detail: '€'.repeat(300), amount: 1e9 }));
+    const r = await raw('/api/auth/login', { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version: 1, changes }) });
+    assert.equal(r.status, 400, 'lo rechaza el login, que no es para esto, y no el tamaño');
+  });
+
+  test('solo se leen cuerpos JSON: un formulario llega vacío', async () => {
+    const form = await raw('/api/auth/login', {
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'email=nadie@example.com&password=Password1',
+    });
+    assert.equal(form.status, 400);
   });
 
   test('charset no soportado → 415 con mensaje en español', async () => {

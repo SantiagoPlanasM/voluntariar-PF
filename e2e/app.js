@@ -36,14 +36,18 @@ const test = base.extend({
   /** abrir() da una pestaña sin sesión; abrir('maria'), una con la sesión de esa cuenta ya iniciada. */
   abrir: async ({ browser, request }, use) => {
     const navegadores = [];
+    const bloqueos = [];
     await use(async (quien) => {
       const navegador = await browser.newContext({ storageState: quien ? await sesion(request, quien) : undefined });
       navegadores.push(navegador);
       // Sin fotos ni mapas de otros sitios: una prueba no puede fallar porque uno de esos anda lento.
       await navegador.route((url) => ![WEB, API].includes(url.origin), (pedido) => pedido.abort());
+      // Lo que frena la política del sitio (frontend/nginx.conf) no le llega a la app como un error: queda solo en la consola.
+      navegador.on('console', (aviso) => aviso.text().includes('Content Security Policy') && bloqueos.push(aviso.text()));
       return navegador.newPage();
     });
     await Promise.all(navegadores.map((n) => n.close()));
+    expect(bloqueos, 'la política del sitio bloqueó algo que la app usa').toEqual([]);
   },
 
   /** publicar({ ... }) crea, por la API, un voluntariado de la ONG de prueba con un título que no se repite. */

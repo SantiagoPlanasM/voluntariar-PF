@@ -7,7 +7,8 @@ const { randomBytes } = require('node:crypto');
 const db = require('../db');
 const { requireAuth, signToken } = require('../middleware/auth');
 const { closeLiveChannels } = require('../lib/sessions');
-const { createLimiter } = require('../lib/rateLimit');
+const { createLimiter, countFailures } = require('../lib/rateLimit');
+const { clientIp } = require('../lib/clientIp');
 const email = require('../lib/email');       // por propiedad (email.sendEmail), para poder reemplazarlo en tests
 const { passwordResetEmail, passwordChangedEmail } = require('../lib/emailTemplates');
 const { forLog } = require('../lib/logSafe');   // S5145 (§202)
@@ -37,22 +38,21 @@ router.put('/me/password', requireAuth, async (req, res) => {
     const { current_password, new_password } = req.body || {};
     if (typeof current_password !== 'string' || typeof new_password !== 'string' || !current_password)
       return res.status(400).json({ error: 'Contraseña actual y nueva requeridas' });
-    const wait = PASSWORD_FAILS_PER_USER.blocked(req.user.id);
+    const { wait, value: user } = await countFailures([[PASSWORD_FAILS_PER_USER, req.user.id]], async () => {
+      const row = await db.get('SELECT password, name, email FROM users WHERE id=$1', [req.user.id]);
+      return row && (await bcrypt.compare(current_password, row.password)) ? row : null;
+    });
     if (wait) return tooMany(res, wait);
-
-    const user = await db.get('SELECT password, name, email FROM users WHERE id=$1', [req.user.id]);
-    if (!user || !(await bcrypt.compare(current_password, user.password))) {
-      PASSWORD_FAILS_PER_USER.hit(req.user.id);
-      return res.status(400).json({ error: 'La contraseña actual no es correcta' });
-    }
+    if (!user) return res.status(400).json({ error: 'La contraseña actual no es correcta' });
     const passErr = validatePassword(new_password);
     if (passErr) return res.status(400).json({ error: passErr });
     if (new_password === current_password)
       return res.status(400).json({ error: 'La nueva contraseña tiene que ser distinta de la actual' });
 
-    // §358: cierra las demás sesiones (lib/sessions.js); esta sigue con el token nuevo de la respuesta.
-    const desde = Date.now();
-    await db.run('UPDATE users SET password=$1, sesiones_desde=$3 WHERE id=$2', [await bcrypt.hash(new_password, 10), req.user.id, desde]);
+    // §358: cierra las demás sesiones (lib/sessions.js); esta sigue con el token nuevo de la respuesta. La hora se toma después del
+    // hash, que tarda: quien entró con la contraseña anterior mientras tanto también queda afuera.
+    const hashed = await bcrypt.hash(new_password, 10);
+    await db.run('UPDATE users SET password=$1, sesiones_desde=$3 WHERE id=$2', [hashed, req.user.id, Date.now()]);
     await closeLiveChannels(req.user.id);
     PASSWORD_FAILS_PER_USER.reset(req.user.id);
     const token = signToken({ id: req.user.id, email: user.email, role: req.user.role, name: user.name }, { via: req.user.via });
@@ -105,14 +105,15 @@ router.post('/forgot-password', async (req, res) => {
       return res.status(503).json({ error: 'No podemos mandar emails por el momento, así que no se puede recuperar la contraseña.' });
     }
     const normEmail = raw.trim().toLowerCase();
-    const waitIp = RESETS_PER_IP.blocked(req.ip);
+    const ip = clientIp(req);
+    const waitIp = RESETS_PER_IP.blocked(ip);
     if (waitIp) return tooMany(res, waitIp);
     const waitEmail = RESETS_PER_EMAIL.blocked(normEmail);
     if (waitEmail) {
       res.set('Retry-After', String(waitEmail));
       return res.status(429).json({ error: 'Pediste recuperar la contraseña muchas veces seguidas. Esperá un rato.' });
     }
-    RESETS_PER_IP.hit(req.ip);
+    RESETS_PER_IP.hit(ip);
     RESETS_PER_EMAIL.hit(normEmail);
 
     res.json({ sent: true });

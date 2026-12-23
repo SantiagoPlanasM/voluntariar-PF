@@ -35,8 +35,9 @@
 Notación: `FK→tabla` con su `ON DELETE` (CASCADE si no se dice otra cosa). Todas tienen `created_at`; las marcadas con `upd` tienen también `updated_at`.
 
 ### Usuarios y perfiles
-- **`users`** (upd): id · name NOT NULL · email NOT NULL UNIQUE · password (hash bcrypt) · role (`volunteer`/`ngo`/`company`, default `volunteer`) · avatar · bio · location · google_sub (UNIQUE, NULL sin Google; §314) · sesiones_desde (BIGINT, ms; los tokens emitidos antes no valen; NULL = nunca se cerraron; §358).
+- **`users`** (upd): id · name NOT NULL · email NOT NULL UNIQUE · password (hash bcrypt) · role (`volunteer`/`ngo`/`company`, default `volunteer`) · avatar · avatar_provider_id · bio · location · google_sub (UNIQUE, NULL sin Google; §314) · sesiones_desde (BIGINT, ms; los tokens emitidos antes no valen; NULL = nunca se cerraron; §358).
   - `avatar` es **la foto de la persona**: la usan el chat, Momentos y comentarios. La escriben `PUT /api/auth/me` y `/me/photo`.
+  - `avatar_provider_id`: id de Cloudinary de esa foto si se subió acá, para borrarla cuando deja de usarse (`lib/avatar.js`). NULL si es una URL o si se subió antes de que existiera la columna (2026-12-23). Nunca sale en la API.
 - **`voluntarios`** (upd): id · user_id UNIQUE FK→users · nombre · apellido · descripcion · ubicacion · foto_perfil · banner · cv_url · followers.
   - **`cv_url` guarda el `public_id` de un PDF privado de Cloudinary, no una URL.** Ninguna respuesta lo expone.
   - `foto_perfil` es una copia del registro que nada actualiza; la foto real es `users.avatar`.
@@ -120,7 +121,7 @@ Notación: `FK→tabla` con su `ON DELETE` (CASCADE si no se dice otra cosa). To
 
 - **Todo es borrado físico en cascada,** sin soft-delete. Borrar un `user` elimina su perfil, sus proyectos (si es ONG, con sus postulaciones, comentarios, KPIs, etc.), sus postulaciones, mensajes, avisos, seguimientos y Momentos.
 - **Excepciones con `SET NULL`:** `donaciones.project_id` y `.ngo_id`, `reuniones.empleado_id`, `ngo_validaciones.revisado_por`, y los `autor_id` / `invitado_por`.
-- **Archivos de Cloudinary:** la base no los borra. Lo hacen las rutas: borrar un voluntariado borra su foto y las de sus Momentos; borrar la cuenta borra el CV, los Momentos y, si es ONG, las fotos de sus voluntariados y los PDF de su validación. Las fotos de perfil anteriores quedan.
+- **Archivos de Cloudinary:** la base no los borra. Lo hacen las rutas: borrar un voluntariado borra su foto y las de sus Momentos; borrar la cuenta borra el CV, su foto de perfil, los Momentos y, si es ONG, las fotos de sus voluntariados y los PDF de su validación; cambiar la foto de perfil borra la anterior. Las de perfil subidas antes de `avatar_provider_id` quedan.
 
 ## 4. Índices (43)
 

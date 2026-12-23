@@ -21,7 +21,8 @@ const googleAuth = require('../lib/googleAuth');
 const { signToken } = require('../middleware/auth');
 const { closeLiveChannels } = require('../lib/sessions');
 const { isUniqueViolation } = require('../lib/dbErrors');
-const { createLimiter } = require('../lib/rateLimit');
+const { createLimiter, take } = require('../lib/rateLimit');
+const { clientIp } = require('../lib/clientIp');
 const { tooMany } = require('../lib/authCommon');
 const { validateSignup, createAccount } = require('../lib/accounts');
 
@@ -43,9 +44,8 @@ const session = (user) => ({
 
 // Límite, configuración y verificación, comunes a las dos rutas. Si responde, devuelve null.
 async function verified(req, res) {
-  const wait = GOOGLE_PER_IP.blocked(req.ip);
+  const { wait } = take([GOOGLE_PER_IP, clientIp(req)]);
   if (wait) { tooMany(res, wait); return null; }
-  GOOGLE_PER_IP.hit(req.ip);
   if (!googleAuth.isConfigured()) { res.status(503).json({ error: NOT_AVAILABLE }); return null; }
   let google;
   try {
@@ -81,10 +81,11 @@ router.post('/google', async (req, res) => {
         // §358: la contraseña anterior deja de servir. El registro con contraseña no verifica el mail: si lo hizo otra
         // persona antes que el dueño, sin esto los dos compartirían la cuenta. El dueño puede crear una nueva con
         // "Olvidé mi contraseña" (llega a su mail). Mismo hash inservible que /google/register.
-        // También se cierran sus sesiones abiertas (lib/sessions.js): la del intruso no puede seguir hasta que venza.
-        const desde = Date.now();
+        // También se cierran sus sesiones abiertas (lib/sessions.js): la del intruso no puede seguir hasta que venza. La hora se
+        // toma después del hash, que tarda, para que alcance a las que se abrieron mientras tanto.
+        const password = await unusablePassword();
         const upd = await db.run('UPDATE users SET google_sub=$1, password=$3, sesiones_desde=$4 WHERE id=$2 AND google_sub IS NULL',
-          [google.sub, byEmail.id, await unusablePassword(), desde]);
+          [google.sub, byEmail.id, password, Date.now()]);
         if (upd.changes === 1) await closeLiveChannels(byEmail.id);
         else {
           const now = await db.get('SELECT google_sub FROM users WHERE id=$1', [byEmail.id]);

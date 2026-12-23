@@ -21,7 +21,7 @@ vi.mock('../../lib/api', async () => {
     follows: { ...actual.api.follows, volunteerFollowStatus: vi.fn().mockResolvedValue({ following: false }) },
     voluntarios: { ...actual.api.voluntarios, getProfile: vi.fn().mockResolvedValue({
       volunteer: { id: 'user-55', name: 'Ana', avatar: null, bio: '', location: '', followers: 0, following_count: 0 },
-      habilidades: [], stats: { total_enrollments: 3, approved_enrollments: 3, total_horas: 14 },
+      habilidades: [], stats: { approved_enrollments: 3, total_horas: 14 },
       participaciones: [
         part({ enrollment_id: 'e1', project_id: 'p1', titulo: 'Huerta', project_status: 'completed', horas_realizadas: 12, ngo_verified: true }),
         part({ enrollment_id: 'e2', project_id: 'p2', titulo: 'Colecta', project_status: 'cancelled', horas_realizadas: 2, ngo_verified: false }),

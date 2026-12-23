@@ -80,3 +80,13 @@
 - **Orden de bloqueo, para no trabarse:** aprobar toma la postulación y después el voluntariado; editar toma el voluntariado (`FOR UPDATE`) y después sus roles y entrevistas, nunca una postulación; postularse y agendar esperan al voluntariado con `FOR KEY SHARE`.
 - **30 postulaciones por hora y por cuenta:** cada una le manda un mail a la ONG.
 - **⚠️ NO verificado:** un mail y un push reales, un celular y una cancelación con cientos de inscriptos: los mails salen de a uno después de responder, y si la API se reinicia en ese rato, los que falten no salen.
+
+## 374. Sesiones, topes, cabeceras y datos de las personas
+
+- **Una cuenta borrada deja de tener sesión en el momento** (API y chat). Si la borran mientras la ONG la acepta o la rechaza, los cupos quedan bien: se bloquea primero la cuenta, después sus postulaciones y al final los voluntariados.
+- **Los topes cuentan antes de esperar nada** (`take` y `countFailures`, en `lib/rateLimit.js`): contando después, varios pedidos juntos pasaban todos.
+- **Topes por dirección en Render** (`lib/clientIp.js`): se usa la que agrega Cloudflare en `CF-Connecting-IP`. Comprobado en producción: un pedido que ya la trae recibe 403. ⚠️ Falta confirmar que Render nos la pase; si no, se usa `req.ip`, como antes.
+- **Política de contenido (CSP):** activa en la imagen de Docker (61 pantallas sin bloqueos, y el end to end falla si algo se bloquea). En producción va en modo aviso hasta probar ahí el botón de Google.
+- **Quien invita a un equipo ve solo el mail que escribió** hasta que la persona acepta.
+- **Cloudinary:** al cambiar la foto de perfil o borrar la cuenta se borra el archivo anterior, por el id guardado al subirlo. Las subidas antes de este cambio no lo tienen y quedan.
+- **⚠️ NO verificado:** el botón real de Google con la política, y una foto sacada con un celular de verdad.

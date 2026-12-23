@@ -8,8 +8,9 @@
 **Convenciones comunes**
 - **Altas:** id con `crypto.randomUUID()`, insertar y releer por id (regla 23).
 - **Respuestas:** pasan por las listas blancas `fmt`/`fmtNgo`/`fmtEmpresa` (regla 8).
+- **Cuerpo:** solo JSON, de hasta 100 KB (**413**); los archivos van por multipart, con su propio límite.
 - **Textos libres:** `checkText` (`lib/inputs.js`). Si no es texto → 400 "<Campo> tiene que ser un texto"; si se pasa del largo → 400 "<Campo> puede tener hasta N caracteres".
-- **Límites de frecuencia:** en memoria y por proceso (`lib/rateLimit.js`); responden **429** con `Retry-After`.
+- **Límites de frecuencia:** en memoria y por proceso (`lib/rateLimit.js`); responden **429** con `Retry-After`. Valen también para pedidos simultáneos: cada intento se cuenta antes de mirar la base y, donde solo cuentan los fallidos, se descuenta si salió bien. Los que son por IP usan `lib/clientIp.js`.
 - **Fotos:** JPEG, PNG o WebP de hasta 8.000.000 bytes, validadas por la cabecera real.
 - **Orden de rutas:** en `projects.js`, toda ruta sin parámetro (como `/recommended`) va antes de `/:id`.
 
@@ -51,9 +52,9 @@
 | GET, POST · DELETE | `/api/empresas/me/patrocinios` · `/me/patrocinios/:projectId` | Sí | company |
 | GET | `/api/patrocinios/:empresaId/:projectId`, `…/historial` | Sí | una de las partes |
 | POST | `…/cambios`, `…/aceptar`, `…/rechazar`, `…/mensajes` | Sí | una de las partes |
-| GET, POST · PATCH, DELETE | `/api/equipo/miembros` · `/miembros/:userId` | Sí | ngo |
+| GET, POST · PATCH, DELETE | `/api/equipo/miembros` · `/miembros/:id` | Sí | ngo |
 | GET · POST · DELETE | `/api/equipo/mias` · `/mias/:ngoId/aceptar` · `/mias/:ngoId` | Sí | volunteer |
-| GET, POST · PATCH, DELETE | `/api/empleados` · `/:userId` | Sí | company |
+| GET, POST · PATCH, DELETE | `/api/empleados` · `/:id` | Sí | company |
 | GET · POST · DELETE | `/api/empleados/mias` · `/mias/:empresaId/aceptar` · `/mias/:empresaId` | Sí | volunteer |
 | GET | `/api/equipo/:ngoId/panel` | Sí | miembro activo |
 | GET, PUT | `/api/voluntarios/me/habilidades` | Sí | volunteer |
@@ -79,7 +80,7 @@
 
 ## Auth (`routes/auth.js` y `routes/authPassword.js`)
 
-**Sesiones cerradas** (`lib/sessions.js`, §358): `users.sesiones_desde` marca desde cuándo valen los tokens de la cuenta (el token lleva `iat_ms`). Uno anterior da 401 "Tu sesión se cerró. Volvé a entrar." en todo endpoint con sesión; con `optionalAuth`, cuenta como sin sesión; en el WebSocket, cierre `4001`. Se cierran al vincular Google a una cuenta con contraseña, al cambiar la contraseña y al recuperarla.
+**Sesiones cerradas** (`lib/sessions.js`, §358): `users.sesiones_desde` marca desde cuándo valen los tokens de la cuenta (el token lleva `iat_ms`). Uno anterior da 401 "Tu sesión se cerró. Volvé a entrar." en todo endpoint con sesión; con `optionalAuth`, cuenta como sin sesión; en el WebSocket, cierre `4001`. Se cierran al vincular Google a una cuenta con contraseña, al cambiar la contraseña, al recuperarla y al borrar la cuenta (sin cuenta no hay sesión).
 
 **Validaciones comunes** (`lib/authCommon.js`, iguales en `AuthModal.tsx`):
 - `validateName`: letras y espacios, de 2 a 50.
@@ -97,17 +98,18 @@
 ### `POST /login`
 - **Body:** `{ email, password }` → **200** `{ token, user }`.
 - **Errores:** 400 si faltan datos · 401 "Email o contraseña incorrectos", igual exista o no el email y con el mismo trabajo (compara contra un hash fijo).
-- **Límite:** cuentan solo los 401: 10 por email+IP y 50 por IP cada 15 minutos → 429. Un login correcto limpia el contador. En producción, `trust proxy` está activo.
+- **Límite:** cuentan solo los 401: 10 por email+IP y 50 por IP cada 15 minutos → 429. Un login correcto limpia el contador.
 - El tope de 72 bytes solo se aplica al registrarse.
 
 ### `GET /me`
 - **200:** `{ user, profile, is_admin }`. `is_admin`: el mail actual está en `ADMIN_EMAILS` y la sesión empezó con Google (token con `via: 'google'`) (solo muestra el panel; cada endpoint de admin lo vuelve a controlar).
   - `user`: `id, name, email, role, avatar, bio, location, created_at`.
   - `profile`: la fila del rol, con una lista blanca de columnas en español. El voluntario lleva `has_cv` en vez de `cv_url`. Es `null` si no hay fila.
-- **Errores:** 401 · 404 si el usuario ya no existe.
+- **Errores:** 401 (también si la cuenta ya no existe).
 
 ### `PUT /me`
 - **Body:** `{ name?, bio? (≤ 500), location? (≤ 150), avatar? (≤ 1000) }`, parcial. Solo toca `users`.
+- Si `avatar` reemplaza una foto subida, el archivo anterior se borra de Cloudinary, y el logo de la ONG o de la empresa que lo mostraba pasa a ser la foto nueva.
 - **200:** `{ user }` · 400 · 404.
 
 ### `PUT /me/photo`
@@ -115,7 +117,7 @@
 - Guarda la miniatura de 480 px en `users.avatar`. Si es ONG o empresa, también en su `foto_perfil` (`logo`), en la misma transacción.
 - **200:** `{ user }`.
 - **Errores, en orden:** 401 · 429 (10 por hora) · 503 sin Cloudinary · 400 tipo, "Elegí una foto" o "El archivo no es una imagen válida (JPEG, PNG o WebP)" · 413 · 404 sin perfil · 502 si falla Cloudinary · 500 si falla la base (y se borra lo subido).
-- La foto anterior no se borra de Cloudinary.
+- Después borra de Cloudinary la foto subida que se reemplaza, por el id guardado al subirla y nunca por la URL. Si no se puede, solo queda en el log.
 
 ### `PUT /me/password`
 - **Body:** `{ current_password, new_password }`.
@@ -130,8 +132,8 @@
   - **200:** `{ sent: true }`.
   - **Errores:** 429 (más de 3 por hora) · 503 sin Resend · 502 si falla el mail. En los dos últimos casos no queda ningún link.
 - **`POST /delete-account`** (sin sesión): body `{ token }`.
-  - En una transacción corrige los contadores (seguidores y `cupos_ocupados`) y borra el usuario. El resto cae en cascada.
-  - Después borra en Cloudinary el CV, los Momentos y, si es ONG, las fotos de sus voluntariados.
+  - En una transacción borra sus postulaciones, corrige los contadores (seguidores y `cupos_ocupados`, un lugar por cada aprobada) y borra el usuario. El resto cae en cascada. Bloquea en el mismo orden que una decisión de la ONG (la postulación antes que el voluntariado): si coinciden, una espera a la otra.
+  - Después corta su WebSocket y borra en Cloudinary el CV, su foto de perfil, los Momentos y, si es ONG, las fotos de sus voluntariados y los documentos de su validación.
   - **200:** `{ deleted: true }`.
   - **Errores:** 400 "El link no es válido o ya se usó…" · 400 "El link venció…" · 500 sin borrar nada (el link sirve para reintentar).
 
@@ -249,7 +251,7 @@
 ### `POST /api/projects/:id/comments` — cualquiera
 - **Body:** `{ comment }`: texto ≤ 1000 y, recortado, de al menos 3 caracteres ("Comentario muy corto"). Pasa por `hasBadWord` (400).
 - **201:** `{ comment }` con `user_name`, `user_avatar` e `is_participant` (1/0). En `api.ts` se tipa `AppComment`, no `Comment`.
-- **Errores:** 400 · 404 si el proyecto no existe.
+- **Errores:** 400 · 404 si el proyecto no existe · 429 pasados 30 comentarios en 10 minutos por cuenta.
 
 ### `POST /api/projects/:id/ratings` — con inscripción aprobada
 - **Body:** `{ rating, comment? }`. `rating` es un entero de 1 a 5 (acepta `"4"`); `comment` ≤ 1000 y pasa por `hasBadWord`.
@@ -501,11 +503,11 @@ En la base, el rol es `coordinador`/`comunicador` y el estado `invitado`/`activo
 
 Solo cuentan los activos. Editar voluntariados, KPIs, Mercado Pago, patrocinios y el equipo es solo del dueño.
 
-- **`GET /miembros`** (ngo) → `{ members: [{ user_id, name, email, avatar, role, status, created_at }] }`.
+- **`GET /miembros`** (ngo) → `{ members: [{ id, email, role, status, created_at, user_id?, name?, avatar? }] }`. `id` es el de la membresía. `user_id`, `name` y `avatar` vienen solo si aceptó: de una invitación sin responder, el dueño ve nada más que el mail que escribió.
 - **`POST /miembros`** `{ email, role }` (ngo): invita a una cuenta **de voluntario** que ya existe.
-  - **Errores:** 400 si el email o el rol son inválidos, o si la cuenta no es de voluntario · 404 "No hay ninguna cuenta con ese email…" · 409 si ya está.
+  - **Errores:** 400 si el email o el rol son inválidos, o si la cuenta no es de voluntario · 404 "No hay ninguna cuenta con ese email…" · 409 si ya está · 429 pasadas 20 invitaciones por hora por cuenta, contando las que fallan (no un email o un rol inválidos).
   - **201:** `{ member }`, más el aviso `team_invite` ("Rol: Coordinación/Comunicación. Aceptala o rechazala desde tu Inicio o desde Equipos en tu perfil."). No manda mail.
-- **`PATCH /miembros/:userId`** `{ role }` y **`DELETE /miembros/:userId`:** solo su equipo (si no, 404).
+- **`PATCH /miembros/:id`** `{ role }` y **`DELETE /miembros/:id`** (saca a la persona o cancela la invitación): con el id de la membresía y solo en su equipo (si no, 404).
 - **`GET /mias`** (volunteer) → `{ memberships: [{ ngo_id, ngo_name, ngo_logo, role, status }] }`.
 - **`POST /mias/:ngoId/aceptar`:** compare-and-swap; avisa `team_joined` una sola vez. Sin invitación, 404.
 - **`DELETE /mias/:ngoId`:** rechaza la invitación o sale del equipo (404 si no hay nada).
@@ -518,11 +520,11 @@ Solo cuentan los activos. Editar voluntariados, KPIs, Mercado Pago, patrocinios 
 
 §355 (`PLAN_EQUIPOS.md`, paso 3). La empresa suma por email a cuentas de voluntario, con un cargo opcional; la persona acepta o rechaza y puede irse cuando quiera. Una persona puede ser empleada de varias empresas. En la base, `cargo` y `estado` (`invitado`/`activo`); en la API, `position` y `status` (`invited`/`active`). Todavía no reserva cupos (paso 4).
 
-- **`GET /api/empleados`** (company) → `{ employees: [{ user_id, name, email, avatar, position, status, created_at, participations?, total_hours? }] }`. Solo los activos traen `participations: [{ project_id, title, ngo_name, hours }]` (postulaciones aprobadas, con las horas que certificó la ONG) y `total_hours`; un invitado no muestra nada de su actividad.
+- **`GET /api/empleados`** (company) → `{ employees: [{ id, email, position, status, created_at, user_id?, name?, avatar?, participations?, total_hours? }] }`. `id` es el de la fila de empleado. Solo los activos traen quiénes son (`user_id`, `name`, `avatar`), `participations: [{ project_id, title, ngo_name, hours }]` (postulaciones aprobadas, con las horas que certificó la ONG) y `total_hours`; de un invitado, la empresa ve nada más que el mail que escribió.
 - **`POST /api/empleados`** `{ email, position? }` (company): invita a una cuenta **de voluntario** que ya existe. `position`: texto, hasta 100; vacío queda sin cargo.
-  - **Errores:** 400 "Email inválido", "El cargo tiene que ser un texto", "El cargo puede tener hasta 100 caracteres", "Solo se puede sumar como empleado una cuenta de voluntario" · 404 "No hay ninguna cuenta con ese email…" · 409 si ya está.
+  - **Errores:** 400 "Email inválido", "El cargo tiene que ser un texto", "El cargo puede tener hasta 100 caracteres", "Solo se puede sumar como empleado una cuenta de voluntario" · 404 "No hay ninguna cuenta con ese email…" · 409 si ya está · 429 pasadas 20 invitaciones por hora por cuenta, contando las que fallan (no un dato inválido).
   - **201:** `{ employee }`, más el aviso `company_invite` (`data: { empresa_id }`). No manda mail.
-- **`PATCH /api/empleados/:userId`** `{ position }` y **`DELETE /api/empleados/:userId`** (company): solo sus empleados (si no, 404 "Esa persona no es empleada de tu empresa").
+- **`PATCH /api/empleados/:id`** `{ position }` y **`DELETE /api/empleados/:id`** (company; saca a la persona o cancela la invitación): con el id de la fila y solo sus empleados (si no, 404 "Esa persona no es empleada de tu empresa").
 - **`GET /api/empleados/mias`** (volunteer) → `{ employments: [{ company_id, company_name, company_logo, position, status }] }`.
 - **`POST /api/empleados/mias/:empresaId/aceptar`** (volunteer): compare-and-swap sobre el estado; la empresa recibe `company_joined` (`data: { empresa_id, user_id }`) una sola vez. Sin invitación: 404. → `{ employment }`.
 - **`DELETE /api/empleados/mias/:empresaId`** (volunteer): rechaza la invitación o deja de ser empleado. → `{ removed: true }` o 404.
@@ -543,7 +545,7 @@ Solo cuentan los activos. Editar voluntariados, KPIs, Mercado Pago, patrocinios 
     - Pueden pedirlo el dueño, o su ONG o coordinación con una postulación `pending`/`approved`.
     - **200:** `{ url, expires_at }`. El link firmado vence a los **10 minutos**.
     - **Errores:** **404 "CV no disponible"**, igual sin permiso, sin CV o si no es voluntario · 503.
-- **`GET /:userId`** (público) → `{ volunteer, habilidades, stats: { total_enrollments, approved_enrollments, total_horas }, participaciones }`.
+- **`GET /:userId`** (público) → `{ volunteer, habilidades, stats: { approved_enrollments, total_horas }, participaciones }`: solo cuenta lo aprobado.
   - `participaciones` son las aprobadas, con columnas crudas en español más `ngo_verified` (boolean); el endpoint mezcla nombres en inglés y en español.
   - 404 si no existe o no es voluntario.
 
@@ -592,14 +594,14 @@ Solo cuentan los activos. Editar voluntariados, KPIs, Mercado Pago, patrocinios 
 - **`GET /thread/:userId`** → `{ messages: [{ id, sender_id, receiver_id, body, read, created_at }], other }`. Trae los **últimos 300** en orden cronológico, sin paginar · 404.
 - **`POST /`** `{ to, body }`:
   - `body` no vacío, ≤ 2000. No se puede uno mandar a sí mismo y el destinatario tiene que existir.
-  - **Errores:** 400 "Falta el destinatario", "Destinatario inválido", "Destinatario no encontrado", etc. (`MessageInputError`, el único texto de error que se muestra).
+  - **Errores:** 400 "Falta el destinatario", "Destinatario inválido", "Destinatario no encontrado", etc. (`MessageInputError`, el único texto de error que se muestra) · 429 pasados 60 mensajes en un minuto por cuenta.
   - Guarda y empuja por WebSocket. **201:** `{ message }`.
 - **`PATCH /thread/:userId/read`** → `{ success: true }`.
 - **WebSocket** `ws://host/ws?token=<jwt>`:
-  - Con un token inválido o de una sesión cerrada (§358) cierra con `4001`. Al cerrar las sesiones también se cortan (`4001`) las conexiones ya abiertas de la cuenta (`closeUserSockets`). Con la conexión ya anotada manda `{ type: 'connected' }` (lo que se guardó antes no lo manda: el cliente lo vuelve a pedir); después, `{ type: 'message', message }` por cada mensaje del chat y `{ type: 'notification', kind }` por cada notificación nueva.
+  - Con un token inválido o de una sesión cerrada (§358) cierra con `4001`. Al cerrar las sesiones o borrar la cuenta también se cortan (`4001`) sus conexiones ya abiertas (`closeUserSockets`). Con la conexión ya anotada manda `{ type: 'connected' }` (lo que se guardó antes no lo manda: el cliente lo vuelve a pedir); después, `{ type: 'message', message }` por cada mensaje del chat y `{ type: 'notification', kind }` por cada notificación nueva.
   - El aviso de notificación lleva **solo el tipo** (`kind`, el `type` de la notificación): ni el texto ni los ids. El cliente vuelve a pedir `GET /api/notifications` y sus contadores.
   - **Solo recibe:** lo que manda el cliente se ignora, y se envía por REST.
-  - `maxPayload` es de 64 KB (cierra con `1009`). Admite varias conexiones por usuario.
+  - `maxPayload` es de 64 KB (cierra con `1009`). Si falla la base al conectar, cierra con `1011` y el cliente vuelve a probar (con `4001`, no). Admite varias conexiones por usuario.
   - Las conexiones viven en un `Map` en memoria (un solo proceso).
 
 ## Notificaciones

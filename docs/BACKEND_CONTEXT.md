@@ -10,7 +10,7 @@ Express monolítico sin capas de servicio: cada handler valida, consulta y forma
 ```
 backend/
 ├── src/
-│   ├── index.js          # cors, json, rutas, catálogos (/api/categorias, /roles, /habilidades), 404, errorHandler, listen
+│   ├── index.js          # cabeceras de seguridad, cors, json, rutas, catálogos (/api/categorias, /roles, /habilidades), 404, errorHandler, listen
 │   ├── db/index.js       # único acceso a la base (PostgreSQL): consultas y transacciones
 │   ├── middleware/auth.js# requireAuth, optionalAuth, requireRole, signToken
 │   ├── ws/index.js       # WebSocket (chat y aviso de notificaciones), en el mismo puerto; se autentica con el JWT
@@ -65,12 +65,14 @@ validaciones; lo controla `test/unit/async-handlers.test.js`. Por lo mismo, el W
 | `badWords.js` | `hasBadWord`: palabras completas, sin mayúsculas ni acentos; igual a `frontend/src/lib/badWords.ts` (lo controla un test) |
 | `errorHandler.js` | 400/413/415/403 con mensaje fijo en español; el resto, 500 genérico |
 | `dbErrors.js` | `isUniqueViolation(err)` → 409; `connectionMessage(err)`, qué mostrar si no se puede usar la base |
-| `rateLimit.js` | Limitador en memoria (ventana deslizante): login, registro, contraseñas, donaciones, CV y fotos |
+| `rateLimit.js` | Limitador en memoria (ventana deslizante): login, registro, contraseñas, donaciones, postulaciones, CV, fotos, invitaciones, comentarios y mensajes. `take([tope, clave], …)` mira y cuenta en el mismo paso, antes de cualquier `await`: si no, los pedidos que llegan juntos pasan todos. `countFailures` es lo mismo para los topes que cuentan solo los fallidos |
+| `clientIp.js` | `clientIp(req)`: la dirección de quien pide, para los topes por IP. En Render (variable `RENDER`, la pone Render) es `CF-Connecting-IP`; si no, `req.ip`. Nadie más usa `req.ip` (lo controla un test) |
 | `time.js` | `toMillis()`: fecha (`Date` o string) → ms |
 | `push.js` | Push a los dispositivos (VAPID, `web-push`): `sendPush`, alta y baja. `transport.send` se reemplaza en los tests |
 | `logSafe.js` | Texto seguro para los logs (sin saltos de línea inyectados) |
 | `storage.js` | Cloudinary por REST: imágenes y PDF privados |
 | `photoUpload.js` | Lectura de una foto multipart (`photo`), compartida por perfil y voluntariado |
+| `avatar.js` | Cambio de la foto de una cuenta (y del logo) y borrado de la subida que deja de usarse |
 | `email.js`, `emailTemplates.js` | Resend por REST y plantillas HTML |
 | `payments.js` | Mercado Pago por REST (preferencias, pagos, OAuth, firma) |
 | `sellerAccounts.js` | Único acceso a `ngo_cuentas_mp`: tokens de cada ONG, renovación |
@@ -117,7 +119,7 @@ const outcome = await db.transaction(async (tx) => {
 
 | Función (`middleware/auth.js`) | Comportamiento |
 |---|---|
-| `requireAuth` | Exige `Authorization: Bearer <token>`; si no verifica, 401. Si el token es de antes de `users.sesiones_desde` (`lib/sessions.js`, una consulta por pedido), 401 "Tu sesión se cerró…". Deja el payload en `req.user` (`{ id, email, role, name, iat_ms, via? }`) |
+| `requireAuth` | Exige `Authorization: Bearer <token>`; si no verifica, 401. Si la cuenta ya no existe o el token es de antes de `users.sesiones_desde` (`currentSession` de `lib/sessions.js`, una consulta por pedido), 401 "Tu sesión se cerró…". Deja el payload en `req.user` (`{ id, email, role, name, iat_ms, via? }`), con el `name` de hoy y no el del token |
 | `optionalAuth` | Igual, pero nunca bloquea (endpoints públicos que personalizan si hay sesión); una sesión cerrada cuenta como sin sesión |
 | `signToken(user, { via })` | Firma el JWT (`JWT_EXPIRES_IN`, 7 días por defecto; el secreto sale de `jwtSecret.js`) con `iat_ms` (§358) y `via: 'google'` si la sesión empezó con Google (lo exige el admin, §356) |
 | `requireRole(...roles)` | Después de `requireAuth`: 401 sin usuario, 403 con otro rol |

@@ -80,7 +80,7 @@ vi.mock('../../lib/api', async () => {
       voluntarios: { ...actual.api.voluntarios,
         habilidades: { list: ok({ habilidades: [{ id: 'h1', nombre: 'Primeros auxilios', nivel: 'basico' }] }), update: vi.fn() },
         getProfile: ok({ volunteer: { id: 'user-55', name: 'Ana', avatar: null, bio: '', location: '', followers: 0, following_count: 0 },
-          habilidades: [], stats: { total_enrollments: 0, approved_enrollments: 0, total_horas: 0 }, participaciones: [] }) },
+          habilidades: [], stats: { approved_enrollments: 0, total_horas: 0 }, participaciones: [] }) },
       messages: { ...actual.api.messages,
         thread: ok({ messages: [{ id: 'm1', sender_id: 'u-2', receiver_id: 'u-vol', body: 'Hola', created_at: '2026-10-14T12:00:00Z', read: true }],
           other: { id: 'u-2', name: 'Juan' } }),

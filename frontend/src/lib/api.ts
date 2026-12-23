@@ -236,9 +236,9 @@ export const api = {
     members: () => req<{ members: TeamMember[] }>('/equipo/miembros'),
     invite: (email: string, role: TeamRole) =>
       req<{ member: TeamMember }>('/equipo/miembros', { method: 'POST', body: JSON.stringify({ email, role }) }),
-    setRole: (userId: string, role: TeamRole) =>
-      req<{ member: TeamMember }>(`/equipo/miembros/${userId}`, { method: 'PATCH', body: JSON.stringify({ role }) }),
-    remove: (userId: string) => req<{ removed: boolean }>(`/equipo/miembros/${userId}`, { method: 'DELETE' }),
+    setRole: (id: string, role: TeamRole) =>
+      req<{ member: TeamMember }>(`/equipo/miembros/${id}`, { method: 'PATCH', body: JSON.stringify({ role }) }),
+    remove: (id: string) => req<{ removed: boolean }>(`/equipo/miembros/${id}`, { method: 'DELETE' }),
     mine: () => req<{ memberships: TeamMembership[] }>('/equipo/mias'),
     accept: (ngoId: string) => req<{ membership: TeamMembership }>(`/equipo/mias/${ngoId}/aceptar`, { method: 'POST' }),
     leave: (ngoId: string) => req<{ removed: boolean }>(`/equipo/mias/${ngoId}`, { method: 'DELETE' }),
@@ -249,9 +249,9 @@ export const api = {
     list: () => req<{ employees: CompanyEmployee[] }>('/empleados'),
     invite: (email: string, position?: string) =>
       req<{ employee: CompanyEmployee }>('/empleados', { method: 'POST', body: JSON.stringify({ email, position }) }),
-    setPosition: (userId: string, position: string) =>
-      req<{ employee: CompanyEmployee }>(`/empleados/${userId}`, { method: 'PATCH', body: JSON.stringify({ position }) }),
-    remove: (userId: string) => req<{ removed: boolean }>(`/empleados/${userId}`, { method: 'DELETE' }),
+    setPosition: (id: string, position: string) =>
+      req<{ employee: CompanyEmployee }>(`/empleados/${id}`, { method: 'PATCH', body: JSON.stringify({ position }) }),
+    remove: (id: string) => req<{ removed: boolean }>(`/empleados/${id}`, { method: 'DELETE' }),
     mine: () => req<{ employments: CompanyEmployment[] }>('/empleados/mias'),
     accept: (companyId: string) => req<{ employment: CompanyEmployment }>(`/empleados/mias/${companyId}/aceptar`, { method: 'POST' }),
     leave: (companyId: string) => req<{ removed: boolean }>(`/empleados/mias/${companyId}`, { method: 'DELETE' }),
@@ -523,19 +523,19 @@ export type ImagePosition = 'top' | 'center' | 'bottom';
 /** Equipo de la ONG (§294). Coordinador: postulaciones, CV, entrevistas y horas. Comunicador: Momentos. */
 export type TeamRole = 'coordinator' | 'communicator';
 export type TeamStatus = 'invited' | 'active';
-/** GET /equipo/miembros (lo ve el dueño). */
-export interface TeamMember {
-  user_id: string; name: string; email: string; avatar: string | null;
-  role: TeamRole; status: TeamStatus; created_at: string;
+/** Quién es la persona invitada: se sabe recién cuando acepta. Antes, solo el mail que escribió quien la invitó. */
+interface InvitedPerson { user_id?: string; name?: string; avatar?: string | null }
+/** GET /equipo/miembros (lo ve el dueño). `id` es el de la membresía. */
+export interface TeamMember extends InvitedPerson {
+  id: string; email: string; role: TeamRole; status: TeamStatus; created_at: string;
 }
 /** GET /equipo/mias (lo ve el voluntario): sus invitaciones y equipos. */
 export interface TeamMembership {
   ngo_id: string; ngo_name: string; ngo_logo: string | null; role: TeamRole; status: TeamStatus;
 }
 /** GET /empleados (lo ve la empresa, §355). `participations` y `total_hours` solo si el empleado aceptó. */
-export interface CompanyEmployee {
-  user_id: string; name: string; email: string; avatar: string | null;
-  position: string | null; status: TeamStatus; created_at: string;
+export interface CompanyEmployee extends InvitedPerson {
+  id: string; email: string; position: string | null; status: TeamStatus; created_at: string;
   participations?: { project_id: string; title: string; ngo_name: string; hours: number }[];
   total_hours?: number;
 }
@@ -751,7 +751,7 @@ export interface VolunteerParticipation {
 export interface VolunteerProfileData {
   volunteer: VolunteerProfileVolunteer;
   habilidades: VolunteerSkill[];
-  stats: { total_enrollments: number; approved_enrollments: number; total_horas: number };
+  stats: { approved_enrollments: number; total_horas: number };
   participaciones: VolunteerParticipation[];
 }
 

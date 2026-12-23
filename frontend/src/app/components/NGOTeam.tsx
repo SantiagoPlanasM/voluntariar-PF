@@ -11,6 +11,7 @@ import { InlineError } from './LoadError';
 import { Avatar } from '../ui/Avatar';
 import { PROFILE_FIELD } from '../ui/fieldStyles';
 import { useConfirm } from '../ui/UiProvider';
+import { cancelInviteDialog, personLabel, removeButtonLabel } from '../team/invites';
 import { TEAM_ROLE_HINT, TEAM_ROLE_LABEL, TEAM_ROLES } from '../team/teamRoles';
 
 export function NGOTeam() {
@@ -52,13 +53,13 @@ export function NGOTeam() {
   const changeRole = async (m: TeamMember, next: TeamRole) => {
     setError('');
     try {
-      const { member } = await api.team.setRole(m.user_id, next);
-      setMembers((ms) => ms.map((x) => (x.user_id === m.user_id ? member : x)));
+      const { member } = await api.team.setRole(m.id, next);
+      setMembers((ms) => ms.map((x) => (x.id === m.id ? member : x)));
     } catch (e) { setError(userMessage(e, 'No pudimos cambiar el rol.')); }
   };
 
   const remove = async (m: TeamMember) => {
-    const ok = await confirm({
+    const ok = await confirm(m.status === 'invited' ? cancelInviteDialog(m.email) : {
       title: `¿Sacar a ${m.name} del equipo?`,
       body: 'Deja de ver las postulaciones y de poder publicar en nombre de la ONG. Podés volver a invitarla.',
       confirmLabel: 'Sacar', cancelLabel: 'Volver', danger: true,
@@ -66,8 +67,8 @@ export function NGOTeam() {
     if (!ok) return;
     setError('');
     try {
-      await api.team.remove(m.user_id);
-      setMembers((ms) => ms.filter((x) => x.user_id !== m.user_id));
+      await api.team.remove(m.id);
+      setMembers((ms) => ms.filter((x) => x.id !== m.id));
     } catch (e) { setError(userMessage(e, 'No pudimos sacarla del equipo.')); }
   };
 
@@ -118,18 +119,21 @@ export function NGOTeam() {
           ) : (
             <ul className="rounded-xl bg-surface border border-hairline overflow-hidden">
               {members.map((m) => (
-                <li key={m.user_id} className="px-4 py-3 border-t first:border-t-0 border-hairline flex items-center gap-3">
-                  <Avatar src={m.avatar ?? undefined} name={m.name} size={36} />
-                  <div className="flex-1 min-w-0">
-                    <p className="text-[15px] font-semibold truncate">{m.name}</p>
-                    <p className="text-xs text-ink-muted truncate">{m.email}</p>
-                    {m.status === 'invited' && <p className="text-xs font-semibold text-ink-soft">Invitación enviada</p>}
+                <li key={m.id} className="px-4 py-3 border-t first:border-t-0 border-hairline flex items-center gap-3">
+                  <Avatar src={m.avatar} name={personLabel(m)} size={36} />
+                  {/* En el celular el rol va abajo: en la misma fila, a 375 px, del mail se leían unas siete letras. */}
+                  <div className="flex-1 min-w-0 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+                    <div className="min-w-0 sm:flex-1">
+                      <p className="text-[15px] font-semibold truncate">{personLabel(m)}</p>
+                      {m.name && <p className="text-xs text-ink-muted truncate">{m.email}</p>}
+                      {m.status === 'invited' && <p className="text-xs font-semibold text-ink-soft">Invitación enviada</p>}
+                    </div>
+                    <select aria-label={`Rol de ${personLabel(m)}`} value={m.role} onChange={(e) => void changeRole(m, e.target.value as TeamRole)}
+                      className="self-start sm:self-auto h-9 px-2 rounded-lg bg-surface-soft border border-hairline text-[13px]">
+                      {TEAM_ROLES.map((r) => <option key={r} value={r}>{TEAM_ROLE_LABEL[r]}</option>)}
+                    </select>
                   </div>
-                  <select aria-label={`Rol de ${m.name}`} value={m.role} onChange={(e) => void changeRole(m, e.target.value as TeamRole)}
-                    className="h-9 px-2 rounded-lg bg-surface-soft border border-hairline text-[13px]">
-                    {TEAM_ROLES.map((r) => <option key={r} value={r}>{TEAM_ROLE_LABEL[r]}</option>)}
-                  </select>
-                  <button type="button" onClick={() => void remove(m)} aria-label={`Sacar a ${m.name} del equipo`}
+                  <button type="button" onClick={() => void remove(m)} aria-label={removeButtonLabel(m, `Sacar a ${m.name} del equipo`)}
                     className="w-11 h-11 flex-shrink-0 rounded-full flex items-center justify-center text-critical hover:bg-surface-soft">
                     <Trash2 size={16} strokeWidth={1.75} aria-hidden="true" />
                   </button>

@@ -11,7 +11,8 @@
 const express = require('express');
 const db = require('../db');
 const { requireAuth, requireRole } = require('../middleware/auth');
-const { createLimiter } = require('../lib/rateLimit');
+const { createLimiter, take } = require('../lib/rateLimit');
+const { tooMany } = require('../lib/authCommon');
 const { parsePhoto } = require('../lib/photoUpload');
 const storage = require('../lib/storage');   // por propiedad, para poder reemplazarlo en los tests
 const { forLog } = require('../lib/logSafe');
@@ -19,13 +20,11 @@ const { fmt } = require('./projects');
 
 const router = express.Router();
 const PROJECT_PHOTOS_PER_USER = createLimiter({ max: 20, windowMs: 60 * 60 * 1000 });   // cada subida gasta cuota
+const TOO_MANY = 'Cambiaste fotos muchas veces seguidas. Esperá un rato e intentá de nuevo.';
 
 router.put('/:id/photo', requireAuth, requireRole('ngo'), (req, res, next) => {
-  const wait = PROJECT_PHOTOS_PER_USER.blocked(req.user.id);
-  if (wait) {
-    res.set('Retry-After', String(wait));
-    return res.status(429).json({ error: 'Cambiaste fotos muchas veces seguidas. Esperá un rato e intentá de nuevo.' });
-  }
+  const wait = PROJECT_PHOTOS_PER_USER.blocked(req.user.id);   // sin leer el archivo; se cuenta justo antes de subir
+  if (wait) return tooMany(res, wait, TOO_MANY);
   if (!storage.isConfigured()) {
     return res.status(503).json({ error: 'La subida de fotos no está disponible por el momento' });
   }
@@ -43,7 +42,8 @@ router.put('/:id/photo', requireAuth, requireRole('ngo'), (req, res, next) => {
     );
     if (!project) return res.status(404).json({ error: 'Proyecto no encontrado o sin permiso' });
 
-    PROJECT_PHOTOS_PER_USER.hit(req.user.id);
+    const { wait } = take([PROJECT_PHOTOS_PER_USER, req.user.id]);
+    if (wait) return tooMany(res, wait, TOO_MANY);
     let uploaded;
     try {
       uploaded = await storage.uploadImage(req.file.buffer, 'voluntariados');

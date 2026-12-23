@@ -1,11 +1,12 @@
 // test/integration/ngo-team.test.js — el equipo de la ONG: invitación, aceptación y panel (§294, docs/PLAN_EQUIPOS.md).
 //
-// Dueño (cuenta ngo):  GET/POST /api/equipo/miembros, PATCH/DELETE /api/equipo/miembros/:userId.
+// Dueño (cuenta ngo):  GET/POST /api/equipo/miembros, PATCH/DELETE /api/equipo/miembros/:id (el id de la membresía).
 // Voluntario:          GET /api/equipo/mias, POST /api/equipo/mias/:ngoId/aceptar, DELETE /api/equipo/mias/:ngoId.
 // Miembro activo:      GET /api/equipo/:ngoId/panel.
 // Criterio:
 //   - se invita por email a una cuenta de VOLUNTARIO que ya existe (si no hay cuenta: 404; ONG o empresa: 400);
 //   - la persona invitada recibe una notificación ('team_invite') y no ve nada hasta aceptar;
+//   - hasta que acepta, el dueño ve solo el mail que escribió: ni quién es, ni su nombre, ni su foto;
 //   - aceptar es idempotente y avisa al dueño; rechazar o salir borra la membresía;
 //   - el panel lo ven los miembros activos: el coordinador con las postulaciones pendientes, el comunicador sin ellas.
 // Seed: ngo-1 (Sustentando, admin@sustentando.org); ngo-4 (TechSocial, admin@techsocial.org); maria@example.com es
@@ -52,22 +53,43 @@ describe('Equipo de la ONG', () => {
   const invite = (who, email, role = 'coordinator') => call('POST', '/api/equipo/miembros', { email, role }, who.token);
   const accept = (v, ngoId = 'ngo-1') => call('POST', `/api/equipo/mias/${ngoId}/aceptar`, undefined, v.token);
   const row = (userId, ngoId = 'ngo-1') => db.get('SELECT rol, estado FROM ngo_miembros WHERE ngo_id=$1 AND user_id=$2', [ngoId, userId]);
+  const members = async (who) => (await call('GET', '/api/equipo/miembros', undefined, who.token)).body.members;
+  const INVITED_KEYS = ['created_at', 'email', 'id', 'role', 'status'];
 
   test('invitar: queda invitada, le llega el aviso y aparece en la lista del dueño', async () => {
     const v = await volunteer();
     const r = await invite(owner, `  ${v.email.toUpperCase()} `);
     assert.equal(r.status, 201, JSON.stringify(r.body));
-    assert.deepEqual({ role: r.body.member.role, status: r.body.member.status, user_id: r.body.member.user_id },
-      { role: 'coordinator', status: 'invited', user_id: v.id });
+    assert.deepEqual(Object.keys(r.body.member).sort(), INVITED_KEYS);
+    assert.deepEqual([r.body.member.email, r.body.member.role, r.body.member.status], [v.email, 'coordinator', 'invited']);
     assert.deepEqual(await row(v.id), { rol: 'coordinador', estado: 'invitado' });
     const notif = await db.get(`SELECT type, body, data FROM notifications WHERE user_id=$1 AND type='team_invite'`, [v.id]);
     assert.ok(notif, 'le llegó la invitación');
     // §302: el rol con su nombre visible y dónde se acepta ahora (antes "Rol: coordinador" y "Configuración → Equipos").
     assert.equal(notif.body, 'Rol: Coordinación. Aceptala o rechazala desde tu Inicio o desde Equipos en tu perfil.');
-    const list = (await call('GET', '/api/equipo/miembros', undefined, owner.token)).body.members;
-    const m = list.find((x) => x.user_id === v.id);
-    assert.equal(m.status, 'invited');
-    assert.equal(m.email, v.email);
+    assert.deepEqual((await members(owner)).find((x) => x.id === r.body.member.id), r.body.member, 'la lista dice lo mismo');
+  });
+
+  test('el dueño ve quién es recién cuando la persona acepta', async () => {
+    const v = await volunteer();
+    await db.run(`UPDATE users SET avatar='https://ejemplo.test/foto.jpg' WHERE id=$1`, [v.id]);
+    const { member: { id } } = (await invite(owner, v.email)).body;
+    const changed = await call('PATCH', `/api/equipo/miembros/${id}`, { role: 'communicator' }, owner.token);
+    assert.deepEqual([changed.status, Object.keys(changed.body.member || {}).sort()], [200, INVITED_KEYS], 'tampoco al cambiarle el rol');
+    await accept(v);
+    const m = (await members(owner)).find((x) => x.id === id);
+    assert.deepEqual([m.user_id, m.name, m.avatar, m.email, m.role, m.status],
+      [v.id, `Miembro ${n}`, 'https://ejemplo.test/foto.jpg', v.email, 'communicator', 'active']);
+  });
+
+  test('el rol se cambia y la invitación se cancela con el id de la membresía, no con el de la persona', async () => {
+    const v = await volunteer();
+    const { member: { id } } = (await invite(owner, v.email)).body;
+    assert.equal((await call('PATCH', `/api/equipo/miembros/${v.id}`, { role: 'communicator' }, owner.token)).status, 404);
+    assert.equal((await call('DELETE', `/api/equipo/miembros/${v.id}`, undefined, owner.token)).status, 404);
+    assert.deepEqual(await row(v.id), { rol: 'coordinador', estado: 'invitado' });
+    assert.equal((await call('DELETE', `/api/equipo/miembros/${id}`, undefined, owner.token)).status, 200);
+    assert.equal(await row(v.id), undefined);
   });
 
   test('invitar: email sin cuenta → 404; ONG o empresa → 400; rol inventado o email inválido → 400; repetida → 409', async () => {
@@ -123,16 +145,16 @@ describe('Equipo de la ONG', () => {
 
   test('el dueño cambia el rol y saca a alguien; no puede tocar miembros de otra ONG', async () => {
     const v = await volunteer();
-    await invite(owner, v.email);
+    const { member: { id } } = (await invite(owner, v.email)).body;
     await accept(v);
-    const ch = await call('PATCH', `/api/equipo/miembros/${v.id}`, { role: 'communicator' }, owner.token);
+    const ch = await call('PATCH', `/api/equipo/miembros/${id}`, { role: 'communicator' }, owner.token);
     assert.equal(ch.status, 200, JSON.stringify(ch.body));
     assert.equal(ch.body.member.role, 'communicator');
-    assert.equal((await call('PATCH', `/api/equipo/miembros/${v.id}`, { role: 'jefe' }, owner.token)).status, 400);
-    assert.equal((await call('PATCH', `/api/equipo/miembros/${v.id}`, { role: 'coordinator' }, otherOwner.token)).status, 404);
-    assert.equal((await call('DELETE', `/api/equipo/miembros/${v.id}`, undefined, otherOwner.token)).status, 404);
+    assert.equal((await call('PATCH', `/api/equipo/miembros/${id}`, { role: 'jefe' }, owner.token)).status, 400);
+    assert.equal((await call('PATCH', `/api/equipo/miembros/${id}`, { role: 'coordinator' }, otherOwner.token)).status, 404);
+    assert.equal((await call('DELETE', `/api/equipo/miembros/${id}`, undefined, otherOwner.token)).status, 404);
     assert.deepEqual(await row(v.id), { rol: 'comunicador', estado: 'activo' }, 'la otra ONG no cambió nada');
-    assert.equal((await call('DELETE', `/api/equipo/miembros/${v.id}`, undefined, owner.token)).status, 200);
+    assert.equal((await call('DELETE', `/api/equipo/miembros/${id}`, undefined, owner.token)).status, 200);
     assert.equal(await row(v.id), undefined);
   });
 

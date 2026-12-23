@@ -11,6 +11,7 @@ import { InlineError } from './LoadError';
 import { Avatar } from '../ui/Avatar';
 import { PROFILE_FIELD } from '../ui/fieldStyles';
 import { useConfirm } from '../ui/UiProvider';
+import { cancelInviteDialog, personLabel, removeButtonLabel } from '../team/invites';
 
 /** "12 h en 2 voluntariados" para un empleado activo; null para un invitado (la fila dice "Invitación enviada"). */
 export function participationSummary(e: CompanyEmployee): string | null {
@@ -24,7 +25,7 @@ function PositionField({ employee, onSave }: { employee: CompanyEmployee; onSave
   const [value, setValue] = useState(employee.position ?? '');
   useEffect(() => { setValue(employee.position ?? ''); }, [employee.position]);
   return (
-    <input aria-label={`Cargo de ${employee.name}`} value={value} maxLength={100} placeholder="Sin cargo"
+    <input aria-label={`Cargo de ${personLabel(employee)}`} value={value} maxLength={100} placeholder="Sin cargo"
       onChange={(e) => setValue(e.target.value)}
       onBlur={() => { if (value.trim() !== (employee.position ?? '')) onSave(value); }}
       className="h-9 w-full sm:w-60 px-2 rounded-lg bg-surface-soft border border-hairline text-[13px]" />
@@ -70,13 +71,13 @@ export function CompanyEmployees() {
   const savePosition = async (e: CompanyEmployee, value: string) => {
     setError('');
     try {
-      const { employee } = await api.employees.setPosition(e.user_id, value);
-      setEmployees((xs) => xs.map((x) => (x.user_id === e.user_id ? { ...x, position: employee.position } : x)));
+      const { employee } = await api.employees.setPosition(e.id, value);
+      setEmployees((xs) => xs.map((x) => (x.id === e.id ? { ...x, position: employee.position } : x)));
     } catch (err) { setError(userMessage(err, 'No pudimos cambiar el cargo.')); }
   };
 
   const remove = async (e: CompanyEmployee) => {
-    const ok = await confirm({
+    const ok = await confirm(e.status === 'invited' ? cancelInviteDialog(e.email) : {
       title: `¿Sacar a ${e.name} de tus empleados?`,
       body: 'Dejás de ver su participación. Podés volver a sumarla.',
       confirmLabel: 'Sacar', cancelLabel: 'Volver', danger: true,
@@ -84,8 +85,8 @@ export function CompanyEmployees() {
     if (!ok) return;
     setError('');
     try {
-      await api.employees.remove(e.user_id);
-      setEmployees((xs) => xs.filter((x) => x.user_id !== e.user_id));
+      await api.employees.remove(e.id);
+      setEmployees((xs) => xs.filter((x) => x.id !== e.id));
     } catch (err) { setError(userMessage(err, 'No pudimos sacarla.')); }
   };
 
@@ -138,15 +139,15 @@ export function CompanyEmployees() {
                 const summary = participationSummary(e);
                 return (
                   // El cargo va en su propio renglón: en la misma fila, a 375 px dejaba 65 px para el nombre (visto 01/12).
-                  <li key={e.user_id} className="px-4 py-3 border-t first:border-t-0 border-hairline flex flex-col gap-2">
+                  <li key={e.id} className="px-4 py-3 border-t first:border-t-0 border-hairline flex flex-col gap-2">
                     <div className="flex items-center gap-3">
-                      <Avatar src={e.avatar ?? undefined} name={e.name} size={36} />
+                      <Avatar src={e.avatar} name={personLabel(e)} size={36} />
                       <div className="flex-1 min-w-0">
-                        <p className="text-[15px] font-semibold truncate">{e.name}</p>
-                        <p className="text-xs text-ink-muted truncate">{e.email}</p>
+                        <p className="text-[15px] font-semibold truncate">{personLabel(e)}</p>
+                        {e.name && <p className="text-xs text-ink-muted truncate">{e.email}</p>}
                         <p className="text-xs font-semibold text-ink-soft">{summary ?? 'Invitación enviada'}</p>
                       </div>
-                      <button type="button" onClick={() => void remove(e)} aria-label={`Sacar a ${e.name}`}
+                      <button type="button" onClick={() => void remove(e)} aria-label={removeButtonLabel(e, `Sacar a ${e.name}`)}
                         className="w-11 h-11 flex-shrink-0 rounded-full flex items-center justify-center text-critical hover:bg-surface-soft">
                         <Trash2 size={16} strokeWidth={1.75} aria-hidden="true" />
                       </button>

@@ -4,10 +4,13 @@ const bcrypt = require('bcryptjs');
 const { randomBytes } = require('node:crypto');
 const db = require('../db');
 const { signToken, requireAuth } = require('../middleware/auth');
+const { closeLiveChannels } = require('../lib/sessions');
 const { checkText, firstError } = require('../lib/inputs');
 const { isUniqueViolation } = require('../lib/dbErrors');
-const { createLimiter } = require('../lib/rateLimit');
+const { createLimiter, take, countFailures } = require('../lib/rateLimit');
+const { clientIp } = require('../lib/clientIp');
 const { parsePhoto } = require('../lib/photoUpload');   // la foto en multipart, compartida con la del voluntariado (§282)
+const { PROFILE_TABLE, setAvatar, discardPhoto } = require('../lib/avatar');
 const storage = require('../lib/storage');   // por propiedad (storage.uploadImage), para poder reemplazarlo en tests
 const email = require('../lib/email');       // por propiedad (email.sendEmail), ídem
 const { accountDeletionEmail } = require('../lib/emailTemplates');
@@ -32,9 +35,8 @@ const DUMMY_HASH = bcrypt.hashSync('cuenta-inexistente', 10);
 // ── POST /api/auth/register ────────────────────────────────────────────────
 router.post('/register', async (req, res) => {
   try {
-    const wait = REGISTERS_PER_IP.blocked(req.ip);
+    const { wait } = take([REGISTERS_PER_IP, clientIp(req)]);
     if (wait) return tooMany(res, wait);
-    REGISTERS_PER_IP.hit(req.ip);
 
     const { name, email, password, role = 'volunteer', apellido } = req.body;
 
@@ -86,23 +88,21 @@ router.post('/login', async (req, res) => {
     if (emailErr) return res.status(400).json({ error: emailErr });
 
     // Los errores de validación (arriba) no cuentan como intento; acá ya es un intento de verdad.
-    const accountKey = `${email.trim().toLowerCase()}|${req.ip}`;
-    const wait = Math.max(LOGIN_FAILS_PER_ACCOUNT.blocked(accountKey), LOGIN_FAILS_PER_IP.blocked(req.ip));
+    const ip = clientIp(req);
+    const accountKey = `${email.trim().toLowerCase()}|${ip}`;
+    const { wait, value: user } = await countFailures([[LOGIN_FAILS_PER_ACCOUNT, accountKey], [LOGIN_FAILS_PER_IP, ip]], async () => {
+      const row = await db.get(
+        'SELECT id, name, email, password, role, avatar, bio, location FROM users WHERE email=$1',
+        [email.trim().toLowerCase()]
+      );
+      // Mismo mensaje y mismo trabajo exista o no la cuenta (REVISION B20, decisión del usuario): antes decía
+      // 'No encontramos una cuenta…' o 'Contraseña incorrecta', y un email inexistente ni calculaba el hash, así
+      // que el texto y el tiempo de respuesta permitían averiguar qué emails tienen cuenta.
+      const valid = await bcrypt.compare(password, row ? row.password : DUMMY_HASH);
+      return row && valid ? row : null;
+    });
     if (wait) return tooMany(res, wait);
-
-    const user = await db.get(
-      'SELECT id, name, email, password, role, avatar, bio, location FROM users WHERE email=$1',
-      [email.trim().toLowerCase()]
-    );
-    // Mismo mensaje y mismo trabajo exista o no la cuenta (REVISION B20, decisión del usuario): antes decía
-    // 'No encontramos una cuenta…' o 'Contraseña incorrecta', y un email inexistente ni calculaba el hash, así
-    // que el texto y el tiempo de respuesta permitían averiguar qué emails tienen cuenta.
-    const valid = await bcrypt.compare(password, user ? user.password : DUMMY_HASH);
-    if (!user || !valid) {
-      LOGIN_FAILS_PER_ACCOUNT.hit(accountKey);
-      LOGIN_FAILS_PER_IP.hit(req.ip);
-      return res.status(401).json({ error: 'Email o contraseña incorrectos' });
-    }
+    if (!user) return res.status(401).json({ error: 'Email o contraseña incorrectos' });
     LOGIN_FAILS_PER_ACCOUNT.reset(accountKey);
 
     const token = signToken(user);
@@ -161,6 +161,23 @@ router.get('/me', requireAuth, async (req, res) => {
 });
 
 // ── PUT /api/auth/me ───────────────────────────────────────────────────────
+/** Guarda lo que vino en `changes`; lo que no vino (undefined) queda como estaba. Toma la fila al leerla: dos guardados a la
+ *  vez no se pisan. Devuelve lo mismo que setAvatar: { unused }, o null si la cuenta ya no existe. */
+async function saveProfile(tx, user, { name, bio, location, avatar }) {
+  const current = await tx.get('SELECT name, bio, location FROM users WHERE id=$1 FOR UPDATE', [user.id]);
+  if (!current) return null;
+  await tx.run(
+    'UPDATE users SET name=$1, bio=$2, location=$3, updated_at=CURRENT_TIMESTAMP WHERE id=$4',
+    [
+      name !== undefined ? name.trim() : current.name,
+      bio !== undefined ? bio : current.bio,
+      location !== undefined ? location : current.location,
+      user.id,
+    ]
+  );
+  return avatar === undefined ? { unused: null } : setAvatar(tx, user, avatar);
+}
+
 router.put('/me', requireAuth, async (req, res) => {
   try {
     const { name, bio, location, avatar } = req.body;
@@ -176,24 +193,9 @@ router.put('/me', requireAuth, async (req, res) => {
     );
     if (textErr) return res.status(400).json({ error: textErr });
 
-    const current = await db.get(
-      'SELECT name, bio, location, avatar FROM users WHERE id=$1',
-      [req.user.id]
-    );
-    if (!current) return res.status(404).json({ error: 'Usuario no encontrado' });
-
-    // Actualización parcial real: un campo no enviado (undefined) conserva
-    // su valor anterior en vez de pisarlo con null.
-    await db.run(
-      `UPDATE users SET name=$1, bio=$2, location=$3, avatar=$4, updated_at=CURRENT_TIMESTAMP WHERE id=$5`,
-      [
-        name !== undefined ? name.trim() : current.name,
-        bio !== undefined ? bio : current.bio,
-        location !== undefined ? location : current.location,
-        avatar !== undefined ? avatar : current.avatar,
-        req.user.id,
-      ]
-    );
+    const saved = await db.transaction((tx) => saveProfile(tx, req.user, { name, bio, location, avatar }));
+    if (!saved) return res.status(404).json({ error: 'Usuario no encontrado' });
+    await discardPhoto(saved.unused, 'PUT /auth/me');
     const updated = await db.get(
       'SELECT id, name, email, role, avatar, bio, location FROM users WHERE id=$1',
       [req.user.id]
@@ -216,17 +218,14 @@ router.use(require('./authGoogle'));   // §314: POST /google y /google/register
 // si es ONG o empresa, también a ngos/empresas.foto_perfil (el logo de su perfil). voluntarios.foto_perfil no se
 // toca: users.avatar es la única foto del voluntario (PLAN_FALTANTE.md, decisión F2).
 // Orden de la regla 24 de AI_RULES: sesión → límite → validar todo (cabecera real incluida) → subir fuera de la
-// transacción → guardar en una transacción → si falla, borrar lo subido.
+// transacción → guardar en una transacción → borrar lo que sobra: la foto anterior o, si no se pudo guardar, la subida.
 // Como Momentos (el frontend comprime antes de subir). La lectura del multipart es lib/photoUpload (§282).
 const PHOTO_CHANGES_PER_USER = createLimiter({ max: 10, windowMs: 60 * 60 * 1000 });   // cada subida gasta cuota
-const PROFILE_TABLE = { ngo: 'ngos', company: 'empresas' };   // tablas fijas, nunca texto del cliente
+const TOO_MANY_PHOTOS = 'Cambiaste la foto muchas veces seguidas. Esperá un rato e intentá de nuevo.';
 
 router.put('/me/photo', requireAuth, (req, res, next) => {
-  const wait = PHOTO_CHANGES_PER_USER.blocked(req.user.id);
-  if (wait) {
-    res.set('Retry-After', String(wait));
-    return res.status(429).json({ error: 'Cambiaste la foto muchas veces seguidas. Esperá un rato e intentá de nuevo.' });
-  }
+  const wait = PHOTO_CHANGES_PER_USER.blocked(req.user.id);   // sin leer el archivo; se cuenta justo antes de subir
+  if (wait) return tooMany(res, wait, TOO_MANY_PHOTOS);
   if (!storage.isConfigured()) {
     return res.status(503).json({ error: 'La subida de fotos no está disponible por el momento' });
   }
@@ -242,7 +241,8 @@ router.put('/me/photo', requireAuth, (req, res, next) => {
     const profile = table ? await db.get(`SELECT id FROM ${table} WHERE user_id=$1`, [req.user.id]) : true;
     if (!exists || !profile) return res.status(404).json({ error: 'Perfil no encontrado' });
 
-    PHOTO_CHANGES_PER_USER.hit(req.user.id);
+    const { wait } = take([PHOTO_CHANGES_PER_USER, req.user.id]);
+    if (wait) return tooMany(res, wait, TOO_MANY_PHOTOS);
     let uploaded;
     try {
       uploaded = await storage.uploadImage(req.file.buffer, 'perfiles');
@@ -252,18 +252,17 @@ router.put('/me/photo', requireAuth, (req, res, next) => {
     }
 
     const url = storage.thumbUrl(uploaded.url);   // cuadrada, 480 px: alcanza para avatares y logos
+    let saved;
     try {
-      await db.transaction(async (tx) => {
-        await tx.run('UPDATE users SET avatar=$1, updated_at=CURRENT_TIMESTAMP WHERE id=$2', [url, req.user.id]);
-        if (table) {
-          await tx.run(`UPDATE ${table} SET foto_perfil=$1, updated_at=CURRENT_TIMESTAMP WHERE user_id=$2`, [url, req.user.id]);
-        }
-      });
+      saved = await db.transaction((tx) => setAvatar(tx, req.user, url, uploaded.publicId));
     } catch (err) {
       console.error('PUT /auth/me/photo: no se pudo guardar:', err);
-      await storage.deleteImage(uploaded.publicId).catch((e) => console.error('PUT /auth/me/photo: no se pudo borrar lo subido:', e.message));
+      await discardPhoto(uploaded.publicId, 'PUT /auth/me/photo');
       return res.status(500).json({ error: 'Error al guardar la foto' });
     }
+    // Si la cuenta se borró mientras se subía, lo que sobra es lo recién subido.
+    await discardPhoto(saved ? saved.unused : uploaded.publicId, 'PUT /auth/me/photo');
+    if (!saved) return res.status(404).json({ error: 'Perfil no encontrado' });
 
     const user = await db.get('SELECT id, name, email, role, avatar, bio, location FROM users WHERE id=$1', [req.user.id]);
     res.json({ user });
@@ -281,22 +280,18 @@ router.put('/me/photo', requireAuth, (req, res, next) => {
 // 2) POST /delete-account { token } (sin sesión: el link puede abrirse en otro dispositivo): si el código existe y no
 //    venció, en UNA transacción corrige los contadores que la cascada no toca (seguidores de ONG, proyectos y
 //    voluntarios; cupos de sus inscripciones aprobadas) y borra el usuario: el resto cae por ON DELETE CASCADE (perfil,
-//    inscripciones, mensajes, notificaciones, Momentos, follows y, si es ONG, sus proyectos). Después del COMMIT se
-//    borran, en lo posible, el CV y las fotos de Momentos en Cloudinary.
+//    inscripciones, mensajes, notificaciones, Momentos, follows y, si es ONG, sus proyectos). Después del COMMIT se corta
+//    su chat y se borran, en lo posible, sus archivos de Cloudinary (el CV, su foto y las de Momentos).
 const DELETION_TTL_MS = 60 * 60 * 1000;
 const DELETION_REQUESTS_PER_USER = createLimiter({ max: 3, windowMs: 60 * 60 * 1000 });
 const INVALID_LINK = 'El link no es válido o ya se usó. Pedí uno nuevo desde tu perfil.';
 
 router.post('/me/delete-request', requireAuth, async (req, res) => {
   try {
-    const wait = DELETION_REQUESTS_PER_USER.blocked(req.user.id);
-    if (wait) {
-      res.set('Retry-After', String(wait));
-      return res.status(429).json({ error: 'Pediste borrar la cuenta muchas veces seguidas. Esperá un rato.' });
-    }
+    const { wait } = take([DELETION_REQUESTS_PER_USER, req.user.id]);
+    if (wait) return tooMany(res, wait, 'Pediste borrar la cuenta muchas veces seguidas. Esperá un rato.');
     const user = await db.get('SELECT id, name, email FROM users WHERE id=$1', [req.user.id]);
     if (!user) return res.status(404).json({ error: 'Usuario no encontrado' });
-    DELETION_REQUESTS_PER_USER.hit(req.user.id);
 
     const token = randomBytes(32).toString('base64url');
     const tokenHash = sha256(token);
@@ -354,7 +349,15 @@ router.post('/delete-account', async (req, res) => {
       `SELECT nv.estatuto_id, nv.constancia_id FROM ngo_validaciones nv JOIN ngos n ON n.id = nv.ngo_id WHERE n.user_id = $1`, [userId]);
 
     let deleted = false;
+    let avatarId;
     await db.transaction(async (tx) => {
+      // La cuenta primero: nadie le ata nada nuevo (otra postulación, una entrevista) mientras se borra. Después sus
+      // postulaciones y recién ahí los voluntariados, el mismo orden que una decisión de la ONG (applyDecision en
+      // routes/enrollments.js): si hay una en curso, la espera, y RETURNING trae cómo quedó.
+      const account = await tx.get('SELECT avatar_provider_id FROM users WHERE id=$1 FOR UPDATE', [userId]);
+      avatarId = account?.avatar_provider_id;   // leída acá y no antes: si se estaba cambiando la foto, es la que quedó
+      const enrollments = await tx.all('DELETE FROM enrollments WHERE user_id=$1 RETURNING project_id, status', [userId]);
+      const approvedIn = enrollments.filter((e) => e.status === 'approved').map((e) => e.project_id);
       // Contadores que la cascada no corrige (los CHECK >= 0 se respetan: nunca baja de 0).
       await tx.run(`UPDATE ngos SET followers = followers - 1
                     WHERE followers > 0 AND id IN (SELECT ngo_id FROM ngo_follows WHERE user_id = $1)`, [userId]);
@@ -362,18 +365,18 @@ router.post('/delete-account', async (req, res) => {
                     WHERE followers > 0 AND id IN (SELECT project_id FROM project_follows WHERE user_id = $1)`, [userId]);
       await tx.run(`UPDATE voluntarios SET followers = followers - 1
                     WHERE followers > 0 AND user_id IN (SELECT following_id FROM volunteer_follows WHERE follower_id = $1)`, [userId]);
-      await tx.run(`UPDATE projects SET cupos_ocupados = cupos_ocupados - 1
-                    WHERE cupos_ocupados > 0 AND id IN (SELECT project_id FROM enrollments WHERE user_id = $1 AND status = 'approved')`, [userId]);
+      await tx.run('UPDATE projects SET cupos_ocupados = cupos_ocupados - 1 WHERE cupos_ocupados > 0 AND id = ANY($1)', [approvedIn]);
       const del = await tx.run('DELETE FROM users WHERE id=$1', [userId]);
       deleted = del.changes === 1;
     });
     if (!deleted) return res.status(400).json({ error: INVALID_LINK });
+    await closeLiveChannels(userId);   // sus tokens ya no sirven (currentSession); esto corta el chat que tuviera abierto
 
     if (storage.isConfigured()) {
       const jobs = [];
       if (cv?.cv_url) jobs.push(storage.deletePdf(cv.cv_url));
       for (const v of validationDocs) jobs.push(storage.deletePdf(v.estatuto_id), storage.deletePdf(v.constancia_id));
-      for (const m of [...media, ...projectPhotos]) if (m.provider_id) jobs.push(storage.deleteImage(m.provider_id));
+      for (const m of [...media, ...projectPhotos, { provider_id: avatarId }]) if (m.provider_id) jobs.push(storage.deleteImage(m.provider_id));
       const results = await Promise.allSettled(jobs);
       const failed = results.filter((r) => r.status === 'rejected').length;
       if (failed) console.error(`POST /auth/delete-account: no se pudieron borrar ${failed} archivo(s) de Cloudinary`);

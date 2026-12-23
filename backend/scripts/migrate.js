@@ -500,6 +500,9 @@ async function migrate() {
   // Agregada 2026-12-01 (cerrar sesiones, PROJECT_ANALYSIS.md §358): desde cuándo valen los tokens de la cuenta, en ms
   // (BIGINT: en Postgres llega como string). NULL = nunca se cerraron. Lo usa lib/sessions.js.
   await addColumnIfNotExists('users', 'sesiones_desde', 'BIGINT');
+  // Agregada 2026-12-23: el id de Cloudinary de la foto de perfil subida (la de `avatar`), para borrarla cuando deja de
+  // usarse. NULL = la foto es una URL, o se subió antes de esta fecha. Como los demás ids de archivos, nunca sale por la API.
+  await addColumnIfNotExists('users', 'avatar_provider_id', 'TEXT');
   // Agregadas 2026-11-09 (cuándo es un voluntariado, PROJECT_ANALYSIS.md §315): hora de inicio y de fin ("HH:MM", hora
   // de Argentina), opcionales. Van con projects.fecha_inicio / fecha_fin, que existían desde el principio sin uso.
   await addColumnIfNotExists('projects', 'hora_inicio', 'TEXT');

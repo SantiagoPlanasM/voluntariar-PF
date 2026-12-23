@@ -35,7 +35,7 @@ describe('Agregados como números, no strings', () => {
     if (server) await server.close();
   });
 
-  test('GET /api/voluntarios/:id: stats y following_count son números con el valor correcto', async () => {
+  test('GET /api/voluntarios/:id: stats (solo lo aprobado) y following_count son números con el valor correcto', async () => {
     await db.run(`UPDATE enrollments SET horas_realizadas=2.5 WHERE user_id='user-vol-1' AND project_id='proj-1'`);
     // El seed ya tiene María → Juan; se suma María → Lucía.
     const f = await api('/api/follows/volunteer/user-vol-3', { token: maria, method: 'POST' });
@@ -43,7 +43,7 @@ describe('Agregados como números, no strings', () => {
 
     const r = await api('/api/voluntarios/user-vol-1');
     assert.equal(r.status, 200);
-    assert.deepEqual(r.body.stats, { total_enrollments: 3, approved_enrollments: 2, total_horas: 2.5 });
+    assert.deepEqual(r.body.stats, { approved_enrollments: 2, total_horas: 2.5 });
     assert.equal(r.body.volunteer.following_count, 2);
   });
 
@@ -54,7 +54,7 @@ describe('Agregados como números, no strings', () => {
     const r = await api('/api/voluntarios/user-vol-3');
     assert.equal(r.status, 200);
     assert.equal(r.body.volunteer.following_count, 0);
-    assert.deepEqual(r.body.stats, { total_enrollments: 0, approved_enrollments: 0, total_horas: 0 });
+    assert.deepEqual(r.body.stats, { approved_enrollments: 0, total_horas: 0 });
   });
 
   test('GET /api/follows/feed: total es un número igual a la cantidad de proyectos', async () => {

@@ -88,6 +88,29 @@ services:
       # Login con Google (§314): sin él no aparece el botón. Se lee al compilar: un cambio necesita un deploy del sitio.
       - key: VITE_GOOGLE_CLIENT_ID
         value: 499959135340-5dgrftns6k7vgs4bu49ksscd9v0sfo5m.apps.googleusercontent.com
+    # Cabeceras de seguridad: las mismas que frontend/nginx.conf (lo controla frontend/src/lib/siteHeaders.test.ts). La última
+    # dice de dónde puede cargar cosas la página y va en modo aviso: el navegador anota en la consola lo que bloquearía, sin
+    # bloquearlo. Para activarla, sacarle "-Report-Only" al nombre y borrar la vieja en el panel: Render no borra las que
+    # salen de este archivo.
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: "nosniff"
+      - path: /*
+        name: X-Frame-Options
+        value: "DENY"
+      - path: /*
+        name: Referrer-Policy
+        value: "strict-origin-when-cross-origin"
+      - path: /*
+        name: Strict-Transport-Security
+        value: "max-age=31536000"
+      - path: /*
+        name: Permissions-Policy
+        value: "geolocation=(self), camera=(), microphone=(), payment=(), usb=()"
+      - path: /*
+        name: Content-Security-Policy-Report-Only
+        value: "default-src 'self'; script-src 'self' 'sha256-7iRtYUA3cnGOFH9AnM3YFbupJ+s3j/fPij1u5528X+Q=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' https: data: blob:; connect-src 'self' https://voluntariar-api-lxq7.onrender.com wss://voluntariar-api-lxq7.onrender.com https://nominatim.openstreetmap.org https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
     routes:
       - type: rewrite
         source: /*

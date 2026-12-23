@@ -3,7 +3,8 @@ const express = require('express');
 const multer = require('multer');
 const db = require('../db');
 const storage = require('../lib/storage');   // por propiedad (storage.uploadPdf), para poder reemplazarlo en tests
-const { createLimiter } = require('../lib/rateLimit');
+const { createLimiter, take } = require('../lib/rateLimit');
+const { tooMany } = require('../lib/authCommon');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { forLog } = require('../lib/logSafe');   // S5145 (§202)
 const { verifiedSql } = require('../lib/ngoValidation');   // §354: la insignia de la ONG en las participaciones
@@ -17,6 +18,7 @@ const router = express.Router();
 // proyecto suyo (decisión C1); a cualquier otro se le responde 404, igual que si no tuviera CV.
 const CV_MAX_BYTES = 5 * 1024 * 1024;
 const CV_UPLOADS_PER_USER = createLimiter({ max: 10, windowMs: 60 * 60 * 1000 });   // cada subida gasta cuota
+const TOO_MANY_CVS = 'Subiste el CV muchas veces seguidas. Esperá un rato e intentá de nuevo.';
 const CV_NOT_AVAILABLE = 'CV no disponible';
 const CV_RACE = 'Se estaba guardando otro CV al mismo tiempo. Probá de nuevo.';
 
@@ -47,11 +49,8 @@ const dropPdf = (publicId, where) => storage.deletePdf(publicId)
 // ── PUT /api/voluntarios/me/cv — subir o reemplazar ────────────────────────
 // Regla 24: sesión y rol → límite → validar todo (cabecera real incluida) → subir → guardar → limpiar si falla.
 router.put('/me/cv', requireAuth, requireRole('volunteer'), (req, res, next) => {
-  const wait = CV_UPLOADS_PER_USER.blocked(req.user.id);
-  if (wait) {
-    res.set('Retry-After', String(wait));
-    return res.status(429).json({ error: 'Subiste el CV muchas veces seguidas. Esperá un rato e intentá de nuevo.' });
-  }
+  const wait = CV_UPLOADS_PER_USER.blocked(req.user.id);   // sin leer el archivo; se cuenta justo antes de subir
+  if (wait) return tooMany(res, wait, TOO_MANY_CVS);
   if (!storage.isConfigured()) {
     return res.status(503).json({ error: 'La subida de archivos no está disponible por el momento' });
   }
@@ -64,7 +63,8 @@ router.put('/me/cv', requireAuth, requireRole('volunteer'), (req, res, next) => 
     if (!row) return res.status(404).json({ error: 'Perfil no encontrado' });
     const previous = row.cv_url || null;
 
-    CV_UPLOADS_PER_USER.hit(req.user.id);
+    const { wait } = take([CV_UPLOADS_PER_USER, req.user.id]);
+    if (wait) return tooMany(res, wait, TOO_MANY_CVS);
     let publicId;
     try {
       ({ publicId } = await storage.uploadPdf(req.file.buffer, 'cv'));
@@ -260,12 +260,10 @@ router.get('/:userId', async (req, res) => {
       [req.params.userId]
     );
 
-    // Stats de participación
+    // Participación: solo lo aprobado, que es lo que el perfil muestra. Las pendientes y las rechazadas no son públicas.
     const enrollmentStats = await db.get(
-      `SELECT COUNT(*) AS total,
-              SUM(CASE WHEN status = 'approved' THEN 1 ELSE 0 END) AS approved,
-              SUM(CASE WHEN status = 'approved' THEN horas_realizadas ELSE 0 END) AS total_horas
-       FROM enrollments WHERE user_id = $1`,
+      `SELECT COUNT(*) AS approved, SUM(horas_realizadas) AS total_horas
+       FROM enrollments WHERE user_id = $1 AND status = 'approved'`,
       [req.params.userId]
     );
 
@@ -309,7 +307,6 @@ router.get('/:userId', async (req, res) => {
       habilidades,
       stats: {
         // Number(): en Postgres COUNT/SUM llegan como string, y '0' || 0 sigue siendo '0' (REVISION B9).
-        total_enrollments: Number(enrollmentStats?.total) || 0,
         approved_enrollments: Number(enrollmentStats?.approved) || 0,
         total_horas: Number(enrollmentStats?.total_horas) || 0,
       },

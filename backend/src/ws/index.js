@@ -16,8 +16,8 @@
 const { WebSocketServer } = require('ws');
 const jwt = require('jsonwebtoken');
 
-const { resolveJwtSecret } = require('../lib/jwtSecret');
-const { isSessionClosed } = require('../lib/sessions');
+const { resolveJwtSecret, JWT_CHECKS } = require('../lib/jwtSecret');
+const { currentSession } = require('../lib/sessions');
 
 // El mismo secreto que el REST (un solo lugar lo define, §94; antes esta era una copia aparte del default).
 const JWT_SECRET = resolveJwtSecret();
@@ -72,18 +72,29 @@ function initWebSocket(server) {
     // Primero esto, antes de cualquier await o return: un frame inválido emite 'error', y sin nadie escuchándolo Node
     // termina el proceso. La conexión la cierra `ws`.
     ws.on('error', () => removeClient(userId, ws));
+    // En dos pasos porque el código de cierre le dice al cliente qué hacer: con 4001 (el token no sirve) no vuelve a
+    // probar, y si lo que falló es la base tiene que hacerlo.
+    let payload;
     try {
       const url = new URL(req.url, 'http://localhost');
-      const token = url.searchParams.get('token');
-      const payload = jwt.verify(token, JWT_SECRET);
-      if (await isSessionClosed(payload)) throw new Error('sesión cerrada');   // §358
-      userId = payload.id;
+      payload = jwt.verify(url.searchParams.get('token'), JWT_SECRET, JWT_CHECKS);
     } catch {
       ws.close(4001, 'No autorizado');
       return;
     }
+    try {
+      if (!(await currentSession(payload))) {   // §358
+        ws.close(4001, 'No autorizado');
+        return;
+      }
+    } catch (err) {
+      console.error('WebSocket: no se pudo revisar la sesión:', err);
+      ws.close(1011, 'Error interno');
+      return;
+    }
     if (ws.readyState !== ws.OPEN) return;   // se cerró mientras se consultaba la base
 
+    userId = payload.id;
     addClient(userId, ws);
     ws.send(JSON.stringify({ type: 'connected' }));
 

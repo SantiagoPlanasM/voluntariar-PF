@@ -4,6 +4,8 @@ const db = require('../db');
 const { requireAuth } = require('../middleware/auth');
 const { randomUUID } = require('node:crypto');
 const { toMillis } = require('../lib/time');
+const { createLimiter, take } = require('../lib/rateLimit');
+const { tooMany } = require('../lib/authCommon');
 const { verifiedSql } = require('../lib/ngoValidation');   // T12 (§347): la insignia de la ONG
 
 // La otra persona de un chat (bandeja y conversación). `verified` es la insignia de la ONG de ese usuario
@@ -20,6 +22,7 @@ const fmtChatUser = (u) => ({
 const router = express.Router();
 
 const MAX_BODY_LEN = 2000;
+const MESSAGES_PER_USER = createLimiter({ max: 60, windowMs: 60 * 1000 });
 
 /** Error causado por lo que mandó el usuario: su mensaje se le puede mostrar (400). Cualquier otro error es interno
  *  y nunca se le reenvía (REVISION B19). */
@@ -174,6 +177,8 @@ router.post('/', requireAuth, async (req, res) => {
   try {
     const { to, body } = req.body;
     if (!to) return res.status(400).json({ error: 'Falta el destinatario' });
+    const { wait } = take([MESSAGES_PER_USER, req.user.id]);
+    if (wait) return tooMany(res, wait, 'Mandaste muchos mensajes seguidos. Esperá un momento e intentá de nuevo.');
 
     const saved = await insertMessage(req.user.id, to, body);
 

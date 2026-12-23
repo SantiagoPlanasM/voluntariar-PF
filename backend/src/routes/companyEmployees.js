@@ -10,7 +10,8 @@ const { randomUUID } = require('node:crypto');
 const db = require('../db');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { isUniqueViolation } = require('../lib/dbErrors');
-const { validateEmail } = require('../lib/authCommon');
+const { validateEmail, tooMany } = require('../lib/authCommon');
+const { createLimiter, take } = require('../lib/rateLimit');
 const { checkText } = require('../lib/inputs');
 const { notify: createNotification } = require('../lib/notify');
 
@@ -18,6 +19,8 @@ const router = express.Router();
 
 const STATUS_TO_API = { invitado: 'invited', activo: 'active' };
 const NOT_EMPLOYEE = 'Esa persona no es empleada de tu empresa';
+const INVITES_PER_ACCOUNT = createLimiter({ max: 20, windowMs: 60 * 60 * 1000 });   // también las que fallan, como en ngoTeam.js
+const TOO_MANY_INVITES = 'Mandaste muchas invitaciones seguidas. Esperá un rato e intentá de nuevo.';
 
 /** El cargo: opcional, hasta 100 caracteres; vacío o solo espacios queda sin cargo. Devuelve { error } o { value }. */
 function parsePosition(v) {
@@ -27,25 +30,26 @@ function parsePosition(v) {
   return { value: value || null };
 }
 
+// Hasta que la persona acepta, la empresa ve solo el mail que escribió (ídem routes/ngoTeam.js).
 const fmtEmployee = (r) => ({
-  user_id: r.user_id, name: r.name, email: r.email, avatar: r.avatar || null,
-  position: r.cargo || null, status: STATUS_TO_API[r.estado], created_at: r.created_at,
+  id: r.id, email: r.email, position: r.cargo || null, status: STATUS_TO_API[r.estado], created_at: r.created_at,
+  ...(r.estado === 'activo' && { user_id: r.user_id, name: r.name, avatar: r.avatar || null }),
 });
 const fmtEmployment = (r) => ({
   company_id: r.empresa_id, company_name: r.company_name, company_logo: r.company_logo || null,
   position: r.cargo || null, status: STATUS_TO_API[r.estado],
 });
-const EMPLOYEE_COLS = 'ev.user_id, ev.cargo, ev.estado, ev.created_at, u.name, u.email, u.avatar';
+const EMPLOYEE_COLS = 'ev.id, ev.user_id, ev.cargo, ev.estado, ev.created_at, u.name, u.email, u.avatar';
 const ownCompany = (userId) => db.get('SELECT id, nombre FROM empresas WHERE user_id=$1', [userId]);
-const employeeRow = (empresaId, userId) => db.get(
+const employeeRow = (empresaId, id) => db.get(
   `SELECT ${EMPLOYEE_COLS} FROM empresa_voluntarios ev JOIN users u ON u.id = ev.user_id
-   WHERE ev.empresa_id=$1 AND ev.user_id=$2`, [empresaId, userId]);
+   WHERE ev.empresa_id=$1 AND ev.id=$2`, [empresaId, id]);
 // Los avisos no frenan la respuesta si fallan (como el resto de las notificaciones).
 const notify = (userId, type, title, body, data) => createNotification(userId, type, title, body, data).catch(() => {});
 
 // ── Empresa: GET /api/empleados ──────────────────────────────────────────────
 // Los activos traen `participations` (aprobadas, con las horas que certificó la ONG) y `total_hours`; los invitados,
-// no: hasta que aceptan, la empresa no ve nada de su actividad.
+// no: hasta que aceptan, la empresa no ve quiénes son ni nada de su actividad.
 router.get('/', requireAuth, requireRole('company'), async (req, res) => {
   try {
     const company = await ownCompany(req.user.id);
@@ -89,16 +93,19 @@ router.post('/', requireAuth, requireRole('company'), async (req, res) => {
     if (validateEmail(email)) return res.status(400).json({ error: 'Email inválido' });
     const cargo = parsePosition(position);
     if (cargo.error) return res.status(400).json({ error: cargo.error });
+    const { wait } = take([INVITES_PER_ACCOUNT, req.user.id]);
+    if (wait) return tooMany(res, wait, TOO_MANY_INVITES);
     const company = await ownCompany(req.user.id);
     if (!company) return res.status(404).json({ error: 'Perfil de empresa no encontrado' });
     const user = await db.get('SELECT id, role FROM users WHERE email=$1', [email.trim().toLowerCase()]);
     if (!user) return res.status(404).json({ error: 'No hay ninguna cuenta con ese email. Pedile que se registre como voluntario.' });
     if (user.role !== 'volunteer') return res.status(400).json({ error: 'Solo se puede sumar como empleado una cuenta de voluntario' });
 
+    const id = randomUUID();
     try {
       await db.run(
         `INSERT INTO empresa_voluntarios (id, empresa_id, user_id, cargo, estado, invitado_por) VALUES ($1,$2,$3,$4,'invitado',$5)`,
-        [randomUUID(), company.id, user.id, cargo.value, req.user.id]);
+        [id, company.id, user.id, cargo.value, req.user.id]);
     } catch (err) {
       if (isUniqueViolation(err)) return res.status(409).json({ error: 'Esa persona ya es empleada de tu empresa o tiene una invitación' });
       throw err;
@@ -106,7 +113,7 @@ router.post('/', requireAuth, requireRole('company'), async (req, res) => {
     await notify(user.id, 'company_invite', `${company.nombre} te sumó como empleado`,
       'Aceptalo o rechazalo desde Empresas en tu perfil. Si aceptás, la empresa ve en qué voluntariados participás y tus horas.',
       { empresa_id: company.id });
-    res.status(201).json({ employee: fmtEmployee(await employeeRow(company.id, user.id)) });
+    res.status(201).json({ employee: fmtEmployee(await employeeRow(company.id, id)) });
   } catch (err) {
     console.error('POST /empleados error:', err);
     res.status(500).json({ error: 'Error al invitar' });
@@ -114,7 +121,7 @@ router.post('/', requireAuth, requireRole('company'), async (req, res) => {
 });
 
 // ── Voluntario: GET /api/empleados/mias ──────────────────────────────────────
-// Va antes de /:userId para que "mias" no se tome como un id (en los PATCH/DELETE de abajo no choca: son otros métodos).
+// Va antes de /:id para que "mias" no se tome como un id (en los PATCH/DELETE de abajo no choca: son otros métodos).
 router.get('/mias', requireAuth, requireRole('volunteer'), async (req, res) => {
   try {
     const rows = await db.all(
@@ -164,28 +171,28 @@ router.delete('/mias/:empresaId', requireAuth, requireRole('volunteer'), async (
   }
 });
 
-// ── Empresa: PATCH /api/empleados/:userId { position } ───────────────────────
-router.patch('/:userId', requireAuth, requireRole('company'), async (req, res) => {
+// ── Empresa: PATCH /api/empleados/:id { position } ───────────────────────────
+router.patch('/:id', requireAuth, requireRole('company'), async (req, res) => {
   try {
     const cargo = parsePosition(req.body?.position);
     if (cargo.error) return res.status(400).json({ error: cargo.error });
     const company = await ownCompany(req.user.id);
     const r = await db.run(
-      'UPDATE empresa_voluntarios SET cargo=$1, updated_at=CURRENT_TIMESTAMP WHERE empresa_id=$2 AND user_id=$3',
-      [cargo.value, company?.id, req.params.userId]);
+      'UPDATE empresa_voluntarios SET cargo=$1, updated_at=CURRENT_TIMESTAMP WHERE empresa_id=$2 AND id=$3',
+      [cargo.value, company?.id, req.params.id]);
     if (r.changes !== 1) return res.status(404).json({ error: NOT_EMPLOYEE });
-    res.json({ employee: fmtEmployee(await employeeRow(company.id, req.params.userId)) });
+    res.json({ employee: fmtEmployee(await employeeRow(company.id, req.params.id)) });
   } catch (err) {
     console.error('PATCH /empleados error:', err);
     res.status(500).json({ error: 'Error al cambiar el cargo' });
   }
 });
 
-// ── Empresa: DELETE /api/empleados/:userId (saca a alguien o cancela la invitación) ──
-router.delete('/:userId', requireAuth, requireRole('company'), async (req, res) => {
+// ── Empresa: DELETE /api/empleados/:id (saca a alguien o cancela la invitación) ──
+router.delete('/:id', requireAuth, requireRole('company'), async (req, res) => {
   try {
     const company = await ownCompany(req.user.id);
-    const r = await db.run('DELETE FROM empresa_voluntarios WHERE empresa_id=$1 AND user_id=$2', [company?.id, req.params.userId]);
+    const r = await db.run('DELETE FROM empresa_voluntarios WHERE empresa_id=$1 AND id=$2', [company?.id, req.params.id]);
     if (r.changes !== 1) return res.status(404).json({ error: NOT_EMPLOYEE });
     res.json({ removed: true });
   } catch (err) {

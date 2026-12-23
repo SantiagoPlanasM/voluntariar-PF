@@ -27,7 +27,7 @@ describe('Empleados de la empresa (§355)', () => {
   const notifs = async (token) => (await call('/api/notifications', { token })).body.notifications;
   const row = (empresaId, userId) =>
     db.get('SELECT estado, cargo FROM empresa_voluntarios WHERE empresa_id=$1 AND user_id=$2', [empresaId, userId]);
-  let empresaId;
+  let empresaId, mariaRow;   // mariaRow: el id de su fila de empleada
 
   before(async () => {
     server = await setupTestServer({ seed: true });
@@ -50,8 +50,10 @@ describe('Empleados de la empresa (§355)', () => {
     test('a una cuenta de voluntario: 201 invitada, con su cargo, y le llega el aviso', async () => {
       const r = await call('/api/empleados', { token: company, method: 'POST', body: { email: ' Maria@Example.com ', position: '  Analista  ' } });
       assert.equal(r.status, 201, JSON.stringify(r.body));
-      assert.deepEqual(Object.keys(r.body.employee).sort(), ['avatar', 'created_at', 'email', 'name', 'position', 'status', 'user_id']);
-      assert.deepEqual([r.body.employee.user_id, r.body.employee.status, r.body.employee.position], ['user-vol-1', 'invited', 'Analista']);
+      // Hasta que acepta, la empresa ve solo el mail que escribió: ni quién es, ni su nombre, ni su foto.
+      assert.deepEqual(Object.keys(r.body.employee).sort(), ['created_at', 'email', 'id', 'position', 'status']);
+      assert.deepEqual([r.body.employee.email, r.body.employee.status, r.body.employee.position], ['maria@example.com', 'invited', 'Analista']);
+      mariaRow = r.body.employee.id;
       assert.deepEqual(await row(empresaId, 'user-vol-1'), { estado: 'invitado', cargo: 'Analista' });
       const n = (await notifs(maria)).find((x) => x.type === 'company_invite');
       assert.ok(n, 'aviso a María');
@@ -101,12 +103,19 @@ describe('Empleados de la empresa (§355)', () => {
       assert.deepEqual((await call('/api/empleados/mias', { token: juan })).body.employments, []);
     });
 
-    test('una invitada: la empresa la ve sin datos de participación', async () => {
+    test('una invitada: la empresa ve su mail y nada más, ni siquiera al cambiarle el cargo', async () => {
+      const keys = ['created_at', 'email', 'id', 'position', 'status'];
       const { employees } = (await call('/api/empleados', { token: company })).body;
-      const m = employees.find((e) => e.user_id === 'user-vol-1');
-      assert.equal(m.status, 'invited');
-      assert.equal(m.participations, undefined, 'sin aceptar, nada de su participación');
-      assert.equal(m.total_hours, undefined);
+      const m = employees.find((e) => e.id === mariaRow);
+      assert.deepEqual([m.status, m.email, Object.keys(m).sort()], ['invited', 'maria@example.com', keys]);
+      const r = await call(`/api/empleados/${mariaRow}`, { token: company, method: 'PATCH', body: { position: 'Analista' } });
+      assert.deepEqual([r.status, Object.keys(r.body.employee || {}).sort()], [200, keys]);
+    });
+
+    test('la invitación se maneja con su propio id, no con el de la persona', async () => {
+      assert.equal((await call('/api/empleados/user-vol-1', { token: company, method: 'PATCH', body: { position: 'X' } })).status, 404);
+      assert.equal((await call('/api/empleados/user-vol-1', { token: company, method: 'DELETE' })).status, 404);
+      assert.deepEqual(await row(empresaId, 'user-vol-1'), { estado: 'invitado', cargo: 'Analista' });
     });
 
     test('acepta: queda activa, la empresa recibe un solo aviso aunque acepte dos veces', async () => {
@@ -130,10 +139,11 @@ describe('Empleados de la empresa (§355)', () => {
   });
 
   describe('la empresa ve a sus empleados', () => {
-    test('activa: sus voluntariados aprobados con las horas certificadas, y el total', async () => {
+    test('activa: quién es, sus voluntariados aprobados con las horas certificadas, y el total', async () => {
       const { employees } = (await call('/api/empleados', { token: company })).body;
-      const m = employees.find((e) => e.user_id === 'user-vol-1');
-      assert.equal(m.status, 'active');
+      const m = employees.find((e) => e.id === mariaRow);
+      assert.deepEqual([m.status, m.user_id, m.email, typeof m.name], ['active', 'user-vol-1', 'maria@example.com', 'string']);
+      assert.ok('avatar' in m);
       assert.equal(m.total_hours, 12);
       const byProject = Object.fromEntries(m.participations.map((p) => [p.project_id, p]));
       assert.deepEqual(Object.keys(byProject).sort(), ['proj-1', 'proj-7'], 'solo las aprobadas');
@@ -143,17 +153,17 @@ describe('Empleados de la empresa (§355)', () => {
 
     test('otra empresa no la ve, ni puede cambiarla ni sacarla (404)', async () => {
       assert.deepEqual((await call('/api/empleados', { token: otherCompany })).body.employees, []);
-      assert.equal((await call('/api/empleados/user-vol-1', { token: otherCompany, method: 'PATCH', body: { position: 'X' } })).status, 404);
-      assert.equal((await call('/api/empleados/user-vol-1', { token: otherCompany, method: 'DELETE' })).status, 404);
+      assert.equal((await call(`/api/empleados/${mariaRow}`, { token: otherCompany, method: 'PATCH', body: { position: 'X' } })).status, 404);
+      assert.equal((await call(`/api/empleados/${mariaRow}`, { token: otherCompany, method: 'DELETE' })).status, 404);
       assert.deepEqual(await row(empresaId, 'user-vol-1'), { estado: 'activo', cargo: 'Analista' });
     });
 
     test('cambiar el cargo (vacío lo borra); con un cargo inválido, 400', async () => {
-      const r = await call('/api/empleados/user-vol-1', { token: company, method: 'PATCH', body: { position: 'Líder de equipo' } });
+      const r = await call(`/api/empleados/${mariaRow}`, { token: company, method: 'PATCH', body: { position: 'Líder de equipo' } });
       assert.deepEqual([r.status, r.body.employee?.position], [200, 'Líder de equipo']);
-      const bad = await call('/api/empleados/user-vol-1', { token: company, method: 'PATCH', body: { position: ['x'] } });
+      const bad = await call(`/api/empleados/${mariaRow}`, { token: company, method: 'PATCH', body: { position: ['x'] } });
       assert.deepEqual([bad.status, bad.body.error], [400, 'El cargo tiene que ser un texto']);
-      const empty = await call('/api/empleados/user-vol-1', { token: company, method: 'PATCH', body: { position: '   ' } });
+      const empty = await call(`/api/empleados/${mariaRow}`, { token: company, method: 'PATCH', body: { position: '   ' } });
       assert.deepEqual([empty.status, empty.body.employee?.position], [200, null]);
     });
   });
@@ -168,10 +178,10 @@ describe('Empleados de la empresa (§355)', () => {
     });
 
     test('la empresa la saca; la segunda vez, 404', async () => {
-      const r = await call('/api/empleados/user-vol-1', { token: company, method: 'DELETE' });
+      const r = await call(`/api/empleados/${mariaRow}`, { token: company, method: 'DELETE' });
       assert.deepEqual([r.status, r.body], [200, { removed: true }]);
       assert.equal(await row(empresaId, 'user-vol-1'), undefined);
-      assert.equal((await call('/api/empleados/user-vol-1', { token: company, method: 'DELETE' })).status, 404);
+      assert.equal((await call(`/api/empleados/${mariaRow}`, { token: company, method: 'DELETE' })).status, 404);
     });
   });
 });
