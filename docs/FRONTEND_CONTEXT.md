@@ -219,8 +219,10 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
 - **`NGOProjectDetail`:** muestra el `MomentsFeed` del proyecto sin compositor.
 
 ### Chat y asistente
-- **`MessagesScreen`:** buscador, el asistente fijado arriba y un punto de no leídos.
-- **`ChatThread`:** el historial, el envío por REST y marcar como leído al abrir.
+- **`MessagesScreen`:** buscador, el asistente fijado arriba y un punto de no leídos. Mientras cargan las conversaciones, un esqueleto; si no se pudieron cargar, el motivo con "Reintentar".
+- **`ChatThread`:** el historial, el envío por REST y marcar como leído lo que se muestra.
+  - Con cada conexión (`connectionTick`) vuelve a pedir la conversación y la mezcla por `id` con lo que ya se ve: no repite mensajes, no toca el borrador ni mueve la pantalla si la persona está leyendo más arriba.
+  - Si no se pudo cargar, el motivo con "Reintentar". Un envío que falla vuelve al borrador.
 - **`AssistantScreen`:** usa `api.faqs`.
 
 ## 4. Contextos y cliente HTTP
@@ -231,10 +233,11 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
   - `account` es la organización de una ONG o una empresa: `{ name, avatar }`, de `profile.nombre` y `profile.foto_perfil` de `GET /auth/me`. Llega junto con `isAdmin` (mismo pedido, mismas reglas). Es `null` para un voluntario, hasta que responde `/auth/me` y si falla. `updateUser` (cambio de foto) le cambia el `avatar`; cambiar el nombre de la organización no lo actualiza hasta recargar. No se guarda en `localStorage`.
   - Al montar, revalida con `GET /auth/me`. Cierra la sesión **solo** ante un 401 o 404; con otros errores (por ejemplo, un 502 de Render dormido) conserva `v_user`.
   - `logout` solo borra `v_token` y `v_user`: el token no se invalida en el servidor.
-- **`ChatContext`** (`useChat`; `useChatOptional` da `null` sin proveedor): `conversations`, `unreadTotal`, `connected`, `refreshConversations`, `onMessage(cb)`, `notificationTick`.
+- **`ChatContext`** (`useChat`; `useChatOptional` da `null` sin proveedor): `conversations`, `conversationsLoading`, `conversationsError`, `unreadTotal`, `connected`, `refreshConversations`, `onMessage(cb)`, `notificationTick`, `connectionTick`.
   - `notificationTick` sube en uno con cada `{ type: 'notification' }` del servidor. El aviso no trae el contenido: quien lo usa (`useBadges`, `NotificationsScreen`) lo pone como dependencia y vuelve a pedir sus datos.
   - Abre el WebSocket (`BASE` con `/api` → `/ws`) cuando hay sesión.
-  - Reconecta con backoff (1, 2, 4, 8 s, tope 10 s), salvo ante un `4001`.
+  - Con cada `connected` del servidor, también el primero, se pone al día: vuelve a pedir las conversaciones y sube `notificationTick` y `connectionTick`. Lo que llega sin conexión está guardado, pero el servidor no lo manda.
+  - Reconecta con backoff (1, 2, 4, 8 s, tope 10 s), salvo ante un `4001`. Al volver a la app (`visibilitychange`) o a internet (`online`), en el momento.
   - Cada mensaje entrante refresca las conversaciones.
 - **`UiProvider`:** `useConfirm()` (asíncrono: en los tests se espera con `waitFor`) y `useToast()`. Sin el proveedor, usa `window.confirm` y `console.warn`.
 - **`lib/api.ts`:** único cliente HTTP, con todos los tipos del dominio.
