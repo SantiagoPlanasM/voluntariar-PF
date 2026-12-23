@@ -75,6 +75,8 @@ function fmt(p) {
     ngo_name:           p.ngo_name,
     // §317: la insignia de la ONG. Solo en las consultas que la piden (si no, no viene: la interfaz no la muestra).
     ...(p.ngo_verified !== undefined ? { ngo_verified: Boolean(p.ngo_verified) } : {}),
+    // §217: la ONG recibe donaciones (su cuenta de Mercado Pago está activa). Lo piden los listados y el detalle.
+    ...(p.accepts_donations !== undefined ? { accepts_donations: Boolean(p.accepts_donations) } : {}),
     ngo_logo:           p.ngo_logo,
     title:              p.titulo,
     description:        p.descripcion,
@@ -373,6 +375,7 @@ router.get('/', optionalAuth, async (req, res) => {
         n.nombre    AS ngo_name,
         n.foto_perfil AS ngo_logo,
         ${verifiedSql('p.ngo_id')} AS ngo_verified,
+        ${sellerAccounts.acceptsDonationsSql('p.ngo_id')} AS accepts_donations,
         COALESCE(n.followers, 0) AS ngo_followers,
         c.nombre    AS category_name,
         COALESCE(r.avg_rating, 0) AS avg_rating,
@@ -536,7 +539,8 @@ router.get('/recommended', requireAuth, requireRole('volunteer'), async (req, re
 
     // ── 5) Pool de candidatos (activos, con cupo, no inscripto) ───────
     let sql = `
-      SELECT p.*, n.nombre AS ngo_name, n.foto_perfil AS ngo_logo, ${verifiedSql('p.ngo_id')} AS ngo_verified
+      SELECT p.*, n.nombre AS ngo_name, n.foto_perfil AS ngo_logo, ${verifiedSql('p.ngo_id')} AS ngo_verified,
+        ${sellerAccounts.acceptsDonationsSql('p.ngo_id')} AS accepts_donations
       FROM projects p
       JOIN ngos n ON n.id = p.ngo_id
       WHERE p.status = 'active' AND p.cupos_ocupados < p.cupos

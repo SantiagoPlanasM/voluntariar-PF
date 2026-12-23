@@ -109,6 +109,7 @@ import { NotificationsScreen } from './NotificationsScreen';
 import { CompanyPublicProfile } from './CompanyPublicProfile';
 import { NGOPublicProfile } from './NGOPublicProfile';
 import { PublicFeed } from './PublicFeed';
+import { api } from '../../lib/api';
 import { FeedPostCard } from './FeedPostCard';
 import { VolunteerPublicProfile } from './VolunteerPublicProfile';
 
@@ -258,6 +259,15 @@ describe('todo botón y campo tiene nombre accesible', () => {
     expect(unnamed()).toEqual([]);
     fireEvent.click(screen.getByRole('button', { name: /^Continuar/ }));   // Revisar (la tarjeta va con `inert`)
     expect(screen.getByRole('button', { name: 'Publicar voluntariado' })).toBeInTheDocument();
+    expect(unnamed()).toEqual([]);
+  });
+
+  // El avatar era un link aparte, sin nombre: el lector decía "enlace" y nada más, al lado del mismo link con el nombre.
+  test('ProjectDetails: en un comentario, un solo link a la persona', async () => {
+    const comments = [{ id: 'c1', user_id: 'u-2', user_name: 'Lucía Fernández', comment: 'Voy', is_participant: true }];
+    vi.mocked(api.projects.get).mockResolvedValueOnce({ project: { ...project, comments } } as never);
+    at('/project/proj-1', '/project/:id', <ProjectDetails />);
+    expect(await screen.findByRole('link', { name: 'Lucía Fernández' })).toHaveAttribute('href', '/volunteer/u-2');
     expect(unnamed()).toEqual([]);
   });
 

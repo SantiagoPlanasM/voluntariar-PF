@@ -205,7 +205,12 @@ async function acceptsDonations(ngoId) {
   return Boolean(await db.get(`SELECT 1 AS ok FROM ngo_cuentas_mp WHERE ngo_id=$1 AND estado='activa'`, [ngoId]));
 }
 
+/** Lo mismo como expresión SQL, para un listado (una consulta en vez de una por fila). `ngoIdCol`, como en verifiedSql. */
+const acceptsDonationsSql = (ngoIdCol) =>
+  `EXISTS (SELECT 1 FROM ngo_cuentas_mp cm WHERE cm.ngo_id = ${ngoIdCol} AND cm.estado = 'activa')`;
+
 module.exports = {
   publicAccount, saveAccount, deleteAccount,
-  SellerAccountError, getValidToken, markNeedsReconnect, findNgoByMpUser, acceptsDonations, checkRevoked,
+  SellerAccountError, getValidToken, markNeedsReconnect, findNgoByMpUser, acceptsDonations, acceptsDonationsSql,
+  checkRevoked,
 };

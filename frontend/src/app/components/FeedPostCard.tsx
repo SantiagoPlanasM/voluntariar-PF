@@ -10,12 +10,14 @@ import { ReviewsModal } from './ReviewsModal';
 import { formatMoney, userMessage, FOLLOW_ERROR } from '../../lib/format';
 import { Avatar } from '../ui/Avatar';
 import { VerifiedBadge } from '../ui/VerifiedBadge';
-import { LogoMark } from '../ui/Logo';
+import { Photo } from '../ui/Photo';
 import { TypeBadge } from '../ui/TypeBadge';
 import { Button, ButtonLink } from '../ui/Button';
 import { DualGoal } from '../ui/Meter';
 import { cardActions } from '../volunteering/cardActions';
 import { imagePositionClass } from '../volunteering/imagePosition';
+import { PROJECT_STATUS_LABEL } from '../volunteering/status';
+import { StatusChip } from '../volunteering/StatusChip';
 
 interface FeedPostCardProps {
   project: FeedProject;
@@ -149,13 +151,10 @@ export function FeedPostCard({ project, onRefresh }: FeedPostCardProps) {
       {/* ── Foto ───────────────────────────────────────────────────── */}
       <div className="relative aspect-[16/10] bg-surface-soft">
         <Link to={`/project/${project.id}`} aria-label={`Abrir ${project.title}`} tabIndex={-1} className="block w-full h-full">
-          {project.image ? (
-            <img src={project.image} alt="" className={`w-full h-full object-cover ${imagePositionClass(project.image_position)}`} loading="lazy" />
-          ) : (
-            <span className="w-full h-full flex items-center justify-center opacity-30" aria-hidden="true"><LogoMark size={56} /></span>
-          )}
+          <Photo src={project.image} className={`w-full h-full ${imagePositionClass(project.image_position)}`} loading="lazy" logo={56} />
         </Link>
         <div className="absolute top-3 left-3 flex items-center gap-1.5 flex-wrap max-w-[65%]">
+          <StatusChip status={project.status} />
           {project.category && (
             <span className="h-7 px-2.5 rounded-full bg-[var(--photo-chip)] text-[var(--on-photo)] text-xs font-semibold inline-flex items-center">
               {project.category}
@@ -300,7 +299,7 @@ export function FeedPostCard({ project, onRefresh }: FeedPostCardProps) {
             {enrollMsg.text}
           </p>
         )}
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <JoinButton action={actions.join} busy={enrolling} onJoin={handleEnroll} projectId={project.id} />
           <DonateButton action={actions.donate} onDonate={handleDonate} fullWidth={actions.join.kind === 'hidden'} />
         </div>
@@ -329,30 +328,34 @@ export function FeedPostCard({ project, onRefresh }: FeedPostCardProps) {
 import type { JoinAction, DonateAction } from '../volunteering/cardActions';
 
 export function JoinButton({ action, busy, onJoin, projectId, block = true, roleName }:
-  { action: JoinAction; busy?: boolean; onJoin: () => void; projectId: string; block?: boolean;
+  { action: JoinAction; busy?: boolean; onJoin: () => void; block?: boolean;
+    /** Para "Ver cómo salió". En la página del voluntariado no va: el link llevaría a la misma página. */
+    projectId?: string;
     /** §364: el rol de la postulación, para "Postulado · Guía" y "Vas a ir · Guía". */
     roleName?: string | null }) {
   const cls = block ? 'flex-1' : '';
-  const withRole = (text: string) => (roleName ? `${text} · ${roleName}` : text);
+  // Un rol puede tener 40 letras: se corta con "…" en vez de sacar el botón de la caja.
+  const withRole = (text: string) => <span className="truncate leading-normal">{roleName ? `${text} · ${roleName}` : text}</span>;
   switch (action.kind) {
     case 'join':
       return <Button variant="join" busy={busy} busyLabel="Enviando…" onClick={onJoin} className={cls}>Inscribirme</Button>;
     case 'pending':
-      return <Button variant="secondary" disabled className={`${cls} h-12 rounded-[12px]`}><Clock size={16} strokeWidth={1.75} aria-hidden="true" />{withRole('Postulado')}</Button>;
+      return <Button variant="status" disabled className={cls}><Clock size={16} strokeWidth={1.75} className="flex-shrink-0" aria-hidden="true" />{withRole('Postulado')}</Button>;
     case 'accepted':
       return (
-        <span className={`${cls} h-12 rounded-[12px] bg-people-soft text-people-text text-[15px] font-bold inline-flex items-center justify-center gap-1.5`}>
-          <Check size={18} strokeWidth={2.25} aria-hidden="true" />{withRole('Vas a ir')}
+        <span className={`${cls} h-12 px-2.5 max-w-full rounded-[12px] bg-people-soft text-people-text text-[15px] font-bold inline-flex items-center justify-center gap-1.5`}>
+          <Check size={18} strokeWidth={2.25} className="flex-shrink-0" aria-hidden="true" />{withRole('Vas a ir')}
         </span>
       );
     case 'rejected':
-      return <Button variant="secondary" disabled className={`${cls} h-12 rounded-[12px]`}>No seleccionado</Button>;
+      return <Button variant="status" disabled className={cls}>No seleccionado</Button>;
     case 'full':
-      return <Button variant="secondary" disabled className={`${cls} h-12 rounded-[12px]`}>Cupos completos</Button>;
+      return <Button variant="status" disabled className={cls}>Cupos completos</Button>;
     case 'past':
+      if (!projectId) return <Button variant="status" disabled className={cls}>{PROJECT_STATUS_LABEL.completed}</Button>;
       return <ButtonLink to={`/project/${projectId}`} variant="secondary" className={`${cls} h-12 rounded-[12px]`}>Ver cómo salió</ButtonLink>;
     case 'cancelled':
-      return <Button variant="secondary" disabled className={`${cls} h-12 rounded-[12px]`}>Cancelado</Button>;
+      return <Button variant="status" disabled className={cls}>Cancelado</Button>;
     default:
       return null;
   }
@@ -363,7 +366,7 @@ export function DonateButton({ action, onDonate, fullWidth }: { action: DonateAc
   if (action.kind === 'donate') return <Button variant="donate" onClick={onDonate} className={cls}>Donar</Button>;
   if (action.kind === 'goal-met') {
     return (
-      <Button variant="donate" onClick={onDonate} className={`${cls} !bg-brand-soft !text-brand-text`}>
+      <Button variant="donate" onClick={onDonate} className={`${cls} !px-2.5 !bg-brand-soft !text-brand-text`}>
         <Check size={18} strokeWidth={2.25} aria-hidden="true" />Meta cumplida
       </Button>
     );

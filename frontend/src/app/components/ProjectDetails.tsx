@@ -1,7 +1,7 @@
 // Página del voluntariado (DESIGN.md → Página del voluntariado): foto grande, datos ordenados y los botones
-// siempre a mano (barra fija abajo en el celular, caja fija a la derecha en escritorio). Los bloques son
+// siempre a mano (barra fija abajo hasta 1160 px, caja fija a la derecha desde ahí). Los bloques son
 // secciones apiladas con un título cada una; no hay tarjetas dentro de tarjetas.
-import { useParams, useNavigate, Link } from 'react-router';
+import { useParams, Link } from 'react-router';
 import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import {
   ArrowLeft, Briefcase, CalendarDays, Check, Clock, Laptop, Globe, MapPin, Send, Share2, Star, Bell,
@@ -9,6 +9,7 @@ import {
 import { googleCalendarUrl, icsHref, projectEvent, toIcs } from '../../lib/calendar';
 import { api, ProjectDetail } from '../../lib/api';
 import { useLatestRequest } from '../../lib/useLatestRequest';
+import { useGoBack } from '../../lib/useGoBack';
 import { LoadError, describeLoadError } from './LoadError';
 import { useAuth } from '../../lib/AuthContext';
 import { MomentsGrid } from './MomentsGrid';
@@ -19,15 +20,17 @@ import { Button, ButtonLink } from '../ui/Button';
 import { Sheet } from '../ui/Sheet';
 import { DualGoal } from '../ui/Meter';
 import { formatMoney } from '../../lib/format';
-import { LogoMark } from '../ui/Logo';
+import { Photo } from '../ui/Photo';
 import { TypeBadge } from '../ui/TypeBadge';
 import { useToast } from '../ui/UiProvider';
-import { JoinButton } from './FeedPostCard';
+import { DonateButton, JoinButton } from './FeedPostCard';
 import { PROFILE_FIELD } from '../ui/fieldStyles';
 import { imagePositionClass } from '../volunteering/imagePosition';
+import { StatusChip } from '../volunteering/StatusChip';
 import { projectFacts, commentError, scheduleLabel } from '../volunteering/projectFacts';
 import { cardActions } from '../volunteering/cardActions';
 import { isRemote } from '../volunteering/isRemote';
+import { kpiValue } from '../volunteering/kpiValue';
 
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
@@ -44,7 +47,7 @@ function Chip({ children }: { children: React.ReactNode }) {
 
 export function ProjectDetails() {
   const { id } = useParams();
-  const navigate = useNavigate();
+  const goBack = useGoBack();
   const toast = useToast();
   const { user, openAuthModal } = useAuth();
   const [project, setProject]     = useState<ProjectDetail | null>(null);
@@ -97,9 +100,11 @@ export function ProjectDetails() {
     if (own) { setUserRating(own.rating); setRatingComment(own.comment ?? ''); }
   }, [project, user?.id]);
 
-  const load = async (pid: string) => {
+  /** `refresh`: después de comentar, reseñar o inscribirse. La página queda a la vista mientras llega lo nuevo: con el
+   *  esqueleto se achicaba, y la persona aparecía arriba de todo. */
+  const load = async (pid: string, refresh = false) => {
     const req = latest.start();
-    setLoading(true);
+    if (!refresh) setLoading(true);
     setLoadError(null);
     try {
       const [projRes, followRes] = await Promise.all([
@@ -110,7 +115,11 @@ export function ProjectDetails() {
       setProject(projRes.project);
       setIsFollowing(followRes.following);
     }
-    catch (e) { if (latest.isLatest(req)) setLoadError(describeLoadError(e, 'No encontramos este voluntariado')); }
+    catch (e) {
+      if (!latest.isLatest(req)) return;
+      if (refresh) toast('Se guardó, pero no pudimos actualizar la página. Recargala para verlo.', { kind: 'error' });
+      else setLoadError(describeLoadError(e, 'No encontramos este voluntariado'));
+    }
     finally { if (latest.isLatest(req)) setLoading(false); }
   };
 
@@ -142,7 +151,7 @@ export function ProjectDetails() {
     const p = phone.trim();
     try {
       await api.enrollments.enroll(id!, { ...(p ? { phone: p } : {}), ...(roleId ? { role_id: roleId } : {}) });
-      setEnrollMsg('Inscripción enviada.'); setPhone(''); setRoleId(''); void load(id!);
+      setEnrollMsg('Inscripción enviada.'); setPhone(''); setRoleId(''); void load(id!, true);
       return true;
     }
     catch (e: any) { setEnrollMsg(e.message); return false; }
@@ -165,7 +174,7 @@ export function ProjectDetails() {
     const invalid = commentError(c);   // app/volunteering/projectFacts (§299)
     if (invalid) { setCommentErr(invalid); return; }
     setCommenting(true); setCommentErr('');
-    try { await api.projects.comment(id!, c); setComment(''); void load(id!); }
+    try { await api.projects.comment(id!, c); setComment(''); void load(id!, true); }
     catch (e: any) { setCommentErr(e.message); }
     finally { setCommenting(false); }
   };
@@ -182,7 +191,7 @@ export function ProjectDetails() {
       setRatingMsg('¡Calificación guardada con éxito!');
       // No se vacía: al recargar, el formulario muestra lo que guardó el servidor (que ahora es "tu reseña").
       prefillPending.current = true;
-      void load(id);
+      void load(id, true);
     } catch (err: any) {
       setRatingErr(err.message || 'Error al calificar');
     } finally {
@@ -210,12 +219,12 @@ export function ProjectDetails() {
   const calendarEvent = projectEvent(project, `${window.location.origin}/project/${project.id}`);
   const actions = cardActions(project, project.my_enrollment?.status ?? null, user?.role ?? null);
 
-  /** Los botones de acción: se dibujan en la barra fija (celular) y en la caja de la derecha (escritorio). */
-  // §364: en el celular, "Inscribirme" abre la hoja con el rol y el teléfono (sin sesión, pide entrar como siempre).
+  /** Los botones de acción: se dibujan en la barra fija de abajo (`mobile`) y en la caja de la derecha. */
+  // §364: en la barra, "Inscribirme" abre la hoja con el rol y el teléfono (sin sesión, pide entrar como siempre).
   const ActionButtons = ({ mobile = false }: { mobile?: boolean }) => {
     if (user?.role === 'company') {
       return (
-        <div className="flex gap-2 w-full">
+        <div className="flex flex-wrap gap-2 w-full">
           <ButtonLink
             // ?proponer: el perfil abre "Proponer" con este proyecto ya elegido (REVISION F6)
             to={`/company/profile?proponer=${encodeURIComponent(project.id)}`}
@@ -234,14 +243,12 @@ export function ProjectDetails() {
       ) : null;
     }
     return (
-      <div className="flex gap-2 w-full">
-        <JoinButton action={actions.join} busy={enrolling} projectId={project.id} roleName={project.my_enrollment?.role_name}
+      <div className="flex flex-wrap gap-2 w-full">
+        <JoinButton action={actions.join} busy={enrolling} roleName={project.my_enrollment?.role_name}
           onJoin={() => { if (mobile && user) { setEnrollMsg(''); setEnrollSheet(true); } else void handleEnroll(); }} />
         {canDonate && (
-          <Button variant="donate" onClick={() => (user ? setShowDonate(true) : openAuthModal('Iniciá sesión para donar'))}
-            className={`flex-1 ${goalMet ? '!bg-brand-soft !text-brand-text' : ''}`}>
-            {goalMet ? <><Check size={18} strokeWidth={2.25} aria-hidden="true" />Meta cumplida</> : 'Donar'}
-          </Button>
+          <DonateButton action={{ kind: goalMet ? 'goal-met' : 'donate' }}
+            onDonate={() => (user ? setShowDonate(true) : openAuthModal('Iniciá sesión para donar'))} />
         )}
       </div>
     );
@@ -306,19 +313,18 @@ export function ProjectDetails() {
   );
 
   return (
-    <div className="min-h-screen bg-canvas md:bg-canvas-soft pb-24 md:pb-10">
-      <div className="max-w-[1040px] mx-auto md:px-6 md:pt-6">
-        <div className="md:grid md:grid-cols-[minmax(0,1fr)_360px] md:gap-8 md:items-start">
+    // Una columna hasta 1160 px, con los botones en la barra de abajo: más angosto, la barra lateral (244 px) y la caja (360)
+    // le dejaban al contenido menos lugar que a la caja.
+    <div className="min-h-screen bg-canvas md:bg-canvas-soft pb-24 min-[1160px]:pb-10">
+      <div className="max-w-[688px] min-[1160px]:max-w-[1040px] mx-auto md:px-6 md:pt-6">
+        <div className="min-[1160px]:grid min-[1160px]:grid-cols-[minmax(0,1fr)_360px] min-[1160px]:gap-8 min-[1160px]:items-start">
 
           {/* ── Columna principal ──────────────────────────────────── */}
           <div className="bg-canvas md:rounded-2xl md:border md:border-hairline overflow-hidden min-w-0">
             <div className="relative aspect-[4/3] md:aspect-[16/10] bg-surface-soft">
-              {project.image ? (
-                <img src={project.image} alt={project.title} className={`w-full h-full object-cover ${imagePositionClass(project.image_position)}`} />
-              ) : (
-                <span className="w-full h-full flex items-center justify-center opacity-30" aria-hidden="true"><LogoMark size={72} /></span>
-              )}
-              <button type="button" onClick={() => navigate(-1)} aria-label="Volver"
+              <Photo src={project.image} alt={project.title} className={`w-full h-full ${imagePositionClass(project.image_position)}`} logo={72} />
+              <StatusChip status={project.status} className="absolute bottom-3 left-3" />
+              <button type="button" onClick={goBack} aria-label="Volver"
                 className="absolute top-3 left-3 w-11 h-11 flex-shrink-0 rounded-full bg-[var(--photo-chip)] text-[var(--on-photo)] flex items-center justify-center active:scale-95 transition-transform">
                 <ArrowLeft size={20} strokeWidth={1.75} aria-hidden="true" />
               </button>
@@ -395,8 +401,8 @@ export function ProjectDetails() {
               </div>
             )}
 
-            {/* La doble meta en el celular; en escritorio vive en la caja de la derecha. */}
-            <div className="md:hidden px-4">
+            {/* La doble meta, mientras no está la caja de la derecha. */}
+            <div className="min-[1160px]:hidden px-4 md:px-6">
               <Section id="como-vamos" title="Cómo vamos">
                 {goalBlock}
                 {noDonations}
@@ -445,15 +451,11 @@ export function ProjectDetails() {
               {/* KPIs públicos */}
               {project.kpis && project.kpis.length > 0 && (
                 <Section id="impacto" title="Impacto del voluntariado">
-                  <dl className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-4">
-                    {project.kpis.map((k: any) => (
-                      <div key={k.id} className="flex flex-col">
-                        <dd className="order-1 text-[22px] font-extrabold tracking-[-0.3px] leading-tight">
-                          {k.valor !== null && k.valor !== undefined
-                            ? k.tipo_valor === 'porcentaje' ? `${k.valor} %`
-                              : k.tipo_valor === 'booleano' ? (k.valor ? 'Sí' : 'No')
-                              : `${k.valor}${k.unidad ? ' ' + k.unidad : ''}`
-                            : '—'}
+                  <dl className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-4">
+                    {project.kpis.map(k => (
+                      <div key={k.id} className="flex flex-col min-w-0">
+                        <dd className="order-1 text-[22px] font-extrabold tracking-[-0.3px] leading-tight break-words">
+                          {kpiValue(k)}
                         </dd>
                         <dt className="order-2 text-[13px] text-ink-soft">{k.nombre}</dt>
                       </div>
@@ -539,7 +541,7 @@ export function ProjectDetails() {
                   {project.comments.map(c => (
                     <li key={c.id} className="flex gap-2.5">
                       {c.user_id
-                        ? <Link to={`/volunteer/${c.user_id}`} className="flex-shrink-0"><Avatar src={c.user_avatar} name={c.user_name} size={32} /></Link>
+                        ? <Link to={`/volunteer/${c.user_id}`} aria-hidden="true" tabIndex={-1} className="flex-shrink-0"><Avatar src={c.user_avatar} name={c.user_name} size={32} /></Link>
                         : <Avatar src={c.user_avatar} name={c.user_name} size={32} />}
                       <div className="min-w-0 text-[15px] leading-snug">
                         {c.user_id ? <Link to={`/volunteer/${c.user_id}`} className="font-semibold">{c.user_name}</Link> : <span className="font-semibold">{c.user_name}</span>}
@@ -582,8 +584,8 @@ export function ProjectDetails() {
             </div>
           </div>
 
-          {/* ── Caja fija (escritorio) ─────────────────────────────── */}
-          <aside className="hidden md:flex flex-col gap-4 sticky top-6 rounded-2xl bg-surface border border-hairline p-5" aria-label="Cómo sumarte">
+          {/* ── Caja fija (desde 1160 px) ──────────────────────────── */}
+          <aside className="hidden min-[1160px]:flex flex-col gap-4 sticky top-6 rounded-2xl bg-surface border border-hairline p-5" aria-label="Cómo sumarte">
             {goalBlock}
             <div className="flex items-baseline justify-between border-t border-hairline pt-3">
               <span className="text-xs font-semibold text-ink-soft">Costo por persona</span>
@@ -598,12 +600,17 @@ export function ProjectDetails() {
         </div>
       </div>
 
-      {/* ── Barra fija (celular) ──────────────────────────────────── */}
-      {/* §364: solo los botones; el rol y el teléfono van en la hoja (antes la barra medía 257 de 667 px). */}
-      <section aria-label="Inscribirte en el celular" className="md:hidden fixed inset-x-0 bottom-[calc(56px+env(safe-area-inset-bottom,0px))] z-20 bg-surface border-t border-hairline px-4 py-3 flex flex-col gap-2">
-        {!enrollSheet && enrollNotice}
-        <ActionButtons mobile />
-      </section>
+      {/* ── Barra fija (hasta 1160 px) ────────────────────────────── */}
+      {/* §364: solo los botones; el rol y el teléfono van en la hoja (antes la barra medía 257 de 667 px). Usa las medidas de
+          AppShell (app/layout/fixedFooter.test.ts). Una ONG que mira el voluntariado de otra no tiene ningún botón: sin barra. */}
+      {(user?.role !== 'ngo' || project.can_manage) && (
+        <section aria-label="Cómo sumarte" className="min-[1160px]:hidden fixed left-0 md:left-[72px] lg:left-[244px] right-0 bottom-[calc(56px+env(safe-area-inset-bottom,0px))] md:bottom-0 z-20 bg-surface border-t border-hairline px-4 py-3">
+          <div className="max-w-[640px] mx-auto flex flex-col gap-2">
+            {!enrollSheet && enrollNotice}
+            <ActionButtons mobile />
+          </div>
+        </section>
+      )}
 
       {enrollSheet && (
         <Sheet title="Inscribirte" titleId="enroll-sheet-title" onClose={() => setEnrollSheet(false)} closeDisabled={enrolling}

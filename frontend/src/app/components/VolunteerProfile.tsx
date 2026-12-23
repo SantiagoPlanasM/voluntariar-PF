@@ -15,8 +15,10 @@ import { CompanySection } from './CompanySection';
 import { userMessage } from '../../lib/format';
 import { useLatestRequest } from '../../lib/useLatestRequest';
 import { Avatar } from '../ui/Avatar';
+import { ProfileStats } from '../ui/ProfileHeader';
 import { VerifiedBadge } from '../ui/VerifiedBadge';
 import { Button } from '../ui/Button';
+import { Photo } from '../ui/Photo';
 import { useToast } from '../ui/UiProvider';
 import { PROFILE_FIELD } from '../ui/fieldStyles';
 
@@ -145,7 +147,7 @@ export function VolunteerProfile() {
 
   if (!user) return (
     <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-canvas">
-      <p className="text-[15px] text-ink-soft">No estás logueado</p>
+      <h1 className="text-[15px] font-normal text-ink-soft">No estás logueado</h1>
       <Link to="/" className="text-[15px] font-semibold">Ir al inicio</Link>
     </div>
   );
@@ -156,19 +158,10 @@ export function VolunteerProfile() {
   const approved = count('enrollments', enrollments.filter(e => e.status === 'approved').length);
   const inp = PROFILE_FIELD;
 
-  const stat = (n: number | string, label: string, onClick?: () => void) => {
-    const inner = (<><span className="text-[15px] font-bold">{n}</span><span className="text-xs font-semibold text-ink-soft">{label}</span></>);
-    return onClick
-      ? <button type="button" onClick={onClick} className="flex-1 flex flex-col items-center gap-0.5 min-h-11 justify-center">{inner}</button>
-      : <div className="flex-1 flex flex-col items-center gap-0.5 min-h-11 justify-center">{inner}</div>;
-  };
-
   const projectRow = (e: EnrollmentWithProject) => (
     <li key={e.id}>
       <Link to={`/project/${e.project_id}`} className="flex items-center gap-3 min-h-[72px]">
-        {e.image
-          ? <img src={e.image} alt="" className="w-14 h-14 rounded-xl object-cover flex-shrink-0 bg-surface-soft" />
-          : <span className="w-14 h-14 rounded-xl bg-surface-soft flex-shrink-0" aria-hidden="true" />}
+        <Photo src={e.image} className="w-14 h-14 rounded-xl flex-shrink-0" />
         <span className="min-w-0 flex-1 flex flex-col gap-0.5">
           <span className="text-[15px] font-semibold leading-snug line-clamp-2">{e.title}</span>
           <span className="text-[13px] text-ink-muted truncate">{e.ngo_name}</span>
@@ -188,14 +181,11 @@ export function VolunteerProfile() {
             </Link>
           </header>
 
-          <div className="px-4 pt-2 flex items-center gap-4">
-            <Avatar src={user.avatar} name={user.name} size={88} alt={user.name} />
-            <div className="flex-1 flex" role="group" aria-label="Estadísticas">
-              {stat(approved, 'Voluntariados')}
-              {stat(count('followers', myFollowerCount), 'Seguidores', () => setListMode('followers'))}
-              {stat(count('following', myFollowingCount), 'Siguiendo', () => setListMode('following'))}
-            </div>
-          </div>
+          <ProfileStats name={user.name} avatar={user.avatar} kind="person" stats={[
+            { n: approved, label: 'Voluntariados' },
+            { n: count('followers', myFollowerCount), label: 'Seguidores', onClick: () => setListMode('followers') },
+            { n: count('following', myFollowingCount), label: 'Siguiendo', onClick: () => setListMode('following') },
+          ]} />
 
           <div className="px-4 pt-3 flex flex-col gap-1.5">
             <p className="text-[15px] font-semibold">{user.name}</p>

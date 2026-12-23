@@ -99,3 +99,12 @@
 - **Al borrar la cuenta, sus donaciones quedan sin nombre** (decisión del 22/12): lo recaudado no puede cambiar porque alguien se vaya. Es el único cambio de una restricción que ya existía: `migrate.js` lo hace una sola vez.
 - **Los montos van de 0,01 a mil millones** (`moneyError`): las columnas son `REAL` y lo que no entra daba 500. Pasarlas a un tipo exacto quedó afuera (22/12).
 - **⚠️ NO verificado:** que Mercado Pago deje pagar dos veces la misma preferencia; se probó qué hace la app si pasa.
+
+## 376. Pantallas: tablet, 320 px, contraste, lector de pantalla y fotos que no cargan
+
+- **La página del voluntariado va en una columna hasta 1160 px:** entre 768 y 1160 la barra lateral no dejaba lugar para dos y los textos se encimaban.
+- **"Cancelado" y "Finalizado" se ven en las grillas,** y le ganan a "Vas a ir": quien estaba aceptado en uno cancelado leía que iba.
+- **Un solo `<main>`, un `<h1>` por pantalla, y el título de la pestaña sale de ese `<h1>`.** axe, en 392 corridas: sin región principal, 384 → 0; links sin nombre, 40 → 0.
+- **Las fotos pasan por `ui/Photo.tsx` o `ui/Avatar.tsx`:** si no cargan, queda el logo o las iniciales. **"Volver" sale de `lib/useGoBack.ts`:** abierta por un link, una pantalla no tiene anterior. Las dos cosas las controla `designRules.test.ts`.
+- **La tarjeta ofrece donar solo si la ONG recibe donaciones:** los listados traen `accepts_donations`.
+- **⚠️ NO verificado:** un lector de pantalla real, un celular y los mosaicos del mapa sin internet (quedan grises).

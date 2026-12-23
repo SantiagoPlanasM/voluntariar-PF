@@ -406,6 +406,8 @@ export interface Project extends ProjectSchedule {
   avg_rating?: number | null; ratings_count?: number;
   /** §317: la ONG tiene la validación aprobada (insignia azul). Lo traen GET /projects, /projects/:id y /ngos/:id. */
   ngo_verified?: boolean;
+  /** §217: la ONG recibe donaciones (su cuenta de Mercado Pago está activa). Lo traen los listados y el detalle. */
+  accepts_donations?: boolean;
   /** §359: a qué se destina el dinero. Lo trae solo GET /projects/:id (ProjectDetail); al crear y editar se manda la
    *  lista entera, que reemplaza a la anterior (sin el campo, el PUT no la toca). */
   money_uses?: MoneyUse[];
@@ -473,8 +475,6 @@ export interface ProjectDetail extends Project {
   avg_rating: number; my_enrollment?: Enrollment | null;
   /** true solo si quien pide es la ONG dueña (lo calcula GET /projects/:id). */
   can_manage?: boolean;
-  /** §217: true solo si la ONG tiene su cuenta de Mercado Pago vinculada y activa (si no, no recibe donaciones). */
-  accepts_donations?: boolean;
   /** §266: las empresas con el acuerdo de patrocinio aceptado (público: sin puntos ni montos). */
   sponsors?: { id: string; name: string; logo: string | null }[];
   /** §359: a qué se destina el dinero, en el orden que lo cargó la ONG ([] si no cargó nada). */

@@ -488,7 +488,9 @@ organización:
   de la ONG (ver Tarjeta de voluntariado).
 - **Sin foto** (agregado en 1.1): las iniciales (dos letras, peso 800) sobre `surface-soft` con
   texto `ink`. Hoy se usan imágenes de DiceBear con colores al azar (rojo, amarillo, violeta), que
-  compiten con el azul y el verde.
+  compiten con el azul y el verde. Si la foto no carga, lo mismo.
+- **Foto de un voluntariado o de una publicación, sin foto o si no carga:** el logo al 30 % sobre
+  `surface-soft`, en el mismo lugar y del mismo tamaño. Nunca el ícono de imagen rota.
 
 | Radio | Valor | Uso |
 |---|---|---|
@@ -513,6 +515,8 @@ lateral.
 1. **Foto** en proporción 16:10, con las esquinas de arriba redondeadas.
    - Arriba a la izquierda: chip de categoría ("Medio ambiente") en `chip-on-photo`, y el tipo
      ("⚡ Fugaz") en un chip oscuro (`photo-chip-dark`, texto blanco).
+   - Si ya no está activo, primero va el estado, "Finalizado" o "Cancelado", en `photo-chip-dark`. Lo
+     mismo en los mosaicos de las grillas y sobre la foto de la página del voluntariado.
    - Arriba a la derecha: **botón "Seguir"** (`button-follow-photo`): pastilla blanca con un ícono
      de campana y la palabra "Seguir". Al tocarlo pasa a "Siguiendo" con la campana llena.
      *Cambio respecto al diseño actual:* el corazón se confundía con "me gusta". La campana y la
@@ -541,7 +545,7 @@ lateral.
    duración abajo.
 6. **Doble meta** (ver componente abajo).
 7. **Botones**: "Inscribirme" (`button-join`, verde) y "Donar" (`button-donate`, azul), lado a lado,
-   48px de alto, 8px entre ellos. *Cambio:* en el diseño actual estaban escondidos dentro del
+   48px de alto, 8px entre ellos. Si los dos textos no entran en el renglón, uno abajo del otro. *Cambio:* en el diseño actual estaban escondidos dentro del
    acordeón. Son las dos acciones más importantes de la app; tienen que verse siempre.
 8. **"Más información"**: un botón de texto con flecha (⌄) centrado debajo de los botones.
 
@@ -562,14 +566,18 @@ puede estar abierta a la vez. Tocar la foto o el título lleva a la página del 
 | Situación | Botón verde | Botón azul |
 |---|---|---|
 | No hizo nada | Inscribirme | Donar |
-| Se postuló | "Postulado" (secundario, con reloj) | Donar |
+| Se postuló | "Postulado" (estado, con reloj) | Donar |
 | Fue aceptado | "Vas a ir ✓" (fondo `people-soft`, texto `people`) | Donar |
-| No fue seleccionado *(1.1)* | "No seleccionado" (secundario, desactivado) | Donar |
-| Cupos llenos | "Cupos completos" (desactivado) + "Avisarme si se libera" | Donar |
+| No fue seleccionado *(1.1)* | "No seleccionado" (estado) | Donar |
+| Cupos llenos | "Cupos completos" (estado) + "Avisarme si se libera" | Donar |
 | Meta cumplida | — | "Meta cumplida ✓" (fondo `brand-soft`) + sigue permitiendo donar |
 | La ONG no recibe donaciones *(1.1)* | — | se oculta; el botón verde ocupa todo el ancho |
-| Ya pasó | "Ver cómo salió" (secundario) | se oculta |
+| Ya pasó | "Ver cómo salió" (secundario); en su página, "Finalizado" (estado) | se oculta |
+| Se canceló | "Cancelado" (estado) | se oculta |
 | Quien mira es una ONG o una empresa *(1.1)* | se oculta | Donar (empresa) / se oculta (ONG); la empresa ve además "Patrocinar" (secundario) |
+
+"Ya pasó" y "Se canceló" valen también para quien estaba inscripto: en uno cancelado, "Vas a ir" no es
+cierto.
 
 > **Corregido en 1.1:** "No seleccionado", "La ONG no recibe donaciones" y "quien mira es una
 > organización" no estaban y existen en la app: una inscripción puede quedar `rejected`, desde §218
@@ -693,7 +701,8 @@ Todos comparten la estructura de Instagram: arriba la identidad, abajo el conten
 
 **Estructura común:** avatar de 88px a la izquierda y tres estadísticas a la derecha (número en
 `number` arriba, palabra en `label` abajo); nombre en `body-strong`; bio en `body-md` (máximo 4
-líneas); una fila de botones; pestañas con íconos y texto; contenido.
+líneas); una fila de botones; pestañas con íconos y texto; contenido. Si las estadísticas no entran al
+lado del avatar (a 320px), pasan abajo.
 
 | | Voluntario | ONG | Empresa |
 |---|---|---|---|
@@ -866,10 +875,12 @@ La cuarta pestaña. Pestañas arriba: **Próximos · Postulaciones · Seguidos �
 | Inscribirme | Verde `people`, 48px, radio 12px | Solo para postularse |
 | Primario | Negro `ink`, 40px, radio 10px | Seguir, Publicar, Guardar, Continuar |
 | Secundario | `surface-soft`, 40px | Mensaje, Editar perfil, Compartir |
+| Estado | `surface-soft` con texto `ink-soft`, 48px, radio 12px, sin toque | "Postulado", "Cupos completos": ocupa el lugar del botón |
 | Texto | Sin fondo, `ink` peso 600 | Cancelar, Ver todo, Más información |
 | Destructivo | Texto `critical` | Eliminar, cancelar postulación (siempre con confirmación) |
 
-Desactivado: 40% de opacidad. Si falta algo, mejor dejarlo activo y explicar qué falta al tocarlo.
+Desactivado: 40% de opacidad (un estado no: es información y se lee entero). Si falta algo, mejor
+dejarlo activo y explicar qué falta al tocarlo.
 Mientras una acción está en curso, el botón conserva su ancho y muestra "Enviando…" (no un spinner
 solo: el texto dice qué pasa).
 
@@ -986,9 +997,11 @@ Cercana, clara y en **voseo**, como habla la gente en Argentina.
 | 768–1023px | Barra lateral de íconos (72px) | Columna de 520px centrada sobre `canvas-soft` | — |
 | ≥ 1024px | Barra lateral con nombres (244px) | Columna de 520px | Columna derecha desde 1160px |
 
-En desktop, la página del voluntariado usa dos columnas: contenido a la izquierda (máx. 640px) y
+Desde 1160px, la página del voluntariado usa dos columnas: contenido a la izquierda (máx. 640px) y
 una caja fija a la derecha (360px) con la doble meta, el costo y los botones, como la caja de
-reserva de Airbnb.
+reserva de Airbnb. Más angosta va en una columna de 640px, con los botones en la barra fija de abajo
+(la del celular, corrida lo que mide la barra lateral): con la caja al costado, a 1024px al contenido
+le quedaban 340px.
 
 ## Paneles de gestión (backoffice web)
 
@@ -1108,6 +1121,8 @@ Al construir una pantalla con este archivo:
     acreditada), campana en `ink` (novedad de algo que seguís). Rechazos y avisos neutros, sin
     círculo. El verde es solo para "te aceptaron": el acuerdo de patrocinio cerrado, "te sumaste al
     equipo" y "ONG validada" van en `ink`, como cualquier novedad.
+    Hoy la API no manda quién la generó: en el lugar del avatar va el círculo del tipo, de 44px y en
+    su color (los rechazos y lo cancelado, en `ink-muted`). El ícono aparece una sola vez.
   - Texto en `body-md` con los nombres en peso 600, y el tiempo en `ink-muted` al final.
   - A la derecha, según el tipo: miniatura de 44px de la publicación, o un botón "Seguir"
     (primario, 32px) si alguien empezó a seguirte.

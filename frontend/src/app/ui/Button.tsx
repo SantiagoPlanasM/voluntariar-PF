@@ -2,11 +2,11 @@
 import { ButtonHTMLAttributes, forwardRef } from 'react';
 import { Link, LinkProps } from 'react-router';
 
-export type ButtonVariant = 'join' | 'donate' | 'primary' | 'secondary' | 'text' | 'danger' | 'photo';
+export type ButtonVariant = 'join' | 'donate' | 'primary' | 'secondary' | 'text' | 'danger' | 'photo' | 'status';
 
 const BASE =
   'inline-flex items-center justify-center gap-1.5 font-bold text-[15px] leading-none whitespace-nowrap ' +
-  'transition-[transform,background-color,opacity] duration-[120ms] active:scale-[.97] disabled:opacity-40 disabled:active:scale-100 disabled:cursor-not-allowed';
+  'transition-[transform,background-color,opacity] duration-[120ms] active:scale-[.97] disabled:active:scale-100 disabled:cursor-not-allowed';
 
 export const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   join: 'h-12 px-5 rounded-[12px] bg-people text-white hover:bg-people-pressed',
@@ -17,6 +17,8 @@ export const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   danger: 'h-10 px-2 text-critical font-semibold',
   // Pastilla blanca sobre una foto: el texto no cambia con el tema.
   photo: 'h-8 px-3 rounded-full bg-[var(--photo-chip)] text-[var(--on-photo)] text-xs font-semibold',
+  // Un estado ("Postulado", "Cupos completos") en el lugar del botón: siempre desactivado, pero se tiene que leer.
+  status: 'h-12 px-2.5 max-w-full rounded-[12px] bg-surface-soft text-ink-soft',
 };
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -30,13 +32,14 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   { variant = 'primary', busy, busyLabel, block, className = '', children, disabled, type = 'button', ...rest }, ref,
 ) {
+  const dimmed = variant === 'status' ? '' : 'disabled:opacity-40';
   return (
     <button
       ref={ref}
       type={type}
       aria-busy={busy || undefined}
       disabled={disabled || busy}
-      className={`${BASE} ${BUTTON_VARIANTS[variant]} ${block ? 'w-full' : ''} ${className}`}
+      className={`${BASE} ${dimmed} ${BUTTON_VARIANTS[variant]} ${block ? 'w-full' : ''} ${className}`}
       {...rest}
     >
       {busy && busyLabel ? busyLabel : children}

@@ -3,14 +3,16 @@
 // `hairline`, los números importantes como texto grande y sin colores por tipo. El gráfico por mes y "Publicar como
 // dato de impacto" del diseño no están hechos.
 import { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router';
+import { useParams } from 'react-router';
 import { ArrowLeft, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { api, KPI } from '../../lib/api';
 import { useLatestRequest } from '../../lib/useLatestRequest';
+import { useGoBack } from '../../lib/useGoBack';
 import { formatDateOnly, userMessage } from '../../lib/format';
 import { Button } from '../ui/Button';
 import { PROFILE_FIELD } from '../ui/fieldStyles';
 import { useConfirm, useToast } from '../ui/UiProvider';
+import { kpiValue } from '../volunteering/kpiValue';
 import { InlineError } from './LoadError';
 
 // Etiquetas de todos los tipos (los KPIs de tipo 'texto' que ya existían se siguen mostrando)…
@@ -25,16 +27,9 @@ const BLOCK = 'rounded-xl bg-surface border border-hairline';
 const LABEL = 'text-[13px] font-semibold text-ink-soft mb-1 block';
 const ICON_BUTTON = 'w-11 h-11 flex-shrink-0 rounded-full flex items-center justify-center hover:bg-surface-soft transition-colors';
 
-function formatValor(kpi: KPI): string {
-  if (kpi.valor === null || kpi.valor === undefined) return '—';
-  if (kpi.tipo_valor === 'porcentaje') return `${kpi.valor}%`;
-  if (kpi.tipo_valor === 'booleano')   return kpi.valor ? 'Sí' : 'No';
-  return `${kpi.valor}${kpi.unidad ? ' ' + kpi.unidad : ''}`;
-}
-
 export function NGOKPIs() {
   const { projectId } = useParams();
-  const navigate       = useNavigate();
+  const goBack         = useGoBack(`/ngo/dashboard/project/${projectId}`);
   const confirm        = useConfirm();
   const toast          = useToast();
   const [kpis, setKpis]       = useState<KPI[]>([]);
@@ -120,7 +115,7 @@ export function NGOKPIs() {
     <div className="min-h-screen bg-canvas-soft pb-28">
       <div className="w-full max-w-[880px] mx-auto px-4 pt-2 md:pt-8 flex flex-col gap-4">
         <header className="flex items-center gap-1 -ml-3">
-          <button type="button" onClick={() => navigate(-1)} aria-label="Volver" className={ICON_BUTTON}>
+          <button type="button" onClick={goBack} aria-label="Volver" className={ICON_BUTTON}>
             <ArrowLeft size={22} strokeWidth={1.75} aria-hidden="true" />
           </button>
           <div className="min-w-0 flex-1">
@@ -137,7 +132,7 @@ export function NGOKPIs() {
             {numericKPIs.map(k => (
               <div key={k.id} className="min-w-0 flex flex-col-reverse">
                 <dt className="text-[13px] text-ink-soft truncate">{k.nombre}</dt>
-                <dd className="text-2xl font-extrabold tracking-[-0.4px] truncate">{formatValor(k)}</dd>
+                <dd className="text-2xl font-extrabold tracking-[-0.4px] truncate">{kpiValue(k)}</dd>
               </div>
             ))}
           </dl>
@@ -227,7 +222,7 @@ export function NGOKPIs() {
                   <p className="text-[15px] font-semibold break-words">{kpi.nombre}</p>
                   {kpi.descripcion && <p className="text-[13px] text-ink-soft break-words">{kpi.descripcion}</p>}
                   <p className="flex items-baseline gap-x-2 flex-wrap mt-1">
-                    <span className="text-xl font-extrabold tracking-[-0.3px]">{formatValor(kpi)}</span>
+                    <span className="text-xl font-extrabold tracking-[-0.3px]">{kpiValue(kpi)}</span>
                     <span className="text-[13px] text-ink-soft">{TIPO_LABELS[kpi.tipo_valor]}</span>
                     {kpi.fecha && <span className="text-[13px] text-ink-muted">{formatDateOnly(kpi.fecha)}</span>}
                   </p>

@@ -4,8 +4,8 @@
 // ocupaba 257 de 667 px. Ahora la barra tiene solo los botones; "Inscribirme" abre una hoja con el rol, el teléfono y
 // "Confirmar". La caja de escritorio no cambia (los campos siguen a la vista). Además, después de postularse se ve el rol
 // ("Postulado · Guía", "Vas a ir · Guía").
-// jsdom no aplica `md:hidden`: la caja de escritorio y la barra del celular están las dos; la barra es la región
-// "Inscribirte en el celular".
+// jsdom no aplica `min-[1160px]:hidden`: la caja de la derecha y la barra de abajo están las dos; la barra es la región
+// "Cómo sumarte" (la caja es un `complementary` con el mismo nombre).
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router';
@@ -39,7 +39,7 @@ const project = (extra: Record<string, unknown> = {}) => ({
 });
 const mount = () => render(
   <MemoryRouter initialEntries={['/project/proj-1']}><Routes><Route path="/project/:id" element={<ProjectDetails />} /></Routes></MemoryRouter>);
-const bar = async () => screen.findByRole('region', { name: 'Inscribirte en el celular' });
+const bar = async () => screen.findByRole('region', { name: 'Cómo sumarte' });
 const as = (role: string | null) => { auth.user = role ? { id: `u-${role}`, name: 'X', email: 'x@x.com', role } : null; };
 
 beforeEach(() => {
@@ -81,7 +81,7 @@ describe('ProjectDetails: hoja para inscribirse en el celular (§364)', () => {
     expect(await within(sheet).findByRole('alert')).toHaveTextContent('El rol "Guía" está completo');
     expect(screen.getByRole('dialog', { name: 'Inscribirte' })).toBeInTheDocument();
     // Una sola vez: no se repite en la barra, que queda detrás de la hoja.
-    const b = screen.getByRole('region', { name: 'Inscribirte en el celular', hidden: true });
+    const b = screen.getByRole('region', { name: 'Cómo sumarte', hidden: true });
     expect(within(b).queryByText('El rol "Guía" está completo')).toBeNull();
   });
 

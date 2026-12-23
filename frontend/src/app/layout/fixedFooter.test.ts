@@ -11,7 +11,6 @@ import { fileURLToPath } from 'node:url';
 
 const APP = fileURLToPath(new URL('..', import.meta.url));
 const shell = readFileSync(join(APP, 'layout', 'AppShell.tsx'), 'utf8');
-const form = readFileSync(join(APP, 'components', 'CreateVoluntariado.tsx'), 'utf8');
 
 // La barra lateral: `w-[72px] lg:w-[244px]` en el <aside>.
 const aside = /<aside className="([^"]*)"/.exec(shell)?.[1] ?? '';
@@ -20,15 +19,19 @@ const sideLg = /(?<![\w-])lg:w-(\[\d+px\])/.exec(aside)?.[1];
 // El lugar que el contenido le deja a la barra inferior: `pb-[calc(56px+env(safe-area-inset-bottom,0px))]`.
 const bottomBar = /(?<![\w:-])pb-(\[calc\([^\]]*\)\])/.exec(shell)?.[1];
 
-// El pie: el único elemento `fixed` del formulario.
-const footers = [...form.matchAll(/className="([^"]*(?<![\w:-])fixed(?![\w-])[^"]*)"/g)].map(m => m[1].split(/\s+/));
+test('la lectura de AppShell encuentra las tres medidas', () => {
+  expect(sideMd).toBe('[72px]');
+  expect(sideLg).toBe('[244px]');
+  expect(bottomBar).toBe('[calc(56px+env(safe-area-inset-bottom,0px))]');
+});
 
-describe('pie fijo de "Nuevo voluntariado"', () => {
-  test('la lectura de AppShell encuentra las tres medidas', () => {
-    expect(sideMd).toBe('[72px]');
-    expect(sideLg).toBe('[244px]');
-    expect(bottomBar).toBe('[calc(56px+env(safe-area-inset-bottom,0px))]');
-  });
+describe.each([
+  ['"Nuevo voluntariado"', 'CreateVoluntariado.tsx'],
+  ['la página del voluntariado', 'ProjectDetails.tsx'],
+])('pie fijo de %s', (_name, file) => {
+  // El pie: el único elemento `fixed` de la pantalla.
+  const source = readFileSync(join(APP, 'components', file), 'utf8');
+  const footers = [...source.matchAll(/className="([^"]*(?<![\w:-])fixed(?![\w-])[^"]*)"/g)].map(m => m[1].split(/\s+/));
 
   test('hay un solo pie fijo', () => {
     expect(footers).toHaveLength(1);

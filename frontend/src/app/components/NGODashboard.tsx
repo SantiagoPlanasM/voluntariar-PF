@@ -15,6 +15,7 @@ import { Avatar } from '../ui/Avatar';
 import { TypeBadge } from '../ui/TypeBadge';
 import { Button, ButtonLink } from '../ui/Button';
 import { Meter, pct } from '../ui/Meter';
+import { Photo } from '../ui/Photo';
 import { useToast } from '../ui/UiProvider';
 import { PROJECT_STATUS_LABEL } from '../volunteering/status';
 import { EnrollmentPhone } from './EnrollmentPhone';
@@ -150,9 +151,7 @@ export function NGODashboard() {
               <tr key={p.id} className="hover:bg-surface-soft transition-colors">
                 <td className={td}>
                   <Link to={`/ngo/dashboard/project/${p.id}`} className="flex items-center gap-3 min-w-0">
-                    {p.image
-                      ? <img src={p.image} alt="" className="w-10 h-10 rounded-md object-cover flex-shrink-0 bg-surface-soft" />
-                      : <span className="w-10 h-10 rounded-md bg-surface-soft flex-shrink-0" aria-hidden="true" />}
+                    <Photo src={p.image} className="w-10 h-10 rounded-md flex-shrink-0" logo={20} />
                     <span className="min-w-0 flex flex-col">
                       <span className="font-semibold truncate">{p.title}</span>
                       <span className="text-[13px] text-ink-muted truncate">

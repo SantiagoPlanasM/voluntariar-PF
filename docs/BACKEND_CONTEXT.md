@@ -177,7 +177,7 @@ Los tres se usan por REST con `fetch`, sin SDK. Se llaman **por propiedad** (`st
   - `getSellerUser` sirve para la carga manual.
 - **Errores:** `PaymentError` con `code`: `not_configured`, `network`, `not_found`, `unauthorized`, `http`, `bad_response`, `bad_request`, `invalid_grant`, `live_token`. Nunca incluye secretos.
 - **`lib/sellerAccounts.js`** (`ngo_cuentas_mp`):
-  - `publicAccount`, `saveAccount` (`UNIQUE` de `mp_user_id` → `conflict`), `deleteAccount`, `acceptsDonations`, `findNgoByMpUser`.
+  - `publicAccount`, `saveAccount` (`UNIQUE` de `mp_user_id` → `conflict`), `deleteAccount`, `acceptsDonations` (en un listado, `acceptsDonationsSql`), `findNgoByMpUser`.
   - **`getValidToken(ngoId)`:** renueva si faltan menos de 7 días para el vencimiento. Hay una renovación por ONG por proceso (`Map` de promesas) y un compare-and-swap sobre `version` entre procesos.
   - Si Mercado Pago rechaza la renovación, la cuenta queda `requiere_reconexion` y la ONG recibe el aviso `mp_reconnect_needed`. Si el error es transitorio, sigue con el token actual.
 - **`lib/tokenCrypto.js`:** AES-256-GCM con `MP_TOKEN_KEY` (32 bytes en base64). Formato `v1:<iv>:<tag>:<cifrado>`, con el `ngo_id` como dato asociado.

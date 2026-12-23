@@ -19,6 +19,22 @@ export function applyTheme(choice: ThemeChoice) {
   document.documentElement.setAttribute('data-theme', resolved);
 }
 
+/** Se imprime siempre en claro: con el tema oscuro, los textos claros salían lavados sobre el papel. */
+export function usePrintInLight() {
+  useEffect(() => {
+    const html = document.documentElement;
+    let shown = 'light';
+    const toLight = () => { shown = html.getAttribute('data-theme') ?? 'light'; html.setAttribute('data-theme', 'light'); };
+    const restore = () => html.setAttribute('data-theme', shown);
+    window.addEventListener('beforeprint', toLight);
+    window.addEventListener('afterprint', restore);
+    return () => {
+      window.removeEventListener('beforeprint', toLight);
+      window.removeEventListener('afterprint', restore);
+    };
+  }, []);
+}
+
 export function useTheme() {
   const [choice, setChoice] = useState<ThemeChoice>(read);
 

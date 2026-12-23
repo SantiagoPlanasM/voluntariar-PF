@@ -20,8 +20,8 @@ export type DonateAction =
   | { kind: 'goal-met' }
   | { kind: 'hidden' };
 
-type ProjectLike = Pick<Project, 'status' | 'volunteers_needed' | 'current_volunteers' | 'funding_goal' | 'current_funding'>
-  & { accepts_donations?: boolean; accepts_when_full?: boolean };
+type ProjectLike = Pick<Project, 'status' | 'volunteers_needed' | 'current_volunteers' | 'funding_goal' | 'current_funding'
+  | 'accepts_donations' | 'accepts_when_full'>;
 
 export function cardActions(
   p: ProjectLike,
@@ -35,19 +35,19 @@ export function cardActions(
 
   let join: JoinAction;
   if (viewer === 'ngo' || viewer === 'company') join = { kind: 'hidden' };
+  // Antes que la inscripción: a quien estaba aceptado, uno cancelado le decía "Vas a ir".
+  else if (cancelled) join = { kind: 'cancelled' };
+  else if (past) join = { kind: 'past' };
   else if (enrollment === 'pending') join = { kind: 'pending' };
   else if (enrollment === 'approved') join = { kind: 'accepted' };
   else if (enrollment === 'rejected') join = { kind: 'rejected' };
-  else if (cancelled) join = { kind: 'cancelled' };
-  else if (past) join = { kind: 'past' };
   else if (full) join = { kind: 'full' };
   else join = { kind: 'join' };
 
-  // Una ONG que no vinculó Mercado Pago no recibe donaciones (§218). El listado todavía no trae el dato:
-  // `accepts_donations === false` solo llega en el detalle, y ahí se decide. Sin meta de dinero no se ofrece.
+  // Una ONG que no vinculó Mercado Pago no recibe donaciones (§218). Sin meta de dinero no se ofrece.
   let donate: DonateAction;
   const hasMoneyGoal = (p.funding_goal || 0) > 0 || (p.current_funding || 0) > 0;
-  if (viewer === 'ngo' || past || cancelled || p.accepts_donations === false || !hasMoneyGoal) donate = { kind: 'hidden' };
+  if (viewer === 'ngo' || past || cancelled || !p.accepts_donations || !hasMoneyGoal) donate = { kind: 'hidden' };
   else if ((p.funding_goal || 0) > 0 && p.current_funding >= p.funding_goal) donate = { kind: 'goal-met' };
   else donate = { kind: 'donate' };
 

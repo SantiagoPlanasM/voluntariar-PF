@@ -197,7 +197,7 @@
   - `roles: [{ id, name, slots, filled }]` (§360): cada rol con sus lugares y sus aprobados. También en el alta y la edición; las listas no lo traen (tienen `roles_needed`, solo los nombres).
   - `accepts_when_full` (§360, también en las listas): si la ONG recibe postulaciones aunque esté completo.
   - `can_manage`: si quien pide es la ONG dueña.
-  - `accepts_donations`: si la ONG tiene Mercado Pago activo. Solo sale acá.
+  - `accepts_donations`: si la ONG recibe donaciones (tiene Mercado Pago activo). También en los listados que traen `ngo_verified`.
   - `sponsors: [{ id, name, logo }]`: solo los acuerdos aceptados, sin puntos ni montos.
   - `money_uses: [{ concept, amount }]` (§359): a qué se destina el dinero, en el orden en que lo cargó la ONG (`project_destinos`, columnas elegidas). `amount` es un número. `[]` si no cargó nada. Solo sale acá.
 - **Errores:** 404. Los cancelados se abren igual.

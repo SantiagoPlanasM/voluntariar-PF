@@ -54,9 +54,21 @@ describe('Certificado de participación', () => {
     expect(print).toHaveBeenCalled();
   });
 
+  // El navegador no imprime los fondos, y la "S" es blanca: sin esto el certificado salía sin logo.
+  test('el logo se imprime con su fondo', async () => {
+    mount([item()]);
+    const cert = await screen.findByRole('article', { name: 'Certificado de participación' });
+    expect(cert.querySelector('.bg-brand')).toHaveClass('[print-color-adjust:exact]');
+  });
+
   test('una hora va en singular, y sin horas no se menciona', async () => {
     mount([item({ hours_logged: 1 })]);
     expect(await screen.findByText('1 hora verificada por la ONG')).toBeInTheDocument();
+  });
+
+  test('la media hora va con coma', async () => {
+    mount([item({ hours_logged: 2.5 })]);
+    expect(await screen.findByText('2,5 horas verificadas por la ONG')).toBeInTheDocument();
   });
 
   test('sin horas cargadas no dice "0 horas"', async () => {

@@ -2,10 +2,11 @@ import { useState, useEffect } from 'react';
 import { Search } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
 import { api, Project, PublicStats } from '../../lib/api';
-import { compactNumber } from '../../lib/format';
+import { compactNumber, userMessage } from '../../lib/format';
 import { useLatestRequest } from '../../lib/useLatestRequest';
 import { useAuth } from '../../lib/AuthContext';
 import { FeedPostCard } from './FeedPostCard';
+import { InlineError } from './LoadError';
 import { Button } from '../ui/Button';
 
 const CATEGORIES = ['Todos', 'Medio Ambiente', 'Alimentación', 'Educación', 'Tecnología', 'Animales', 'Salud'];
@@ -15,6 +16,7 @@ export function PublicFeed() {
   const navigate = useNavigate();
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading]   = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [search, setSearch]     = useState('');
   const [cat, setCat]           = useState('Todos');
   const [stats, setStats]       = useState<PublicStats | null>(null);
@@ -51,17 +53,26 @@ export function PublicFeed() {
   // solo se aplica la del último pedido (antes una vieja podía pisar a la nueva, REVISION F15).
   const latest = useLatestRequest();
 
-  const load = async () => {
+  const load = async (category = cat, text = search) => {
     const request = latest.start();
     setLoading(true);
+    setLoadError('');
     try {
-      const params: Record<string, string> = {};
-      if (cat !== 'Todos') params.category = cat;
-      if (search.trim())   params.search   = search.trim();
+      // Solo los activos: la portada es para sumarse, y arriba dice cuántos hay. Los terminados están en Explorar.
+      const params: Record<string, string> = { status: 'active' };
+      if (category !== 'Todos') params.category = category;
+      if (text.trim())          params.search   = text.trim();
       const { projects } = await api.projects.list(params);
       if (latest.isLatest(request)) setProjects(projects);
-    } catch { if (latest.isLatest(request)) setProjects([]); }
-    finally { if (latest.isLatest(request)) setLoading(false); }
+    } catch (err) {
+      if (latest.isLatest(request)) setLoadError(userMessage(err, 'No pudimos cargar los voluntariados. Revisá tu conexión.'));
+    } finally { if (latest.isLatest(request)) setLoading(false); }
+  };
+
+  const clearFilters = () => {
+    setCat('Todos');
+    setSearch('');
+    if (cat === 'Todos') void load('Todos', '');   // si cambia la categoría, el pedido lo hace el efecto
   };
 
   // Show nothing while auth is being verified to prevent flashing
@@ -122,10 +133,12 @@ export function PublicFeed() {
         </div>
 
         <h2 className="text-lg font-bold tracking-[-0.2px] mt-1">
-          {cat === 'Todos' ? 'Proyectos destacados' : cat} <span className="text-[13px] font-normal text-ink-muted">{projects.length}</span>
+          {cat === 'Todos' ? 'Proyectos destacados' : cat}{' '}
+          {!loading && !loadError && <span className="text-[13px] font-normal text-ink-muted">{projects.length}</span>}
         </h2>
 
-        {loading ? (
+        {loadError && <InlineError message={loadError} onRetry={() => { void load(); }} />}
+        {!loadError && (loading ? (
           <div role="status" aria-label="Cargando proyectos" className="flex flex-col gap-3 md:gap-6">
             {[1, 2].map(i => (
               <div key={i} aria-hidden="true" className="bg-surface border border-hairline rounded-2xl overflow-hidden">
@@ -137,13 +150,13 @@ export function PublicFeed() {
         ) : projects.length === 0 ? (
           <div className="text-center py-16 flex flex-col items-center gap-1">
             <p className="text-[15px] font-semibold">No encontramos voluntariados con esos filtros</p>
-            <Button variant="text" onClick={() => { setCat('Todos'); setSearch(''); }}>Limpiar filtros</Button>
+            <Button variant="text" onClick={clearFilters}>Limpiar filtros</Button>
           </div>
         ) : (
           <div className="flex flex-col gap-3 md:gap-6">
             {projects.map(p => <FeedPostCard key={p.id} project={p} />)}
           </div>
-        )}
+        ))}
 
         <p className="text-xs text-ink-muted text-center pt-2">Proyecto final de tesis · UCC</p>
       </div>

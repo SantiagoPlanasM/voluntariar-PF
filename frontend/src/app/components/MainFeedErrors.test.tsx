@@ -21,6 +21,7 @@ vi.mock('../../lib/api', async () => {
       notifications: { ...actual.api.notifications, list: vi.fn().mockResolvedValue({ notifications: [], unread: 0 }) },
       ngos: { ...actual.api.ngos, list: vi.fn() },
       projects: { ...actual.api.projects, list: vi.fn() },
+      enrollments: { ...actual.api.enrollments, my: vi.fn() },
       follows: { ...actual.api.follows, feed: vi.fn(), myNgos: vi.fn(), followNgo: vi.fn() },
     },
   };
@@ -35,7 +36,7 @@ const post = { id: 'p1', title: 'Plantada en el parque' } as FeedProject;
 const urgent = { id: 'p9', title: 'Colecta urgente', type: 'fugaz' } as Project;
 const m = {
   feed: vi.mocked(api.follows.feed), myNgos: vi.mocked(api.follows.myNgos),
-  ngos: vi.mocked(api.ngos.list), projects: vi.mocked(api.projects.list),
+  ngos: vi.mocked(api.ngos.list), projects: vi.mocked(api.projects.list), mine: vi.mocked(api.enrollments.my),
 };
 const boom = () => new ApiError('Error interno del servidor', 500);
 const mount = () => render(<MemoryRouter><MainFeed /></MemoryRouter>);
@@ -49,6 +50,7 @@ beforeEach(() => {
   m.myNgos.mockReset().mockResolvedValue({ ngos: [azul] });
   m.ngos.mockReset().mockResolvedValue({ ngos: [verde, azul] } as never);
   m.projects.mockReset().mockResolvedValue({ projects: [urgent] } as never);
+  m.mine.mockReset().mockResolvedValue({ enrollments: [] });
 });
 
 describe('Inicio: errores de carga (REVISION S1)', () => {
@@ -108,6 +110,27 @@ describe('Inicio: errores de carga (REVISION S1)', () => {
     expect(within(box).queryByText('Red Azul')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByText('Próximas actividades')).toBeNull();
+  });
+
+  test('"Próximas actividades" no ofrece uno en el que ya estás, te postulaste o no te eligieron', async () => {
+    const other = { id: 'p10', title: 'Limpieza del río', type: 'fugaz' } as Project;
+    const [accepted, pending, rejected] = ['p1', 'p2', 'p3'].map(id => ({ id, title: `Ya elegido ${id}`, type: 'fugaz' }) as Project);
+    m.projects.mockResolvedValue({ projects: [accepted, pending, rejected, urgent, other] } as never);
+    m.mine.mockResolvedValue({ enrollments: [
+      { project_id: 'p1', status: 'approved' }, { project_id: 'p2', status: 'pending' }, { project_id: 'p3', status: 'rejected' },
+    ] } as never);
+    mount();
+    const box = await screen.findByRole('region', { name: 'Próximas actividades' });
+    expect(within(box).getAllByRole('link').map(l => l.getAttribute('href'))).toEqual(['/explore', '/project/p9', '/project/p10']);
+  });
+
+  test('si no se sabe en cuáles estás, "Próximas actividades" no aparece (podría ofrecer uno que ya no va)', async () => {
+    m.mine.mockReset().mockRejectedValue(boom());
+    mount();
+    await vi.waitFor(() => expect(m.mine).toHaveBeenCalled());
+    expect(await screen.findByText('Fundación Verde')).toBeInTheDocument();
+    expect(screen.queryByText('Próximas actividades')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   test('barra lateral sin error y sin sugerencias: "¡Ya seguís a todas…!" sigue siendo el vacío', async () => {

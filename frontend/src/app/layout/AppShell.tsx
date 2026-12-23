@@ -1,15 +1,16 @@
 // Layout único de la app (DESIGN.md → Layout y Navegación por rol): barra inferior en el celular, barra lateral
 // en escritorio (solo íconos entre 768 y 1023 px, con nombres desde 1024 px, §320) y una barra superior corta en las
 // pantallas de inicio. Lo usan los tres layouts (Root, NGOLayout, CompanyLayout); antes cada uno tenía las suyas.
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { Link, Outlet, useLocation, useNavigate, useNavigationType } from 'react-router';
 import { Bell, ChevronDown, LogIn, LogOut, MessageCircle, Moon, Sun } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/AuthContext';
 import { useChatOptional } from '../../lib/ChatContext';
-import { useTheme } from '../../lib/useTheme';
+import { usePrintInLight, useTheme } from '../../lib/useTheme';
 import { useMediaQuery } from '../../lib/useMediaQuery';
 import { AuthModal } from '../components/AuthModal';
+import { homeFor } from '../components/RequireRole';
 import { Avatar } from '../ui/Avatar';
 import { Logo, LogoMark } from '../ui/Logo';
 import { NAV, NavGroup, NavItem, SideEntry, isActive, isGroup, isGroupActive, navRole } from './navConfig';
@@ -77,7 +78,7 @@ function TabBar({ items, badges }: { items: NavItem[]; badges: Record<string, nu
   return (
     <nav
       aria-label="Principal"
-      className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-canvas border-t border-hairline flex"
+      className="md:hidden print:hidden fixed bottom-0 inset-x-0 z-30 bg-canvas border-t border-hairline flex"
       style={{ paddingBottom: 'env(safe-area-inset-bottom, 0)' }}
     >
       {items.map(item => {
@@ -269,8 +270,8 @@ function SideNav({ items, badges, role }: { items: SideEntry[]; badges: Record<s
   const closeFloating = useRef(() => setFloating(null)).current;
 
   return (
-    <aside className="hidden md:flex sticky top-0 h-screen flex-shrink-0 flex-col gap-4 py-4 px-3 bg-surface border-r border-hairline z-30 w-[72px] lg:w-[244px]">
-      <Link to={role === 'visitor' ? '/' : '/feed'} aria-label="Sumate, inicio" className="px-1.5 lg:px-3 h-8 flex items-center">
+    <aside className="hidden md:flex print:hidden sticky top-0 h-screen flex-shrink-0 flex-col gap-4 py-4 px-3 bg-surface border-r border-hairline z-30 w-[72px] lg:w-[244px]">
+      <Link to={role === 'visitor' ? '/' : homeFor(role)} aria-label="Sumate, inicio" className="px-1.5 lg:px-3 h-8 flex items-center">
         <span className="lg:hidden"><LogoMark size={32} /></span>
         <span className="hidden lg:inline-flex"><Logo /></span>
       </Link>
@@ -328,8 +329,8 @@ function TopBar({ badges }: { badges: Record<string, number> }) {
   if (!TOP_BAR_PATHS.has(pathname)) return null;
   const volunteer = user?.role === 'volunteer';
   return (
-    <header className="md:hidden sticky top-0 z-20 h-[52px] px-4 flex items-center justify-between bg-canvas">
-      <Link to={volunteer ? '/feed' : '/'} aria-label="Sumate, inicio"><Logo /></Link>
+    <header className="md:hidden print:hidden sticky top-0 z-20 h-[52px] px-4 flex items-center justify-between bg-canvas">
+      <Link to={user ? homeFor(user.role) : '/'} aria-label="Sumate, inicio"><Logo /></Link>
       {volunteer ? (
         <div className="flex items-center -mr-3">
           <Link to="/notifications" aria-label={badges.notifications ? `Notificaciones, ${badges.notifications} sin leer` : 'Notificaciones'} className="relative w-11 h-11 flex-shrink-0 flex items-center justify-center text-ink">
@@ -360,11 +361,30 @@ function ScrollToTop() {
   return null;
 }
 
+/** El título de la pestaña es el de la pantalla: su `<h1>`, que puede aparecer recién cuando termina de cargar. */
+function useTabTitle(main: RefObject<HTMLElement>) {
+  useEffect(() => {
+    const el = main.current;
+    if (!el) return;
+    const update = () => {
+      const title = el.querySelector('h1')?.textContent;
+      document.title = title ? `${title} · Sumate` : 'Sumate';
+    };
+    update();
+    const observer = new MutationObserver(update);
+    observer.observe(el, { childList: true, subtree: true, characterData: true });
+    return () => observer.disconnect();
+  }, [main]);
+}
+
 export function AppShell() {
   const { user } = useAuth();
   const role = navRole(user?.role);
   const badges = useBadges();
   const set = NAV[role];
+  const main = useRef<HTMLElement>(null);
+  useTabTitle(main);
+  usePrintInLight();
   return (
     // flex-shrink-0: #root es un flex en columna; sin esto el layout se encogía al alto de la pantalla (§128).
     <div className="min-h-screen bg-canvas-soft flex flex-shrink-0 text-ink">
@@ -372,7 +392,9 @@ export function AppShell() {
       <div className="flex-1 min-w-0 flex flex-col pb-[calc(56px+env(safe-area-inset-bottom,0px))] md:pb-0">
         <TopBar badges={badges} />
         <ScrollToTop />
-        <Outlet />
+        <main ref={main} className="flex-1 min-w-0 flex flex-col">
+          <Outlet />
+        </main>
       </div>
       <TabBar items={set.tabs} badges={badges} />
       <AuthModal />

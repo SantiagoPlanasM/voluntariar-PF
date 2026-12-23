@@ -24,7 +24,7 @@ export function PwaNotices() {
   const [later, setLater] = useState(false);
 
   return (
-    <div aria-live="polite" className="fixed z-[65] inset-x-0 bottom-[calc(72px+env(safe-area-inset-bottom,0px))] md:bottom-6 flex flex-col items-center gap-2 px-4 pointer-events-none">
+    <div aria-live="polite" className="print:hidden fixed z-[65] inset-x-0 bottom-[calc(72px+env(safe-area-inset-bottom,0px))] md:bottom-6 flex flex-col items-center gap-2 px-4 pointer-events-none">
       {!online && (
         <p className={`${PILL} px-4 py-3 gap-2`}>
           <WifiOff size={16} strokeWidth={1.75} aria-hidden="true" className="flex-shrink-0" />

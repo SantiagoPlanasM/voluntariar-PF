@@ -4,16 +4,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useChatOptional } from '../../lib/ChatContext';
 import { Bell, Building2, CalendarCheck, CalendarClock, CalendarX, Check, Handshake, UserMinus, UserPlus, Users, X } from 'lucide-react';
-import { Link, useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import { api, AppNotification } from '../../lib/api';
 import { parseBackendDate, timeAgo, userMessage } from '../../lib/format';
 import { InlineError } from './LoadError';
 import { useAuth } from '../../lib/AuthContext';
+import { useGoBack } from '../../lib/useGoBack';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { VerifiedBadge } from '../ui/VerifiedBadge';
 
-// Tipo → círculo de 20 px sobre el ícono: verde = te aceptaron, el resto, neutro. Sin colores nuevos.
+// Tipo → ícono y color de su círculo: verde = te aceptaron, el resto, neutro. Sin colores nuevos.
 export const KIND: Record<string, { icon: typeof Bell; badge: string }> = {
   enrollment_approved: { icon: Check,    badge: 'bg-people text-white' },
   enrollment_rejected: { icon: X,        badge: 'bg-ink-muted text-on-ink' },
@@ -143,7 +144,7 @@ const withBadge = (text: string, mention: [string, string] | null) =>
 // `inPanel`: dentro del panel de la ONG la pantalla es la misma; se conserva el parámetro por compatibilidad con la ruta.
 export function NotificationsScreen(_props: { inPanel?: boolean } = {}) {
   const { user } = useAuth();
-  const navigate = useNavigate();
+  const goBack = useGoBack();
   const [notifs, setNotifs]   = useState<AppNotification[]>([]);
   // Contador del backend (COUNT sobre todas): la lista viene limitada a 50 y contarla acá daba ≤50 (§152).
   const [unread, setUnread]   = useState(0);
@@ -197,7 +198,7 @@ export function NotificationsScreen(_props: { inPanel?: boolean } = {}) {
 
   if (!user) return (
     <div className="flex flex-col items-center justify-center h-screen gap-3 px-6 text-center">
-      <p className="text-[15px] text-ink-soft">Iniciá sesión para ver tus notificaciones</p>
+      <h1 className="text-[15px] font-normal text-ink-soft">Iniciá sesión para ver tus notificaciones</h1>
     </div>
   );
 
@@ -205,14 +206,14 @@ export function NotificationsScreen(_props: { inPanel?: boolean } = {}) {
     <div className="min-h-screen bg-canvas md:bg-canvas-soft pb-6">
       <div className="max-w-[640px] mx-auto md:pt-8">
         <div className="bg-canvas md:rounded-2xl md:border md:border-hairline min-h-[60vh]">
-          <header className="h-14 pl-1 pr-2 flex items-center gap-1">
-            <button type="button" onClick={() => navigate(-1)} aria-label="Volver"
+          <header className="min-h-14 pl-1 pr-2 flex flex-wrap items-center gap-1">
+            <button type="button" onClick={goBack} aria-label="Volver"
               className="w-11 h-11 flex-shrink-0 flex items-center justify-center rounded-full hover:bg-surface-soft md:hidden">
               <ArrowLeft size={22} strokeWidth={1.75} aria-hidden="true" />
             </button>
             <h1 className="flex-1 text-[22px] font-bold tracking-[-0.3px] pl-3 md:pl-4">Notificaciones</h1>
             {unread > 0 && (
-              <Button variant="text" onClick={markAll} busy={marking} busyLabel="Marcando…" className="!text-[13px]">
+              <Button variant="text" onClick={markAll} busy={marking} busyLabel="Marcando…" className="!text-[13px] ml-auto">
                 Marcar todo leído
               </Button>
             )}
@@ -240,8 +241,7 @@ export function NotificationsScreen(_props: { inPanel?: boolean } = {}) {
                 <ul>
                   {groups[g].map(n => {
                     const isUnread = !n.read;
-                    const kind = KIND[n.type];
-                    const Icon = kind?.icon ?? Bell;
+                    const { icon: Icon, badge } = KIND[n.type] ?? KIND.new_project;   // sin tipo propio: la campana de una novedad
                     const href = notificationHref(n, user?.role);
                     // La insignia va una sola vez: en el título si nombra a la ONG; si no, en el cuerpo.
                     const inTitle = n.ngo_verified ? ngoMention(n.title, n.ngo_name) : null;
@@ -249,9 +249,8 @@ export function NotificationsScreen(_props: { inPanel?: boolean } = {}) {
                     const rowClass =`px-4 py-2.5 flex gap-3 items-start ${isUnread ? 'bg-canvas-soft' : ''}`;
                     const content = (
                       <>
-                        <span className="relative flex-shrink-0 w-11 h-11 rounded-full bg-surface-soft flex items-center justify-center" aria-hidden="true">
+                        <span className={`flex-shrink-0 w-11 h-11 rounded-full flex items-center justify-center ${badge}`} aria-hidden="true">
                           <Icon size={20} strokeWidth={1.75} />
-                          {kind && <span className={`absolute -right-0.5 -bottom-0.5 w-5 h-5 rounded-full border-2 border-canvas flex items-center justify-center ${kind.badge}`}><Icon size={11} strokeWidth={3} /></span>}
                         </span>
                         <div className="flex-1 min-w-0 pt-0.5 text-[15px] leading-snug">
                           <p className={isUnread ? 'font-semibold' : ''}>{withBadge(n.title, inTitle)}</p>

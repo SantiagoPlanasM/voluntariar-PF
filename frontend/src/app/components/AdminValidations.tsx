@@ -46,7 +46,7 @@ export function AdminValidations() {
   if (!user) {
     return (
       <div className="min-h-screen bg-canvas-soft flex flex-col items-center justify-center gap-3 px-6 text-center">
-        <p className="text-[15px] text-ink-soft">Iniciá sesión para ver las validaciones.</p>
+        <h1 className="text-[15px] font-normal text-ink-soft">Iniciá sesión para ver las validaciones.</h1>
         <button type="button" onClick={() => openAuthModal()} className="h-10 px-4 rounded-[10px] bg-ink text-on-ink text-[15px] font-bold">Iniciar sesión</button>
       </div>
     );

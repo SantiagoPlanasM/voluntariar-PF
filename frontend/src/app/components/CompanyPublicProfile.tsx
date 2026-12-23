@@ -1,15 +1,17 @@
-import { useParams, useNavigate, Link } from 'react-router';
+import { useParams, Link } from 'react-router';
 import { useState, useEffect } from 'react';
 import { api, Empresa } from '../../lib/api';
 import { useLatestRequest } from '../../lib/useLatestRequest';
+import { useGoBack } from '../../lib/useGoBack';
 import { LoadError, describeLoadError } from './LoadError';
 import { useAuth } from '../../lib/AuthContext';
 import { ProfileHeader, ProfileTabs } from '../ui/ProfileHeader';
 import { ButtonLink } from '../ui/Button';
+import { Photo } from '../ui/Photo';
 
 export function CompanyPublicProfile() {
   const { id } = useParams();
-  const navigate = useNavigate();
+  const goBack = useGoBack();
   const { user } = useAuth();
   const [empresa, setEmpresa] = useState<Empresa | null>(null);
   const [loading, setLoading] = useState(true);
@@ -53,7 +55,7 @@ export function CompanyPublicProfile() {
             kind="org"
             subtitle={[empresa.industry, empresa.location].filter(Boolean).join(' · ')}
             bio={about}
-            onBack={() => navigate(-1)}
+            onBack={goBack}
             stats={[{ n: empresa.followers ?? 0, label: 'Seguidores' }]}
             actions={user && user.id !== empresa.user_id ? (
               <ButtonLink to={`/messages/${empresa.user_id}`} variant="secondary" className="flex-1">Mensaje</ButtonLink>
@@ -67,9 +69,7 @@ export function CompanyPublicProfile() {
                 {empresa.sponsored_projects.map(p => (
                   <li key={p.id}>
                     <Link to={`/project/${p.id}`} className="flex items-center gap-3 min-h-[64px]">
-                      {p.image
-                        ? <img src={p.image} alt="" className="w-12 h-12 rounded-xl object-cover flex-shrink-0 bg-surface-soft" />
-                        : <span className="w-12 h-12 rounded-xl bg-surface-soft flex-shrink-0" aria-hidden="true" />}
+                      <Photo src={p.image} className="w-12 h-12 rounded-xl flex-shrink-0" />
                       <span className="min-w-0 flex flex-col">
                         <span className="text-[15px] font-semibold truncate">{p.title}</span>
                         <span className="text-[13px] text-ink-muted truncate">{p.ngo_name}</span>

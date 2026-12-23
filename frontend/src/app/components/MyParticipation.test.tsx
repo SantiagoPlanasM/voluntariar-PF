@@ -141,7 +141,7 @@ describe('MyParticipation: pestañas', () => {
       enrollments: [
         insc('1', 'pending'),
         insc('2', 'approved', { image: 'https://x/2.jpg', hours_logged: 1, project_status: 'completed' }),
-        insc('3', 'approved', { hours_logged: 5, project_status: 'completed' }),
+        insc('3', 'approved', { hours_logged: 5.5, project_status: 'completed' }),
         insc('4', 'rejected'),
       ],
     } as never);
@@ -149,7 +149,7 @@ describe('MyParticipation: pestañas', () => {
     await within(panel()).findByText('Proyecto 1');
     expect(container.querySelector('img[src="https://x/2.jpg"]')).toBeInTheDocument();
     expect(screen.getByText('1 hora verificada por la ONG')).toBeInTheDocument();
-    expect(screen.getByText('5 horas verificadas por la ONG')).toBeInTheDocument();
+    expect(screen.getByText('5,5 horas verificadas por la ONG')).toBeInTheDocument();
     expect(screen.getByText('Pendiente')).toBeInTheDocument();
     expect(screen.getAllByText('Aceptado')).toHaveLength(2);
     expect(screen.getByText('No seleccionado')).toBeInTheDocument();

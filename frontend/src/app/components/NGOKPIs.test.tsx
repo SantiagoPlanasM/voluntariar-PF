@@ -279,10 +279,20 @@ describe('<NGOKPIs />: alta, borrado y navegación', () => {
     expect(screen.getByText('Número').className).not.toMatch(/bg-/);
   });
 
-  test('"Volver" vuelve a la pantalla anterior', async () => {
+  test('el valor va con coma decimal, igual que en la página del voluntariado', async () => {
+    vi.mocked(api.projects.kpis.list).mockResolvedValue({ kpis: [{ ...kpi, valor: 1.5, unidad: 'hectáreas' }] });
+    render(<NGOKPIs />);
+    expect((await screen.findAllByText('1,5 hectáreas')).length).toBe(2);   // arriba en grande y en la lista
+  });
+
+  test('"Volver" vuelve a la pantalla anterior o, si se entró por un link, al voluntariado', async () => {
     render(<NGOKPIs />);
     fireEvent.click(screen.getByRole('button', { name: 'Volver' }));
-    expect(navigate).toHaveBeenCalledWith(-1);
+    expect(navigate).toHaveBeenLastCalledWith('/ngo/dashboard/project/proj-1');
+    window.history.replaceState({ idx: 1 }, '');
+    fireEvent.click(screen.getByRole('button', { name: 'Volver' }));
+    expect(navigate).toHaveBeenLastCalledWith(-1);
+    window.history.replaceState(null, '');
   });
 
   test('si no se puede cargar el título del proyecto, los KPIs se ven igual (sin título)', async () => {

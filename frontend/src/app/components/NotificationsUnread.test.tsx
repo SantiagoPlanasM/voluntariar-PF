@@ -33,6 +33,29 @@ describe('NotificationsScreen: "N sin leer" sale del contador del backend', () =
     expect(screen.getByText('Marcar todo leído')).toBeInTheDocument();
   });
 
+  // A 320 px el botón no entra al lado del título: empujaba toda la pantalla 27 px de costado.
+  test('"Marcar todo leído" pasa abajo del título si no entra', async () => {
+    vi.mocked(api.notifications.list).mockResolvedValue({ notifications: [notif('a', false)], unread: 1 });
+    render(<MemoryRouter><NotificationsScreen /></MemoryRouter>);
+    expect(await screen.findByRole('button', { name: 'Marcar todo leído' })).toHaveClass('ml-auto');
+    expect(screen.getByRole('heading', { level: 1, name: 'Notificaciones' }).parentElement).toHaveClass('flex-wrap', 'min-h-14');
+  });
+
+  // Cada aviso repetía su ícono: grande en un círculo gris y otra vez, chiquito, encima.
+  test('un solo ícono por aviso, en el color de su tipo; un tipo sin color propio es una novedad más', async () => {
+    vi.mocked(api.notifications.list).mockResolvedValue({ unread: 0, notifications: [
+      { ...notif('a', true), type: 'enrollment_approved' }, { ...notif('b', true), type: 'enrollment_rejected' }, { ...notif('c', true), type: 'donation_received' },
+    ] });
+    render(<MemoryRouter><NotificationsScreen /></MemoryRouter>);
+    await screen.findByText('Aviso a');
+    const icons = screen.getAllByRole('listitem').map(li => [...li.querySelectorAll('svg')]);
+    expect(icons.map(i => i.length)).toEqual([1, 1, 1]);
+    const circles = icons.map(([svg]) => svg.parentElement);
+    expect(circles[0]).toHaveClass('w-11', 'bg-people', 'text-white');
+    expect(circles[1]).toHaveClass('w-11', 'bg-ink-muted', 'text-on-ink');
+    expect(circles[2]).toHaveClass('w-11', 'bg-ink', 'text-on-ink');
+  });
+
   test('unread 0 → sin "sin leer" ni botón, aunque la lista traiga una con read=false', async () => {
     vi.mocked(api.notifications.list).mockResolvedValue({ notifications: [notif('a', false)], unread: 0 });
     render(<MemoryRouter><NotificationsScreen /></MemoryRouter>);

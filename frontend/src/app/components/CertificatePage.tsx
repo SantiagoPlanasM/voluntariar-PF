@@ -9,7 +9,7 @@ import { useParams, Link } from 'react-router';
 import { Loader2 } from 'lucide-react';
 import { api, EnrollmentWithProject } from '../../lib/api';
 import { useAuth } from '../../lib/AuthContext';
-import { userMessage } from '../../lib/format';
+import { formatNumber, userMessage } from '../../lib/format';
 import { LogoMark } from '../ui/Logo';
 
 export function CertificatePage() {
@@ -28,7 +28,7 @@ export function CertificatePage() {
 
   const notice = (text: string) => (
     <div className="min-h-screen flex flex-col items-center justify-center gap-3 px-6 text-center bg-canvas">
-      <p className="text-[15px] text-ink-soft">{text}</p>
+      <h1 className="text-[15px] font-normal text-ink-soft">{text}</h1>
       <Link to="/participation" className="text-[15px] font-semibold underline">Ir a Mis voluntariados</Link>
     </div>
   );
@@ -45,13 +45,13 @@ export function CertificatePage() {
       <article aria-label="Certificado de participación"
         className="w-full max-w-[720px] bg-white text-gray-900 rounded-2xl border-4 border-double border-gray-300 px-8 py-12 text-center flex flex-col items-center gap-4 print:border-gray-400">
         <LogoMark size={40} />
-        <p className="text-sm font-semibold text-gray-600">Certificado de participación</p>
+        <h1 className="text-sm font-semibold text-gray-600">Certificado de participación</h1>
         <p className="text-base text-gray-700">Sumate certifica que</p>
         <p className="text-3xl font-bold">{user.name}</p>
         <p className="text-base text-gray-700">participó como voluntario/a en</p>
         <p className="text-2xl font-semibold">{item.title}</p>
         <p className="text-base text-gray-700">organizado por <strong>{item.ngo_name}</strong></p>
-        {hours > 0 && <p className="text-base font-semibold">{`${hours} ${hours === 1 ? 'hora verificada' : 'horas verificadas'} por la ONG`}</p>}
+        {hours > 0 && <p className="text-base font-semibold">{`${formatNumber(hours)} ${hours === 1 ? 'hora verificada' : 'horas verificadas'} por la ONG`}</p>}
         <p className="text-sm text-gray-600 mt-4">Emitido el {issued}</p>
       </article>
       <div className="flex gap-3 print:hidden">

@@ -11,6 +11,7 @@ import { useAuth } from '../../lib/AuthContext';
 import { PostCard } from './PostCard';
 import { Modal } from './Modal';
 import { Button } from '../ui/Button';
+import { Photo } from '../ui/Photo';
 
 interface Props {
   filters: { project_id?: string; user_id?: string };
@@ -118,7 +119,7 @@ export function MomentsGrid({ filters, pageSize = 9 }: Props) {
             aria-label={`Ver momento de ${p.author.name}`}
             className="relative aspect-square rounded-lg overflow-hidden bg-surface-soft hover:opacity-90 transition-opacity"
           >
-            {p.photos[0] && <img src={p.photos[0].thumb_url} alt="" loading="lazy" className="w-full h-full object-cover" />}
+            {p.photos[0] && <Photo src={p.photos[0].thumb_url} loading="lazy" className="w-full h-full" logo={40} />}
             {p.photos.length > 1 && (
               <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-full bg-[var(--photo-chip-dark)] text-white text-xs font-semibold">
                 {`${p.photos.length} fotos`}

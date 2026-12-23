@@ -118,6 +118,10 @@ export function formatMoney(n: number): string {
   return `$\u00a0${(cents % 100 === 0 ? wholeMoney : centsMoney).format(amount)}`;
 }
 
+const plainNumber = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
+/** Un número que no es plata (un indicador, horas): "1,5", "12.500". Hasta dos decimales. */
+export const formatNumber = (n: number): string => plainNumber.format(n);
+
 /** Mensaje de error para mostrarle al usuario. Los errores del servidor ya vienen en español y dicen algo
  *  útil ("Publicaste demasiado, esperá un rato"), así que se muestran tal cual. Un fallo de red de `fetch`
  *  es un TypeError en inglés ("Failed to fetch"): ese se reemplaza por `fallback`. */

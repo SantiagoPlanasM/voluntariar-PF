@@ -132,8 +132,8 @@
 ## Sin verificar
 
 - **En el navegador** (se puede mirar en Chrome local): a qué se destina el dinero (§359: el paso 4, la página del
-  voluntariado y la hoja de donar), Empleados después del arreglo (§361), el autor de una publicación de ONG (§362), el
-  certificado impreso, los mails con el nombre nuevo, 768 y 1024 px, texto al 200 %, foco con teclado y lector de pantalla.
+  voluntariado y la hoja de donar), Empleados después del arreglo (§361), el autor de una publicación de ONG (§362), los
+  mails con el nombre nuevo, texto al 200 % y un lector de pantalla de verdad (axe no encuentra fallas, pero no lo reemplaza).
 - **Contra Mercado Pago real:** el formato de los avisos de contracargo y de `mp-connect`, que una devolución avise, y si deja
   pagar dos veces la misma donación (§375). La devolución parcial no se trata. Lo que dijo su asistente (5/11) no es documentación: confirmarlo antes de citarlo.
 - **A escala:** miles de postulaciones, y el tope de Resend con muchos mails seguidos (decisión en lote).

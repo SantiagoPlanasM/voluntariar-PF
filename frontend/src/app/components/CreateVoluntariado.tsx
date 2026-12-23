@@ -8,6 +8,7 @@ import { useNavigate, useParams } from 'react-router';
 import { ArrowLeft, Plus, X, AlertCircle, Zap, Sprout, MapPin, Laptop, Globe } from 'lucide-react';
 import { api, type FeedProject, type ImagePosition, type MoneyUse, type Project, type ProjectInput } from '../../lib/api';
 import { useAuth } from '../../lib/AuthContext';
+import { useGoBack } from '../../lib/useGoBack';
 import { LocationPicker } from './LocationPicker';
 import { LoadError, describeLoadError } from './LoadError';
 import { ProjectPhotoField } from './ProjectPhotoField';
@@ -53,6 +54,7 @@ export function CreateVoluntariado() {
   // Con :projectId es la edición de un voluntariado ya publicado (§255); sin él, el alta.
   const { projectId } = useParams();
   const editing = !!projectId;
+  const goBack = useGoBack(editing ? `/ngo/dashboard/project/${projectId}` : '/ngo/dashboard');
   const { user, account } = useAuth();
   const userId = user?.id ?? null;
   // El borrador se lee una sola vez, antes del primer render, para arrancar con él (y no pisarlo con el vacío).
@@ -221,10 +223,10 @@ export function CreateVoluntariado() {
     : null;
 
   // Ajusta el espacio de abajo para que el pie fijo no tape el final del formulario.
-  const mainRef = useRef<HTMLElement>(null);
+  const formRef = useRef<HTMLDivElement>(null);
   const hasFieldErrors = Object.keys(errors).some(k => k !== '_global' && errors[k]);
   useEffect(() => {
-    if (mainRef.current) mainRef.current.style.paddingBottom = `${112 + (hasFieldErrors ? 48 : 0)}px`;
+    if (formRef.current) formRef.current.style.paddingBottom = `${112 + (hasFieldErrors ? 48 : 0)}px`;
   }, [hasFieldErrors, step]);
 
   if (loadingProject) return (
@@ -261,7 +263,7 @@ export function CreateVoluntariado() {
       <header className="bg-surface border-b border-hairline sticky top-0 z-20">
         <div className="max-w-3xl mx-auto w-full px-4 sm:px-6 py-3">
           <div className="flex items-center gap-2">
-            <IconButton label="Volver" onClick={() => (step > 1 ? back() : navigate(-1))} className="-ml-2">
+            <IconButton label="Volver" onClick={step > 1 ? back : goBack} className="-ml-2">
               <ArrowLeft className="w-5 h-5" aria-hidden="true" />
             </IconButton>
             <div className="flex-1 min-w-0">
@@ -276,7 +278,7 @@ export function CreateVoluntariado() {
         </div>
       </header>
 
-      <main ref={mainRef} className="max-w-3xl mx-auto w-full px-4 sm:px-6 py-6 pb-28 flex flex-col gap-4">
+      <div ref={formRef} className="max-w-3xl mx-auto w-full px-4 sm:px-6 py-6 pb-28 flex flex-col gap-4">
         {restored && (
           <div role="status" className="bg-surface rounded-xl border border-hairline px-4 py-3 flex flex-wrap items-center justify-between gap-2">
             <p className="text-[15px] text-ink">Seguís con el borrador que dejaste. <span className="text-ink-muted">La foto no se guarda en el borrador.</span></p>
@@ -501,7 +503,7 @@ export function CreateVoluntariado() {
         {errors._global && (
           <p role="alert" className="text-[15px] bg-surface text-critical border border-hairline px-4 py-3 rounded-xl">{errors._global}</p>
         )}
-      </main>
+      </div>
 
       {/* Pie fijo, siempre visible. Usa las medidas de AppShell (app/layout/fixedFooter.test.ts). */}
       <div className="fixed bottom-[calc(56px+env(safe-area-inset-bottom,0px))] md:bottom-0 left-0 md:left-[72px] lg:left-[244px] right-0 z-20 bg-surface border-t border-hairline">

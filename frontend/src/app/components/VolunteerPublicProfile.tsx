@@ -3,11 +3,13 @@ import { useParams, useNavigate, Link } from 'react-router';
 import { Check } from 'lucide-react';
 import { api, VolunteerProfileData, VolunteerSkill } from '../../lib/api';
 import { useAuth } from '../../lib/AuthContext';
+import { useGoBack } from '../../lib/useGoBack';
 import { MomentsGrid } from './MomentsGrid';
 import { FollowListModal, FollowListMode } from './FollowListModal';
 import { userMessage, FOLLOW_ERROR } from '../../lib/format';
 import { ProfileHeader, ProfileTabs } from '../ui/ProfileHeader';
 import { Button, ButtonLink } from '../ui/Button';
+import { Photo } from '../ui/Photo';
 import { VerifiedBadge } from '../ui/VerifiedBadge';
 
 const NIVEL_LABELS: Record<string, string> = { basico: 'Básico', intermedio: 'Intermedio', avanzado: 'Avanzado' };
@@ -16,6 +18,7 @@ export function VolunteerPublicProfile() {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
   const navigate = useNavigate();
+  const goBack = useGoBack();
 
   const [data, setData] = useState<VolunteerProfileData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -91,7 +94,7 @@ export function VolunteerPublicProfile() {
   if (error || !data) return (
     <div className="min-h-screen flex flex-col items-center justify-center gap-3 px-6 text-center">
       <p className="text-[15px] text-ink-soft">{error || 'Voluntario no encontrado'}</p>
-      <Button variant="secondary" onClick={() => navigate(-1)}>Volver</Button>
+      <Button variant="secondary" onClick={goBack}>Volver</Button>
     </div>
   );
 
@@ -111,7 +114,7 @@ export function VolunteerPublicProfile() {
             kind="person"
             subtitle={[v.location, hours > 0 ? `${hours} h verificadas` : ''].filter(Boolean).join(' · ')}
             bio={v.bio || v.descripcion}
-            onBack={() => navigate(-1)}
+            onBack={goBack}
             stats={[
               { n: data.stats.approved_enrollments, label: 'Voluntariados' },
               { n: followerCount, label: 'Seguidores', onClick: () => setListMode('followers') },
@@ -159,9 +162,7 @@ export function VolunteerPublicProfile() {
                 {data.participaciones.map(p => (
                   <li key={p.enrollment_id}>
                     <Link to={`/project/${p.project_id}`} className="flex items-center gap-3 min-h-[72px]">
-                      {p.project_image
-                        ? <img src={p.project_image} alt="" className="w-14 h-14 rounded-xl object-cover flex-shrink-0 bg-surface-soft" />
-                        : <span className="w-14 h-14 rounded-xl bg-surface-soft flex-shrink-0" aria-hidden="true" />}
+                      <Photo src={p.project_image} className="w-14 h-14 rounded-xl flex-shrink-0" />
                       <span className="min-w-0 flex-1 flex flex-col gap-0.5">
                         <span className="text-[15px] font-semibold leading-snug line-clamp-2">{p.titulo}</span>
                         <span className="min-w-0 flex items-center gap-1 text-[13px] text-ink-muted">

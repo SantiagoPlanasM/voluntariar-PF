@@ -10,6 +10,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Modal } from './Modal';
 import { Button } from '../ui/Button';
+import { Photo } from '../ui/Photo';
 import { useToast } from '../ui/UiProvider';
 import { addBaseTiles, createPinIcon, createUserIcon, DEFAULT_CENTER } from '../../lib/mapTiles';
 import { isRemote } from '../volunteering/isRemote';
@@ -167,13 +168,7 @@ function SelectedCard({ project, onClose, onOpen }: { project: Project; onClose:
   return (
     <div className={`absolute bottom-3 left-3 right-3 sm:left-auto sm:w-80 z-20 rounded-xl p-3 flex flex-col gap-2 ${FLOATING}`}>
       <div className="flex items-start gap-3">
-        {project.image ? (
-          <img src={project.image} alt="" className="w-12 h-12 rounded-lg object-cover flex-shrink-0" />
-        ) : (
-          <div aria-hidden="true" className="w-12 h-12 rounded-lg bg-surface-soft text-ink-muted flex items-center justify-center flex-shrink-0">
-            <MapPin size={20} strokeWidth={1.75} />
-          </div>
-        )}
+        <Photo src={project.image} className="w-12 h-12 rounded-lg flex-shrink-0" />
         <div className="min-w-0 flex-1 pt-0.5">
           <h3 className="text-[15px] font-semibold leading-snug line-clamp-2">{project.title}</h3>
           {project.ngo_name && <p className="text-[13px] text-ink-muted truncate">{project.ngo_name}</p>}
