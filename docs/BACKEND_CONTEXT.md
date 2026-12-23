@@ -181,7 +181,7 @@ Los tres se usan por REST con `fetch`, sin SDK. Se llaman **por propiedad** (`st
 - **`lib/tokenCrypto.js`:** AES-256-GCM con `MP_TOKEN_KEY` (32 bytes en base64). Formato `v1:<iv>:<tag>:<cifrado>`, con el `ngo_id` como dato asociado.
 
 ### Resend (`lib/email.js`)
-Fire-and-forget: nunca lanza ni demora la respuesta, y la configuración se lee en cada envío.
+Nunca lanza: un mail que falla vuelve como `{ ok: false, error }`. Espera a Resend 10 s como máximo, porque hay pedidos que esperan el resultado (borrar la cuenta, validar una ONG). La configuración se lee en cada envío.
 
 | Variable | Efecto |
 |---|---|

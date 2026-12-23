@@ -25,7 +25,7 @@ function useBadges() {
   const [notifications, setNotifications] = useState(0);
   useEffect(() => {
     if (!user) { setNotifications(0); return; }
-    api.notifications.list().then(r => setNotifications(Number(r.unread) || 0)).catch(() => {});
+    api.notifications.unreadCount().then(r => setNotifications(Number(r.unread) || 0)).catch(() => {});
   }, [user, pathname, tick]);
   // Postulaciones sin responder (§336): solo la ONG. Baja cuando la ONG decide (cambia de pantalla) y sube con el
   // aviso de una postulación nueva.

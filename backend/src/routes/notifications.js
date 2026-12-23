@@ -35,6 +35,16 @@ async function ngoResolver(notifications) {
   };
 }
 
+/** Cuántas tiene sin leer, sobre TODAS las suyas: la lista trae a lo sumo 50 (§152). `read` es BOOLEAN: se compara con
+ *  false, nunca con 0, y NULL cuenta como no leída. COUNT llega como string en Postgres. */
+async function countUnread(userId) {
+  const row = await db.get(
+    'SELECT COUNT(*) AS n FROM notifications WHERE user_id=$1 AND (read = false OR read IS NULL)',
+    [userId]
+  );
+  return Number(row?.n) || 0;
+}
+
 const router = express.Router();
 
 // ── GET /api/notifications ────────────────────────────────────────────────
@@ -46,18 +56,23 @@ router.get('/', requireAuth, async (req, res) => {
        FROM notifications WHERE user_id=$1 ORDER BY created_at DESC LIMIT 50`,
       [req.user.id]
     );
-    // Contador sobre TODAS las del usuario, no sobre las 50 de la lista (antes quedaba en ≤50; §152).
-    // `read` es BOOLEAN: se compara con false, nunca con 0. NULL cuenta como no leída (como el `!n.read` viejo).
-    // COUNT llega como string en Postgres: Number(x) || 0.
-    const row = await db.get(
-      'SELECT COUNT(*) AS n FROM notifications WHERE user_id=$1 AND (read = false OR read IS NULL)',
-      [req.user.id]
-    );
-    const unread = Number(row?.n) || 0;
+    const unread = await countUnread(req.user.id);
     const ngoOf = await ngoResolver(notifications);
     res.json({ notifications: notifications.map((n) => ({ ...n, ...ngoOf(n) })), unread });
   } catch (err) {
     res.status(500).json({ error: 'Error al obtener notificaciones' });
+  }
+});
+
+// ── GET /api/notifications/unread-count ───────────────────────────────────
+// Solo el número, para el globito de la barra: se pide en cada cambio de pantalla y no hace falta traer la lista.
+// Es de quien pregunta: no recibe ids, así que no hay nada ajeno que pedir.
+router.get('/unread-count', requireAuth, async (req, res) => {
+  try {
+    res.json({ unread: await countUnread(req.user.id) });
+  } catch (err) {
+    console.error('GET /notifications/unread-count error:', err);
+    res.status(500).json({ error: 'Error al contar las notificaciones' });
   }
 });
 

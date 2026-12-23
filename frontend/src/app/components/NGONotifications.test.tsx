@@ -20,7 +20,7 @@ vi.mock('../../lib/api', async () => {
     ...actual,
     api: {
       ...actual.api,
-      notifications: { ...actual.api.notifications, list: vi.fn() },
+      notifications: { ...actual.api.notifications, list: vi.fn(), unreadCount: vi.fn() },
       ngos: {
         ...actual.api.ngos,
         me: vi.fn().mockResolvedValue({
@@ -42,7 +42,8 @@ const donationNotice: AppNotification = {
 } as AppNotification;
 
 beforeEach(() => {
-  vi.mocked(api.notifications.list).mockReset().mockResolvedValue({ notifications: [donationNotice], unread: 3 } as never);
+  vi.mocked(api.notifications.list).mockReset().mockResolvedValue({ notifications: [donationNotice], unread: 1 } as never);
+  vi.mocked(api.notifications.unreadCount).mockReset().mockResolvedValue({ unread: 3 });
 });
 
 describe('notificaciones en el panel de la ONG', () => {
@@ -52,12 +53,13 @@ describe('notificaciones en el panel de la ONG', () => {
       <Route path="/ngo/notifications" element={<p>pantalla de notificaciones</p>} />
     </Routes></MemoryRouter>);
     const bell = await screen.findByRole('link', { name: 'Notificaciones (3 sin leer)' });
+    expect(api.notifications.list).not.toHaveBeenCalled();   // para el número no hace falta la lista
     fireEvent.click(bell);
     expect(screen.getByText('pantalla de notificaciones')).toBeInTheDocument();
   });
 
   test('encabezado: sin no leídas el nombre es solo "Notificaciones"', async () => {
-    vi.mocked(api.notifications.list).mockResolvedValue({ notifications: [], unread: 0 } as never);
+    vi.mocked(api.notifications.unreadCount).mockResolvedValue({ unread: 0 });
     render(<MemoryRouter><NGODashboard /></MemoryRouter>);
     expect(await screen.findByRole('link', { name: 'Notificaciones' })).toHaveAttribute('href', '/ngo/notifications');
   });

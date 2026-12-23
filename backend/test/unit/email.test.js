@@ -7,6 +7,8 @@
 // verifican es que el request se arma como corresponde (a quién, con qué asunto, con qué cuerpo).
 const { test, describe, beforeEach, afterEach, mock } = require('node:test');
 const assert = require('node:assert/strict');
+const http = require('node:http');
+const { once } = require('node:events');
 
 const ENV_KEYS = ['RESEND_API_KEY', 'EMAIL_FROM', 'EMAIL_REDIRECT_TO', 'NODE_ENV'];
 const REAL_TESTING_DOMAIN_ERROR = JSON.stringify({
@@ -244,6 +246,54 @@ describe('sendEmail()', () => {
     test('NUNCA incluye la API key', () => {
       process.env.RESEND_API_KEY = 're_SECRETO_NO_LOGUEAR';
       assert.ok(!freshEmail().describeEmailConfig().includes('SECRETO'));
+    });
+  });
+
+  // Hay pedidos que esperan el mail (borrar la cuenta, validar una ONG): sin un tope, quedaban colgados con él.
+  describe('si Resend no contesta', () => {
+    const realFetch = globalThis.fetch;
+    let server, waited, expire;
+
+    /** Un servidor local que hace de Resend. */
+    const resendIs = async (answer) => {
+      server = http.createServer(answer).listen(0, '127.0.0.1');
+      await once(server, 'listening');
+      globalThis.fetch.mock.mockImplementation(async (_url, opts) => {
+        const res = await realFetch(`http://127.0.0.1:${server.address().port}`, opts);
+        expire();   // empezó a responder: el tiempo se cumple mientras se lee el cuerpo
+        return res;
+      });
+    };
+    /** Lo que devuelve sendEmail, o 'colgado' si no termina. */
+    const sendOrHang = () => {
+      let timer;
+      const hung = new Promise((r) => { timer = setTimeout(r, 2000, 'colgado'); });
+      return Promise.race([freshEmail().sendEmail(msg), hung]).finally(() => clearTimeout(timer));
+    };
+
+    beforeEach(() => {
+      process.env.RESEND_API_KEY = 're_test';
+      // El tiempo se cumple cuando lo dice el test, no a los 10 s.
+      const clock = new AbortController();
+      expire = () => clock.abort(new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
+      waited = [];
+      mock.method(AbortSignal, 'timeout', (ms) => { waited.push(ms); return clock.signal; });
+    });
+    afterEach(() => { server.closeAllConnections(); server.close(); });
+
+    test('a los 10 s se deja de esperar: vuelve como cualquier mail que falla, sin lanzar', async () => {
+      await resendIs(() => expire());   // recibe el pedido y no responde nunca
+      const r = await sendOrHang();
+      assert.notEqual(r, 'colgado');
+      assert.equal(r.ok, false);
+      assert.match(r.error, /timeout/i);
+      assert.deepEqual(waited, [10_000]);
+      assert.match(errors.join('\n'), /error de red al mandar a admin@bancoalimentos\.org/);
+    });
+
+    test('tampoco si empieza a responder y se queda a la mitad', async () => {
+      await resendIs((_req, res) => { res.writeHead(500); res.write('{"mess'); });
+      assert.deepEqual(await sendOrHang(), { ok: false, error: 'resend_500' });
     });
   });
 });

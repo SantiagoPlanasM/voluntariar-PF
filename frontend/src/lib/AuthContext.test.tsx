@@ -6,7 +6,8 @@
 // vencido) o 404 (el usuario ya no existe). En cualquier otro caso conserva el token y el usuario
 // guardado en localStorage.
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
+import { useEffect } from 'react';
 import { AuthProvider, useAuth } from './AuthContext';
 
 const cached = { id: 'u1', name: 'María Guardada', email: 'maria@example.com', role: 'volunteer' };
@@ -83,6 +84,76 @@ describe('AuthProvider: verificación de la sesión al recargar', () => {
     await settled();
     expect(fetchMock).not.toHaveBeenCalled();
     expect(screen.getByText('sin usuario | sin token')).toBeInTheDocument();
+  });
+});
+
+// Con la API despertándose, /auth/me puede tardar casi un minuto. Hasta que conteste se sigue con el usuario guardado: antes
+// no había usuario, y las pantallas pedían iniciar sesión con la sesión iniciada.
+describe('AuthProvider: mientras se verifica la sesión guardada', () => {
+  let answers: Record<string, (r: Response) => void>;
+  const seen = vi.fn();
+  function Session() {
+    const { user, token, initializing, login, logout } = useAuth();
+    useEffect(() => { if (user) seen(user.name); }, [user]);   // como las pantallas: piden sus datos cuando cambia `user`
+    return (
+      <>
+        <p>{user ? user.name : 'sin usuario'} | {token ?? 'sin token'}{initializing ? ' | verificando' : ''}</p>
+        <button onClick={() => { void login('beto@example.com', 'x'); }}>entrar</button>
+        <button onClick={logout}>salir</button>
+      </>
+    );
+  }
+  const path = (u: unknown) => String(u).replace(/^.*\/api/, '');
+  /** Contesta el pedido más nuevo a esa ruta. */
+  const answer = (to: string, body: unknown, status = 200) =>
+    act(async () => { answers[to]({ ok: status < 400, status, json: async () => body } as Response); });
+  const me = (body: unknown, status = 200) => ({ ok: status < 400, status, json: async () => body } as Response);
+  beforeEach(() => {
+    answers = {};
+    seen.mockClear();
+    localStorage.setItem('v_token', 'tok-123');
+    localStorage.setItem('v_user', JSON.stringify(cached));
+    vi.stubGlobal('fetch', vi.fn((url: string) => new Promise<Response>(r => { answers[path(url)] = r; })));
+  });
+  afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); });
+  const start = () => { render(<AuthProvider><Session /></AuthProvider>); };
+
+  test('vale el usuario guardado, y al contestar, el del servidor', async () => {
+    start();
+    expect(screen.getByText('María Guardada | tok-123 | verificando')).toBeInTheDocument();
+    await answer('/auth/me', { user: fresh });
+    expect(screen.getByText('María del Servidor | tok-123')).toBeInTheDocument();
+  });
+
+  test('si vuelve igual, las pantallas no piden sus datos otra vez', async () => {
+    start();
+    await answer('/auth/me', { user: { ...cached } });
+    expect(screen.getByText('María Guardada | tok-123')).toBeInTheDocument();
+    expect(seen).toHaveBeenCalledTimes(1);
+  });
+
+  test('sin token no hay sesión, aunque haya quedado un usuario guardado', () => {
+    localStorage.removeItem('v_token');
+    start();
+    expect(screen.getByText('sin usuario | sin token')).toBeInTheDocument();
+  });
+
+  test('si se cierra la sesión antes de que conteste, no se vuelve a abrir', async () => {
+    start();
+    fireEvent.click(screen.getByRole('button', { name: 'salir' }));
+    await answer('/auth/me', { user: fresh });
+    expect(screen.getByText('sin usuario | sin token')).toBeInTheDocument();
+    expect(localStorage.getItem('v_user')).toBeNull();
+  });
+
+  test('si se entra con otra cuenta antes de que conteste, el rechazo de la sesión vieja no cierra la nueva', async () => {
+    start();
+    const old = answers['/auth/me'];
+    fireEvent.click(screen.getByRole('button', { name: 'entrar' }));
+    await answer('/auth/login', { token: 'tok-nuevo', user: { ...fresh, id: 'u2', name: 'Beto Díaz' } });
+    await act(async () => { old(me({ error: 'Token inválido o expirado' }, 401)); });
+    expect(screen.getByText('Beto Díaz | tok-nuevo')).toBeInTheDocument();
+    expect(localStorage.getItem('v_token')).toBe('tok-nuevo');
   });
 });
 

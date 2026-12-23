@@ -73,6 +73,21 @@ describe('panel de ONG', () => {
   });
 });
 
+describe('sesión guardada que ya no vale', () => {
+  test('mientras se verifica no muestra el panel; al rechazarla, va al inicio y se abre el login', () => {
+    as('ngo'); auth.initializing = true;   // AuthContext da el usuario guardado desde el arranque
+    const { rerender } = app('/ngo/dashboard');
+    expect(screen.getByRole('status', { name: 'Verificando sesión' })).toBeInTheDocument();
+    as(null); auth.initializing = false;
+    rerender(<MemoryRouter initialEntries={['/ngo/dashboard']}><Routes>
+      <Route path="/" element={<p>Inicio público</p>} />
+      <Route path="/ngo" element={<NGOLayout />}><Route path="dashboard" element={<p>Panel ONG</p>} /></Route>
+    </Routes></MemoryRouter>);
+    expect(screen.getByText('Inicio público')).toBeInTheDocument();
+    expect(auth.openAuthModal).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('cerrar sesión desde el panel', () => {
   test('si la sesión se pierde estando adentro (logout), va al inicio SIN abrir el login', () => {
     as('ngo');

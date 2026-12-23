@@ -21,7 +21,7 @@ vi.mock('../components/AuthModal', () => ({ AuthModal: () => null }));
 vi.mock('../../lib/api', async () => {
   const actual = await vi.importActual<typeof import('../../lib/api')>('../../lib/api');
   return { ...actual, api: { ...actual.api,
-    notifications: { ...actual.api.notifications, list: vi.fn() },
+    notifications: { ...actual.api.notifications, unreadCount: vi.fn(), list: vi.fn().mockResolvedValue({ notifications: [], unread: 0 }) },
     team: { ...actual.api.team, mine: vi.fn() } } };
 });
 
@@ -57,7 +57,7 @@ beforeEach(() => {
   chat.unreadTotal = 0;
   auth.logout.mockReset();
   auth.openAuthModal.mockReset();
-  vi.mocked(api.notifications.list).mockReset().mockResolvedValue({ notifications: [], unread: 0 } as never);
+  vi.mocked(api.notifications.unreadCount).mockReset().mockResolvedValue({ unread: 0 });
   vi.mocked(api.team.mine).mockReset().mockResolvedValue({ memberships: [] });
   localStorage.clear();
 });
@@ -110,7 +110,7 @@ describe('<AppShell />', () => {
 
   test('ONG: la lateral lleva a /ngo/notifications con el contador de no leídas', async () => {
     as('ngo');
-    vi.mocked(api.notifications.list).mockResolvedValue({ notifications: [], unread: 3 } as never);
+    vi.mocked(api.notifications.unreadCount).mockResolvedValue({ unread: 3 });
     app('/ngo/dashboard');
     const link = within(sideBar()).getByRole('link', { name: 'Notificaciones' });
     expect(link).toHaveAttribute('href', '/ngo/notifications');
@@ -120,11 +120,11 @@ describe('<AppShell />', () => {
 
   test('si falla el pedido de no leídas, no muestra contador ni rompe', async () => {
     as('ngo');
-    vi.mocked(api.notifications.list).mockRejectedValue(new Error('red'));
+    vi.mocked(api.notifications.unreadCount).mockRejectedValue(new Error('red'));
     app('/ngo/notifications');
     const link = within(sideBar()).getByRole('link', { name: 'Notificaciones' });
     expect(link).toHaveAttribute('aria-current', 'page');
-    await waitFor(() => expect(api.notifications.list).toHaveBeenCalled());
+    await waitFor(() => expect(api.notifications.unreadCount).toHaveBeenCalled());
     expect(within(link).queryByText(/\d/)).not.toBeInTheDocument();
   });
 
@@ -174,13 +174,13 @@ describe('<AppShell />', () => {
   test('ONG y empresa no consultan invitaciones (son de voluntarios)', async () => {
     as('ngo');
     app('/ngo/dashboard');
-    await waitFor(() => expect(api.notifications.list).toHaveBeenCalled());
+    await waitFor(() => expect(api.notifications.unreadCount).toHaveBeenCalled());
     expect(api.team.mine).not.toHaveBeenCalled();
   });
 
   test('barra superior en el Inicio del voluntario: logo, notificaciones y mensajes con su contador', async () => {
     chat.unreadTotal = 2;
-    vi.mocked(api.notifications.list).mockResolvedValue({ notifications: [], unread: 1 } as never);
+    vi.mocked(api.notifications.unreadCount).mockResolvedValue({ unread: 1 });
     app('/feed');
     expect(await screen.findByRole('link', { name: 'Notificaciones, 1 sin leer' })).toHaveAttribute('href', '/notifications');
     expect(screen.getByRole('link', { name: 'Mensajes, 2 sin leer' })).toHaveAttribute('href', '/messages');

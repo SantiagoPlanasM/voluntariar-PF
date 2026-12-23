@@ -7,7 +7,9 @@
 //     (401) de "el servidor no responde" y cerraba la sesión ante cualquier error. Ahora `req()` y
 //     `upload()` lanzan `ApiError` con `status`.
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
-import { api, ApiError } from './api';
+import { api, ApiError, NetworkError } from './api';
+import { userMessage } from './format';
+import { describeLoadError } from '../app/components/LoadError';
 
 // Respuesta cuyo cuerpo NO es JSON (p. ej. la página HTML de error de un proxy).
 const htmlResponse = (status: number) =>
@@ -85,10 +87,34 @@ describe('req() / upload(): errores con status y sin mensajes técnicos', () => 
     expect(e.message).toMatch(/no está disponible/);
   });
 
-  test('un fallo de red sigue siendo el TypeError de fetch (userMessage lo reemplaza por su texto)', async () => {
-    fetchMock.mockImplementation(() => Promise.reject(new TypeError('Failed to fetch')));
-    const e = await caught(api.auth.me());
+  // Con la API dormida o sin internet, fetch rechaza con un TypeError en inglés ("Failed to fetch", "Load failed" en
+  // Safari) y las pantallas que muestran `e.message` lo dejaban ver tal cual.
+  test.each([
+    ['req()', () => api.auth.me()],
+    ['upload()', () => api.posts.create(new FormData())],
+  ])('%s sin conexión: el mensaje en castellano, y sigue siendo un TypeError (así lo reconocen userMessage y describeLoadError)', async (_, call) => {
+    const original = new TypeError('Failed to fetch');
+    fetchMock.mockImplementation(() => Promise.reject(original));
+    const e = (await caught(call())) as Error;
+    expect(e.message).toBe('No pudimos conectarnos con el servidor. Revisá tu conexión y probá de nuevo.');
+    expect(e).toBeInstanceOf(NetworkError);
     expect(e).toBeInstanceOf(TypeError);
     expect(e).not.toBeInstanceOf(ApiError);
+    expect(e.cause).toBe(original);
+    expect(userMessage(e, 'Texto de la pantalla')).toBe('Texto de la pantalla');
+    expect(describeLoadError(e, 'No existe').retry).toBe(true);
+  });
+
+  test('un pedido abortado a propósito (AbortError) no es un corte: pasa como está', async () => {
+    const aborted = new DOMException('The user aborted a request.', 'AbortError');
+    fetchMock.mockImplementation(() => Promise.reject(aborted));
+    expect(await caught(api.auth.me())).toBe(aborted);
+  });
+
+  test('un TypeError del código, después de que el servidor contestó, no es un corte: pasa como está', async () => {
+    fetchMock.mockImplementation(() => Promise.resolve({ ok: true, status: 200 } as Response));   // sin json(): "is not a function"
+    const e = await caught(api.auth.me());
+    expect(e).toBeInstanceOf(TypeError);
+    expect(e).not.toBeInstanceOf(NetworkError);
   });
 });
