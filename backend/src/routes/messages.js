@@ -3,7 +3,6 @@ const express = require('express');
 const db = require('../db');
 const { requireAuth } = require('../middleware/auth');
 const { randomUUID } = require('node:crypto');
-const { toMillis } = require('../lib/time');
 const { createLimiter, take } = require('../lib/rateLimit');
 const { tooMany } = require('../lib/authCommon');
 const { verifiedSql } = require('../lib/ngoValidation');   // T12 (§347): la insignia de la ONG
@@ -63,74 +62,51 @@ async function insertMessage(senderId, receiverId, body) {
 }
 
 // ── GET /api/messages/conversations ────────────────────────────────────────
-// Lista las conversaciones del usuario logueado: la otra persona, el último
-// mensaje y cuántos sin leer tiene de esa persona.
-//
-// Optimización: en vez de 1 + 3N queries (una por cada conversación — usuario,
-// último mensaje, no leídos), se resuelve con 3 queries fijas sin importar
-// cuántas conversaciones tenga el usuario: los ids de las contrapartes, sus
-// datos de usuario en un solo IN, y todos los mensajes de esas conversaciones
-// en un solo SELECT — el "último mensaje" y el conteo de no leídos por
-// conversación se calculan agregando en JS sobre esa única lista.
+// Lista las conversaciones del usuario logueado: la otra persona, el último mensaje y cuántos sin leer tiene de ella.
+// El resumen lo hace Postgres: traer todos los mensajes para armarlo acá tardaba más cuanto más larga era la historia.
+// Si dos mensajes empatan en la hora, el último es el de id más alto, el mismo que queda al final de /thread.
+const CONVERSATIONS_SQL = `
+  SELECT c.other_id, c.last_at, c.unread, m.body, m.sender_id
+  FROM (
+    SELECT CASE WHEN sender_id = $1 THEN receiver_id ELSE sender_id END AS other_id,
+           MAX(created_at) AS last_at,
+           COUNT(*) FILTER (WHERE receiver_id = $1 AND read IS NOT TRUE) AS unread
+    FROM messages
+    WHERE sender_id = $1 OR receiver_id = $1
+    GROUP BY 1
+  ) c
+  CROSS JOIN LATERAL (
+    SELECT body, sender_id FROM messages
+    WHERE created_at = c.last_at
+      AND ((sender_id = $1 AND receiver_id = c.other_id) OR (sender_id = c.other_id AND receiver_id = $1))
+    ORDER BY id DESC
+    LIMIT 1
+  ) m
+  ORDER BY c.last_at DESC, c.other_id`;
+
 router.get('/conversations', requireAuth, async (req, res) => {
   try {
-    const pairs = await db.all(
-      `SELECT DISTINCT CASE WHEN sender_id=$1 THEN receiver_id ELSE sender_id END AS other_id
-       FROM messages
-       WHERE sender_id=$1 OR receiver_id=$1`,
-      [req.user.id]
+    const me = req.user.id;
+    const chats = await db.all(CONVERSATIONS_SQL, [me]);
+    if (chats.length === 0) return res.json({ conversations: [] });
+
+    // Aparte y no con un JOIN: con la insignia adentro, Postgres estima la consulta tan cara que la compila antes de
+    // correrla (JIT), y eso tarda más que la consulta.
+    const users = await db.all(
+      `${CHAT_USER_SELECT} WHERE u.id IN (${chats.map((_, i) => `$${i + 1}`).join(',')})`,
+      chats.map((c) => c.other_id)
     );
-    const otherIds = pairs.map(p => p.other_id);
-    if (otherIds.length === 0) return res.json({ conversations: [] });
+    const userById = Object.fromEntries(users.map((u) => [u.id, fmtChatUser(u)]));
 
-    // $1 = mi id (reutilizado en ambas mitades del OR — soportado desde el
-    // fix del adaptador, ver PROJECT_ANALYSIS.md §18/B9); $2..$N+1 = las
-    // contrapartes, también reutilizados en las dos mitades del OR.
-    const placeholders = otherIds.map((_, i) => `$${i + 2}`).join(',');
-    const params = [req.user.id, ...otherIds];
-
-    const userRows = await db.all(
-      `${CHAT_USER_SELECT} WHERE u.id IN (${otherIds.map((_, i) => `$${i + 1}`).join(',')})`,
-      otherIds
-    );
-    const userById = Object.fromEntries(userRows.map(u => [u.id, fmtChatUser(u)]));
-
-    const allMsgs = await db.all(
-      `SELECT sender_id, receiver_id, body, read, created_at
-       FROM messages
-       WHERE (sender_id=$1 AND receiver_id IN (${placeholders}))
-          OR (receiver_id=$1 AND sender_id IN (${placeholders}))
-       ORDER BY created_at ASC`,
-      params
-    );
-
-    const lastByOther = {};
-    const unreadByOther = {};
-    for (const m of allMsgs) {
-      const otherId = m.sender_id === req.user.id ? m.receiver_id : m.sender_id;
-      lastByOther[otherId] = { body: m.body, created_at: m.created_at, from_me: m.sender_id === req.user.id };
-      if (m.receiver_id === req.user.id && !m.read) {
-        unreadByOther[otherId] = (unreadByOther[otherId] || 0) + 1;
-      }
-    }
-
-    const conversations = otherIds
-      .map(otherId => {
-        const other = userById[otherId];
-        if (!other) return null; // usuario borrado
-        const last = lastByOther[otherId];
-        return {
-          user: other,
-          last_message: last?.body || '',
-          last_at: last?.created_at || null,
-          last_from_me: !!last?.from_me,
-          unread: unreadByOther[otherId] || 0,
-        };
-      })
-      .filter(Boolean);
-
-    // last_at es un Date (no tiene localeCompare): vía toMillis().
-    conversations.sort((a, b) => (toMillis(b.last_at) ?? 0) - (toMillis(a.last_at) ?? 0));
+    const conversations = chats
+      .filter((c) => userById[c.other_id])   // la cuenta se borró entre las dos consultas
+      .map((c) => ({
+        user: userById[c.other_id],
+        last_message: c.body,
+        last_at: c.last_at,
+        last_from_me: c.sender_id === me,
+        unread: Number(c.unread),   // COUNT llega como string (regla 13)
+      }));
     res.json({ conversations });
   } catch (err) {
     console.error('GET /messages/conversations error:', err);

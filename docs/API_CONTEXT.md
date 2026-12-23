@@ -169,7 +169,7 @@
   - `search` busca en título, descripción, ONG, categoría y ubicación, con `ILIKE`: no distingue mayúsculas, pero sí tildes.
   - `modality=remoto` incluye las ubicaciones "remoto" y "virtual".
 - El orden termina en `p.id`, así que las páginas son deterministas.
-- Roles y requisitos salen en la misma consulta, con `json_agg`, y con la misma forma que en el detalle (`projects-list-shape.test.js`).
+- Roles y requisitos salen en la misma consulta, con `json_agg`, y con la misma forma que en el detalle (`projects-list-shape.test.js`). Van como subconsultas y no con `JOIN`: así la base los busca solo para los de la página (`projects-pagination.test.js`).
 - **200:** `{ projects }`, sin total. Cada uno pasa por `fmt`, con `ngo_name`, `ngo_logo`, `ngo_followers`, `avg_rating`, `ratings_count`, `latitude`, `longitude`, `modality` e `image_position`. No cambia con la sesión.
 
 ### `GET /api/projects/recommended` — volunteer
@@ -594,7 +594,7 @@ Solo cuentan los activos. Editar voluntariados, KPIs, Mercado Pago, patrocinios 
 
 ## Mensajes y WebSocket
 
-- **`GET /conversations`** → `{ conversations: [{ user: { id, name, avatar, role }, last_message, last_at, last_from_me, unread }] }`. `user` (y `other` del hilo) sale de `fmtChatUser`, una lista blanca; si es una ONG suma `verified`.
+- **`GET /conversations`** → `{ conversations: [{ user: { id, name, avatar, role }, last_message, last_at, last_from_me, unread }] }`. `user` (y `other` del hilo) sale de `fmtChatUser`, una lista blanca; si es una ONG suma `verified`. De la más nueva a la más vieja. Lo resume la base: una fila por conversación, no los mensajes. Si dos mensajes empatan en la hora, el último es el de id más alto, como en el hilo.
 - **`GET /thread/:userId`** → `{ messages: [{ id, sender_id, receiver_id, body, read, created_at }], other }`. Trae los **últimos 300** en orden cronológico, sin paginar · 404.
 - **`POST /`** `{ to, body }`:
   - `body` no vacío, ≤ 2000. No se puede uno mandar a sí mismo y el destinatario tiene que existir.
