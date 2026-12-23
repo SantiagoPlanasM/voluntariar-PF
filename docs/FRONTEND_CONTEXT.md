@@ -149,6 +149,11 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
   responder y `NGOShortcuts stacked`. Más angosto o sin `matchMedia`, una columna: accesos, embudo, postulaciones y
   voluntariados. Cada pieza se dibuja una sola vez. En las postulaciones, los botones bajan de línea si no entran.
   Con un 401 vuelve al inicio.
+
+  Después de aceptar o rechazar (acá y en `NGOProjectDetail`), un aviso lo confirma (`decisionText`) y se vuelven a pedir los
+  datos sin pasar por el esqueleto: la pantalla no se mueve. Los botones de esa fila siguen apagados hasta que llega lo nuevo;
+  si ese pedido falla, lo dice un aviso (`SAVED_NOT_REFRESHED`, el mismo de `ProjectDetails`). Lo mismo, y sin decir nada si
+  falla, cuando llega un aviso en vivo (`useLiveRefresh`): acá, en `NGOProjectDetail` y en `NGOApplications`.
 - **`CreateVoluntariado`:** la lógica del formulario está en `volunteering/projectForm.ts` (`STEP_TITLES`, `validateStep`). Cinco pasos (T8): 1. Lo básico (tipo, título, descripciones, foto, categoría, modalidad), 2. Cuándo y dónde (lugar o plataforma con el mapa, duración u horas por semana, "Fechas y horario (opcional)" de §315), 3. Personas (cupos, costo por persona, roles, requisitos), 4. Dinero (meta y "A qué se destina el dinero", los dos opcionales) y 5. Revisar (la `FeedPostCard` armada con lo cargado, dentro de un `inert`, y un resumen, con "Destino del dinero": "N destinos · total" o "Sin detallar"). Barra de progreso `role="progressbar"`; "Atrás" es `Button variant="text"`. Publicar valida los pasos 1 a 3 y vuelve al primero con errores. Lo obligatorio no lleva "*": se marca lo opcional.
   - **A qué se destina el dinero** (§359, `MoneyUsesBlock`): "Concepto" y "Monto" con "Agregar destino" (o Enter); cada destino se quita con un botón de ícono. `moneyUseError` (en `projectForm.ts`) aplica los límites del backend: concepto de 2 a 80, monto > 0, hasta 10 (`MAX_MONEY_USES`; con 10 se ocultan los campos). Muestra el total. La lista viaja entera en `money_uses` (`toBody`); al editar se precarga (`fromProject`) y se manda solo si cambió.
   - **Borrador del alta** (`volunteering/projectDraft.ts`): cada cambio se guarda en `localStorage` (`v_draft_project_<userId>`): formulario, roles, requisitos, destinos del dinero, lugar, encuadre y paso; la foto no. Al volver, arranca donde quedó con el aviso "Seguís con el borrador…" y "Empezar de nuevo". Se borra al publicar o si el formulario queda vacío. Lo leído se revisa campo por campo; sin `localStorage`, no hay borrador. La edición no usa borrador.
@@ -158,9 +163,10 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
   - el tipo queda fijo;
   - manda solo lo que cambió (`changedFields`), con `null` para borrar;
   - sin `can_manage`, muestra `LoadError`.
-  - **Lugar:** en un presencial, el pin es **obligatorio** (solo lo exige el formulario).
+  - **Lugar:** en un presencial, el pin es **obligatorio** (solo lo exige el formulario); en un híbrido, opcional. La ayuda del mapa lo dice según el caso (`required` de `LocationPicker`).
   - **Topes:** iguales a los del backend (80, 1000 y 5000).
   - **Foto (`ProjectPhotoField`):** vista previa en 4:5 y "Encuadre en las tarjetas" (Arriba, Centro, Abajo → `image_position`, que aplica `imagePositionClass`). Se sube **después** de guardar. Si falla, el voluntariado ya quedó guardado y aparece un aviso.
+  - **Al terminar:** publicar vuelve al Panel con el aviso `Publicaste "…"` y "Ver" (la página del voluntariado); guardar vuelve al detalle con "Cambios guardados". Si falló la foto, solo va el aviso de la foto.
 - **`NGOProjectDetail`:** lista de postulantes, con la forma de los paneles (`canvas-soft`, bloques `surface` con borde `hairline`). En la cabecera, el bloque del título lleva `flex-1 basis-[200px]`: en celular, "Editar" e "Impacto" bajan de renglón.
   - Arriba, la doble meta (`DualGoal`); el tipo va con mayúscula (`TYPE_STYLE`).
   - Acciones: aprobar o rechazar, cargar horas, "Ver CV" (solo con `has_cv`) e `InterviewPanel`. Los errores de aprobar, rechazar y guardar horas salen como aviso (`useToast`).
@@ -268,6 +274,7 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
   - `donations.ts`: de 100 a 500.000 pesos enteros.
   - `useTheme.ts`: tema en `v_theme`, que `index.html` aplica antes de pintar.
   - `useGoBack.ts`: los botones "Volver". Sin pantalla anterior (se entró por un link), llevan al inicio o a donde diga la pantalla. Un test no deja usar `navigate(-1)` suelto.
+  - `useLiveRefresh.ts`: vuelve a pedir lo que está a la vista con cada aviso en vivo (`notificationTick`), para que la pantalla no contradiga los números del menú. Durante la primera carga espera a que termine.
 
 ## 5. Convenciones
 

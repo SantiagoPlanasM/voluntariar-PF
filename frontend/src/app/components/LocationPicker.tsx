@@ -2,7 +2,7 @@
 //
 // Antes el alta mandaba solo el texto de la ubicación y el mapa de Explorar ponía esos voluntariados en un punto
 // inventado. Acá se busca la dirección (Nominatim, vía `geocodeAddress`) o se toca el mapa, y el pin se arrastra para
-// ajustar. Es opcional: sin punto marcado el voluntariado se publica igual (sin coordenadas).
+// ajustar. Si hay que marcarlo o no lo decide el formulario (`required`): en un presencial, sí; en un híbrido, no.
 import { useEffect, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import L from 'leaflet';
@@ -18,13 +18,15 @@ interface LocationPickerProps {
   query: string;
   value: LatLng | null;
   onChange: (v: LatLng | null) => void;
+  /** El formulario no deja seguir sin el lugar marcado. */
+  required?: boolean;
 }
 
 const INK = '#0F1419';
 const MIN_GAP_MS = 1000; // Nominatim: como máximo un pedido por segundo
 const round6 = (n: number) => Math.round(n * 1e6) / 1e6; // ~10 cm: más decimales no suman nada
 
-export function LocationPicker({ query, value, onChange }: LocationPickerProps) {
+export function LocationPicker({ query, value, onChange, required = false }: LocationPickerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markerRef = useRef<L.Marker | null>(null);
@@ -36,6 +38,9 @@ export function LocationPicker({ query, value, onChange }: LocationPickerProps) 
   const [searching, setSearching] = useState(false);
   const [results, setResults] = useState<GeocodeResult[]>([]);
   const [message, setMessage] = useState('');
+  const hint = required
+    ? 'Tocá el mapa para marcar el lugar exacto.'
+    : 'Tocá el mapa para marcar el lugar exacto (opcional: sin esto, en el mapa de Explorar aparece en un punto aproximado).';
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -130,9 +135,7 @@ export function LocationPicker({ query, value, onChange }: LocationPickerProps) 
 
       <div className="w-full flex items-center justify-between gap-2">
         <p className="text-[13px] text-ink-muted">
-          {value
-            ? 'Lugar marcado. Arrastrá el pin para ajustarlo.'
-            : 'Tocá el mapa para marcar el lugar exacto (opcional: sin esto, en el mapa de Explorar aparece en un punto aproximado).'}
+          {value ? 'Lugar marcado. Arrastrá el pin para ajustarlo.' : hint}
         </p>
         {value && (
           <Button variant="text" className="shrink-0 !text-[13px]" onClick={() => onChange(null)}>

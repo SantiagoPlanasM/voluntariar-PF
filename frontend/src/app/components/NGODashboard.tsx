@@ -7,7 +7,9 @@ import { Bell, Plus, Search, Check, X, CalendarClock } from 'lucide-react';
 import { interviewWhen } from './InterviewPanel';
 import { api, ApiError, Project, PendingEnrollment, NGO, NGOStats, type NGOFunnelCounts } from '../../lib/api';
 import { NGOFunnel } from './NGOFunnel';
-import { formatMoney, userMessage } from '../../lib/format';
+import { formatMoney, SAVED_NOT_REFRESHED, userMessage } from '../../lib/format';
+import { useLatestRequest } from '../../lib/useLatestRequest';
+import { useLiveRefresh } from '../../lib/useLiveRefresh';
 import { InlineError } from './LoadError';
 import { MercadoPagoBanner } from './MercadoPagoAccount';
 import { NGOShortcuts } from './NGOShortcuts';
@@ -17,7 +19,7 @@ import { Button, ButtonLink } from '../ui/Button';
 import { Meter, pct } from '../ui/Meter';
 import { Photo } from '../ui/Photo';
 import { useToast } from '../ui/UiProvider';
-import { PROJECT_STATUS_LABEL } from '../volunteering/status';
+import { decisionText, PROJECT_STATUS_LABEL } from '../volunteering/status';
 import { EnrollmentPhone } from './EnrollmentPhone';
 import { useMediaQuery } from '../../lib/useMediaQuery';
 
@@ -44,28 +46,39 @@ export function NGODashboard() {
     api.notifications.unreadCount().then((r) => setUnread(Number(r.unread) || 0)).catch(() => {});
   }, []);
 
-  const load = async () => {
-    setLoading(true);
-    setLoadError('');
+  // Dos decisiones seguidas son dos pedidos a la vez: el más viejo no puede traer de vuelta a alguien ya resuelto.
+  const latest = useLatestRequest();
+  /** `quiet`: con el panel a la vista, después de una decisión o cuando llega un aviso. Con el esqueleto se achicaba, y la ONG
+   *  aparecía arriba de todo. Si falla no lo dice: devuelve `false`. */
+  const load = async (quiet = false): Promise<boolean> => {
+    const req = latest.start();
+    if (!quiet) { setLoading(true); setLoadError(''); }
     try {
       const { ngo: n, projects: p, stats: s, pending_enrollments, funnel: f } = await api.ngos.me();
+      if (!latest.isLatest(req)) return true;
       setNgo(n); setProjects(p); setStats(s);
       setPending(pending_enrollments);
       setFunnel(f);
+      setLoadError('');
+      return true;
     } catch (e) {
+      if (!latest.isLatest(req)) return true;
       // Sesión vencida → al inicio (antes se buscaba "Token" en el texto del mensaje). Cualquier otro error
       // se muestra: antes se tragaba y el panel parecía el de una ONG sin proyectos (REVISION F9).
       if (e instanceof ApiError && e.status === 401) navigate('/');
-      else setLoadError(userMessage(e, 'No pudimos cargar tu panel. Revisá tu conexión.'));
-    } finally { setLoading(false); }
+      else if (!quiet) setLoadError(userMessage(e, 'No pudimos cargar tu panel. Revisá tu conexión.'));
+      return false;
+    } finally { if (latest.isLatest(req)) setLoading(false); }
   };
+  useLiveRefresh(!loading, () => void load(true));
 
   const handleEnrollment = async (e: PendingEnrollment, status: 'approved' | 'rejected') => {
     setProcessing(e.id);
     try {
       await api.enrollments.updateStatus(e.id, status);
-      toast(status === 'approved' ? `Aceptaste a ${e.volunteer_name}` : `Rechazaste a ${e.volunteer_name}`);
-      void load();
+      toast(decisionText(status, e.volunteer_name));
+      // Recién después se prenden los botones: la misma decisión no se manda dos veces.
+      if (!(await load(true))) toast(SAVED_NOT_REFRESHED, { kind: 'error' });
     } catch (err) {
       toast(userMessage(err, 'No pudimos guardar la respuesta. Probá de nuevo.'), { kind: 'error' });
     } finally { setProcessing(null); }
@@ -78,7 +91,7 @@ export function NGODashboard() {
       <div className="h-8 w-48 rounded skeleton" /><div className="h-24 rounded-xl skeleton" /><div className="h-64 rounded-xl skeleton" />
     </div>
   );
-  if (loadError) return <div className="w-full p-4 md:p-8 max-w-3xl mx-auto"><InlineError message={loadError} onRetry={load} /></div>;
+  if (loadError) return <div className="w-full p-4 md:p-8 max-w-3xl mx-auto"><InlineError message={loadError} onRetry={() => void load()} /></div>;
 
   const th = 'text-left text-xs font-semibold text-ink-muted px-4 py-2.5 border-b border-hairline';
   const td = 'px-4 py-3 border-b border-hairline align-middle';

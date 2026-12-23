@@ -189,12 +189,14 @@ export function CreateVoluntariado() {
       if (editing) {
         const changes = changedFields(body, initialBody.current);
         if (Object.keys(changes).length > 0) await api.projects.update(projectId!, changes);
-        await savePhoto(projectId!, 'Los cambios se guardaron');
+        if (await savePhoto(projectId!, 'Los cambios se guardaron')) toast('Cambios guardados');
         navigate(`/ngo/dashboard/project/${projectId}`);
       } else {
         const { project } = await api.projects.create(body);
         if (userId) clearDraft(userId);
-        await savePhoto(project.id, 'El voluntariado se publicó');
+        if (await savePhoto(project.id, 'El voluntariado se publicó')) {
+          toast(`Publicaste "${body.title}"`, { actionLabel: 'Ver', onAction: () => navigate(`/project/${project.id}`) });
+        }
         navigate('/ngo/dashboard');
       }
     } catch (err) { setErrors({ _global: userMessage(err, 'No se pudo guardar. Revisá tu conexión') }); }
@@ -202,16 +204,18 @@ export function CreateVoluntariado() {
   };
 
   // §282: la foto va después de guardar (al crear, recién ahí hay id). Si falla, el voluntariado ya quedó guardado:
-  // se sigue igual y el aviso lo dice, para que no se vuelva a publicar.
-  const savePhoto = async (id: string, saved: string) => {
-    if (!photo) return;
+  // se sigue igual y el aviso lo dice, para que no se vuelva a publicar. Devuelve `false` si ya avisó eso.
+  const savePhoto = async (id: string, saved: string): Promise<boolean> => {
+    if (!photo) return true;
     try {
       const ready = await compressImage(photo);
       const fd = new FormData();
       fd.append('photo', ready, ready.name);
       await api.projects.uploadPhoto(id, fd);
+      return true;
     } catch (e) {
       toast(`${saved}, pero la foto no se pudo subir: ${userMessage(e, 'revisá tu conexión')}. Podés cargarla desde "Editar".`, { kind: 'error' });
+      return false;
     }
   };
 
@@ -358,10 +362,11 @@ export function CreateVoluntariado() {
                     const selected = form.modality === val;
                     return (
                       <button key={val} type="button" aria-pressed={selected} onClick={() => pickModality(val)}
-                        className={`${OPTION} ${selected ? 'border-ink bg-surface-soft' : OPTION_IDLE}`}>
-                        <span className="flex items-center gap-2 text-ink">
+                        className={`${OPTION} px-1.5 sm:px-3 ${selected ? 'border-ink bg-surface-soft' : OPTION_IDLE}`}>
+                        {/* En el celular cada botón mide unos 100 px: "Presencial" no entra al lado del ícono. */}
+                        <span className="flex flex-col sm:flex-row items-center gap-1 sm:gap-2 text-ink">
                           <Icon className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
-                          <span className="text-[15px] font-bold">{label}</span>
+                          <span className="text-[13px] sm:text-[15px] font-bold">{label}</span>
                         </span>
                         <span className="text-[13px] text-ink-soft leading-tight hidden sm:block mt-1">{desc}</span>
                       </button>
@@ -391,7 +396,7 @@ export function CreateVoluntariado() {
               </div>
               {form.modality !== 'remoto' && (
                 <div id="field-coords">
-                  <LocationPicker query={form.location} value={coords} onChange={setCoords} />
+                  <LocationPicker query={form.location} value={coords} onChange={setCoords} required={form.modality === 'presencial'} />
                   {err('coords')}
                 </div>
               )}
