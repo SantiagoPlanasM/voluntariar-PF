@@ -82,6 +82,16 @@ describe('Crear voluntariado: lugar en el mapa', () => {
     expect(create).not.toHaveBeenCalled();
   });
 
+  // En un presencial decía "opcional" y, al tocar "Continuar", abajo aparecía en rojo que había que marcarlo.
+  test.each([
+    ['presencial, no dice que es opcional', undefined, 'Tocá el mapa para marcar el lugar exacto.'],
+    ['híbrido, dice que es opcional y qué pasa si no se marca', /Híbrido/,
+      'Tocá el mapa para marcar el lugar exacto (opcional: sin esto, en el mapa de Explorar aparece en un punto aproximado).'],
+  ])('la ayuda del mapa: en un %s', (_, modalidad, ayuda) => {
+    hastaDetalles(modalidad);
+    expect(screen.getByText(ayuda)).toBeInTheDocument();
+  });
+
   test('híbrido sin marcar el lugar se puede publicar: van sin coordenadas y el resumen lo avisa', async () => {
     hastaDetalles(/Híbrido/);
     fill('Ubicación', 'Parque Sarmiento y Google Meet');

@@ -4,8 +4,9 @@ import { ArrowLeft, Check, FileText, MessageCircle, Pencil, X } from 'lucide-rea
 import { api, ApiError, Project, EnrollmentWithVolunteer } from '../../lib/api';
 import { OWN_APPLICATION } from '../../lib/applications';
 import { openCv } from '../../lib/cv';
-import { userMessage } from '../../lib/format';
+import { SAVED_NOT_REFRESHED, userMessage } from '../../lib/format';
 import { useLatestRequest } from '../../lib/useLatestRequest';
+import { useLiveRefresh } from '../../lib/useLiveRefresh';
 import { useGoBack } from '../../lib/useGoBack';
 import { MomentsFeed } from './MomentsFeed';
 import { InterviewPanel } from './InterviewPanel';
@@ -15,7 +16,7 @@ import { Button } from '../ui/Button';
 import { DualGoal } from '../ui/Meter';
 import { TYPE_STYLE } from '../ui/TypeBadge';
 import { useConfirm, useToast } from '../ui/UiProvider';
-import { PROJECT_STATUS_LABEL } from '../volunteering/status';
+import { decisionText, PROJECT_STATUS_LABEL } from '../volunteering/status';
 import { EnrollmentPhone } from './EnrollmentPhone';
 
 // Finalizar y cancelar sacan el voluntariado de circulación: se confirman. Volver a activarlo, no (§256).
@@ -78,24 +79,35 @@ export function NGOProjectDetail({ team = false }: { team?: boolean } = {}) {
     if (markedLoaded) document.getElementById(`postulacion-${marked}`)?.scrollIntoView({ block: 'center' });
   }, [markedLoaded, marked]);
 
-  const load = async () => {
+  /** `quiet`: con la pantalla a la vista, después de una decisión o cuando llega un aviso (con el esqueleto se achicaba, y la
+   *  ONG aparecía arriba de todo). Si falla no lo dice: devuelve `false`. */
+  const load = async (quiet = false): Promise<boolean> => {
     const req = latest.start();
-    setLoading(true);
-    setLoadError(null);
+    if (!quiet) { setLoading(true); setLoadError(null); }
     try {
       const [{ project: p }, { enrollments: e }] = await Promise.all([
         api.projects.get(projectId!),
         api.enrollments.byProject(projectId!),
       ]);
-      if (!latest.isLatest(req)) return;
-      setProject(p); setEnrollments(e);
-    } catch (e) { if (latest.isLatest(req)) setLoadError(describeLoadError(e, 'No encontramos este voluntariado')); }
-    finally { if (latest.isLatest(req)) setLoading(false); }
+      if (!latest.isLatest(req)) return true;
+      setProject(p); setEnrollments(e); setLoadError(null);
+      return true;
+    } catch (e) {
+      if (!latest.isLatest(req)) return true;
+      if (!quiet) setLoadError(describeLoadError(e, 'No encontramos este voluntariado'));
+      return false;
+    } finally { if (latest.isLatest(req)) setLoading(false); }
   };
+  useLiveRefresh(!loading, () => void load(true));
 
   const handle = async (id: string, status: 'approved' | 'rejected') => {
     setProcessing(id);
-    try { await api.enrollments.updateStatus(id, status); void load(); }
+    try {
+      await api.enrollments.updateStatus(id, status);
+      toast(decisionText(status, enrollments.find(e => e.id === id)!.volunteer_name));
+      // Recién después se prenden los botones: la misma decisión no se manda dos veces.
+      if (!(await load(true))) toast(SAVED_NOT_REFRESHED, { kind: 'error' });
+    }
     catch (e) { toast(userMessage(e, `No pudimos guardar tu decisión. ${NETWORK_ERROR}`), { kind: 'error' }); }
     finally { setProcessing(null); }
   };
@@ -156,7 +168,7 @@ export function NGOProjectDetail({ team = false }: { team?: boolean } = {}) {
   );
   if (loadError || !project) return (
     <LoadError message={loadError?.message ?? 'No encontramos este voluntariado'}
-      onRetry={loadError?.retry ? load : undefined} home={team ? `/equipo/${ngoId}` : '/ngo/dashboard'} />
+      onRetry={loadError?.retry ? () => void load() : undefined} home={team ? `/equipo/${ngoId}` : '/ngo/dashboard'} />
   );
 
   const typeLabel = TYPE_STYLE[project.type as keyof typeof TYPE_STYLE]?.label ?? project.type;

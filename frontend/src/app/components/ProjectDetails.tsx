@@ -19,7 +19,7 @@ import { VerifiedBadge } from '../ui/VerifiedBadge';
 import { Button, ButtonLink } from '../ui/Button';
 import { Sheet } from '../ui/Sheet';
 import { DualGoal } from '../ui/Meter';
-import { formatMoney } from '../../lib/format';
+import { formatMoney, SAVED_NOT_REFRESHED } from '../../lib/format';
 import { Photo } from '../ui/Photo';
 import { TypeBadge } from '../ui/TypeBadge';
 import { useToast } from '../ui/UiProvider';
@@ -117,7 +117,7 @@ export function ProjectDetails() {
     }
     catch (e) {
       if (!latest.isLatest(req)) return;
-      if (refresh) toast('Se guardó, pero no pudimos actualizar la página. Recargala para verlo.', { kind: 'error' });
+      if (refresh) toast(SAVED_NOT_REFRESHED, { kind: 'error' });
       else setLoadError(describeLoadError(e, 'No encontramos este voluntariado'));
     }
     finally { if (latest.isLatest(req)) setLoading(false); }

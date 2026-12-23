@@ -131,5 +131,8 @@ export function userMessage(err: unknown, fallback: string): string {
   return fallback;
 }
 
+/** Después de una acción que sí se guardó, cuando no se pudo volver a pedir lo que muestra la pantalla. */
+export const SAVED_NOT_REFRESHED = 'Se guardó, pero no pudimos actualizar la página. Recargala para verlo.';
+
 /** `fallback` de seguir/dejar de seguir (voluntario, ONG, proyecto), sin conexión (REVISION S6). */
 export const FOLLOW_ERROR = 'No pudimos actualizar el seguimiento. Revisá tu conexión y probá de nuevo.';

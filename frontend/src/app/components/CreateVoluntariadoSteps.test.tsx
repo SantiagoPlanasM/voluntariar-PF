@@ -105,6 +105,14 @@ describe('crear un voluntariado en cinco pasos', () => {
     expect(screen.getByText('¿Cuántos voluntarios necesitás?')).toBeInTheDocument();
   });
 
+  // jsdom no mide: se comprueban las clases. Con el ícono al lado, a 375 px "Presencial" terminaba 15 px afuera de su botón.
+  test.each(['Presencial', 'Remoto', 'Híbrido'])('Modalidad "%s": en el celular, el ícono arriba y el texto abajo', name => {
+    routes();
+    const label = within(screen.getByRole('button', { name: new RegExp(`^${name}`) })).getByText(name);
+    expect(label).toHaveClass('text-[13px]', 'sm:text-[15px]');
+    expect(label.parentElement).toHaveClass('flex-col', 'sm:flex-row');
+  });
+
   test('en el alta no hay "Guardar cambios" (eso es de la edición): se publica en Revisar', () => {
     routes();
     expect(screen.queryByRole('button', { name: 'Guardar cambios' })).toBeNull();

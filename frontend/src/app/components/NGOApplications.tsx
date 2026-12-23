@@ -17,6 +17,8 @@ import {
   ApplicationFilters, DEFAULT_FILTERS, InterviewFilter, OWN_APPLICATION, SortKey, StatusFilter,
   bulkOrder, chunk, countByStatus, filterApplications, mergeSummaries, summaryText,
 } from '../../lib/applications';
+import { useLatestRequest } from '../../lib/useLatestRequest';
+import { useLiveRefresh } from '../../lib/useLiveRefresh';
 import { Avatar } from '../ui/Avatar';
 import { Button, ButtonLink } from '../ui/Button';
 import { PROFILE_FIELD } from '../ui/fieldStyles';
@@ -50,13 +52,19 @@ export function NGOApplications({ team = false }: { team?: boolean }) {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
-  /** `quiet`: recargar sin vaciar la pantalla (después de decidir). */
+  // El pedido de un aviso y el de una decisión pueden cruzarse: el más viejo no puede traer de vuelta a alguien ya resuelto.
+  const latest = useLatestRequest();
+  /** `quiet`: recargar sin vaciar la pantalla (después de decidir, o cuando llega un aviso). */
   const load = useCallback(async (quiet = false) => {
+    const req = latest.start();
     if (!quiet) { setData(null); setLoadError(''); }
-    try { setData(await api.enrollments.manage(scope)); }
-    catch (err) { if (!quiet) setLoadError(userMessage(err, NETWORK_ERROR)); }
-  }, [scope]);
+    try {
+      const page = await api.enrollments.manage(scope);
+      if (latest.isLatest(req)) { setData(page); setLoadError(''); }
+    } catch (err) { if (!quiet && latest.isLatest(req)) setLoadError(userMessage(err, NETWORK_ERROR)); }
+  }, [scope, latest]);
   useEffect(() => { void load(); }, [load]);
+  useLiveRefresh(data !== null || loadError !== '', () => void load(true));
 
   // Cambiar un filtro vuelve a la primera página y vacía la selección: no se decide sobre lo que ya no se ve.
   const setFilters = (patch: Partial<ApplicationFilters>) => {
