@@ -35,4 +35,12 @@ function toMillis(value) {
   return Number.isNaN(t) ? null : t;
 }
 
-module.exports = { toMillis, hasZone };
+/** ¿Es una fecha 'AAAA-MM-DD' que existe? (2026-02-30 no). Se compara contra Date.UTC para no depender del huso horario. */
+function isIsoDate(v) {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const [y, m, d] = v.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
+module.exports = { toMillis, hasZone, isIsoDate };

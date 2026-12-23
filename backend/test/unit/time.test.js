@@ -1,7 +1,7 @@
 // test/unit/time.test.js
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
-const { toMillis } = require('../../src/lib/time');
+const { toMillis, isIsoDate } = require('../../src/lib/time');
 
 const UTC = Date.UTC(2026, 8, 29, 12, 30, 45); // 2026-09-29 12:30:45 UTC
 
@@ -45,4 +45,12 @@ describe('toMillis()', () => {
     const sorted = items.slice().sort((a, b) => (toMillis(b) ?? 0) - (toMillis(a) ?? 0));
     assert.deepEqual(sorted, ['2026-09-29 12:00:00', '2026-09-29 11:00:00', items[0], null]);
   });
+});
+
+test('isIsoDate(): solo una fecha AAAA-MM-DD que existe', () => {
+  for (const ok of ['2026-12-23', '2028-02-29', '2030-01-01', '2030-12-31']) assert.equal(isIsoDate(ok), true, ok);
+  for (const bad of ['2030-13-01', '2030-00-10', '2030-01-32', '2030-02-30', '2029-02-29', '0000-00-00', '2030-1-1',
+    '2030-01-01T10:00', ' 2030-01-01', '', null, undefined, 20300101, true, {}, ['2030-01-01'], new Date()]) {
+    assert.equal(isIsoDate(bad), false, JSON.stringify(bad));
+  }
 });

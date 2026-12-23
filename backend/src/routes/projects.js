@@ -3,7 +3,7 @@ const express = require('express');
 const db = require('../db');
 const { requireAuth, optionalAuth, requireRole } = require('../middleware/auth');
 const { randomUUID } = require('node:crypto');
-const { toMillis } = require('../lib/time');
+const { toMillis, isIsoDate } = require('../lib/time');
 const { checkText, firstError, clampInt, toStrictInt } = require('../lib/inputs');
 const { hasBadWord } = require('../lib/badWords');
 const sellerAccounts = require('../lib/sellerAccounts');
@@ -44,13 +44,6 @@ const PROJECT_EXTRAS = ['ratings', 'recent_comments', 'comments_count', 'my_enro
 // 'texto' ya no se acepta al crear ni editar (F3, decisión del usuario, §90): kpis.valor es numérica y un KPI
 // de texto se guardaba vacío. El CHECK de la base lo sigue permitiendo para los que ya existían.
 const KPI_TIPOS = ['numero', 'porcentaje', 'booleano'];
-// 'AAAA-MM-DD' de una fecha que exista (2026-02-30 no). Se compara contra Date.UTC para no depender del huso horario.
-function isIsoDate(v) {
-  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
-  const [y, m, d] = v.split('-').map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d));
-  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
-}
 
 function validateKpi({ nombre, descripcion, valor, tipo_valor, unidad, fecha }) {
   const err = firstError(

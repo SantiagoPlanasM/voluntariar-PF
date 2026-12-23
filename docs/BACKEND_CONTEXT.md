@@ -66,7 +66,7 @@ validaciones; lo controla `test/unit/async-handlers.test.js`. Por lo mismo, el W
 | `errorHandler.js` | 400/413/415/403 con mensaje fijo en español; el resto, 500 genérico |
 | `dbErrors.js` | `isUniqueViolation(err)` → 409; `connectionMessage(err)`, qué mostrar si no se puede usar la base |
 | `rateLimit.js` | Limitador en memoria (ventana deslizante): login, registro, contraseñas, donaciones, CV y fotos |
-| `time.js` | `toMillis()`: fecha (`Date` o string) → ms |
+| `time.js` | `toMillis()`: fecha (`Date` o string) → ms. `isIsoDate()`: ¿es una fecha `AAAA-MM-DD` que existe? |
 | `push.js` | Push a los dispositivos (VAPID, `web-push`): `sendPush`, alta y baja. `transport.send` se reemplaza en los tests |
 | `logSafe.js` | Texto seguro para los logs (sin saltos de línea inyectados) |
 | `storage.js` | Cloudinary por REST: imágenes y PDF privados |

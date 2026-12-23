@@ -276,12 +276,13 @@
 
 ### `POST /api/enrollments` — volunteer
 - **Body:** `{ project_id, message?, phone?, role_id? }`.
+  - `message` es un texto de hasta 1000 letras.
   - `role_id` (§360) es un rol del voluntariado; ausente o `null` = "Donde haga falta". Otro → 400 "Ese rol no es de este voluntariado".
   - `phone` es opcional: dígitos, espacios, guiones, paréntesis y un `+` inicial, con 6 a 15 dígitos y hasta 25 caracteres (`parsePhone`). Si no cumple → 400 "Teléfono inválido: …".
 - El proyecto tiene que estar `active` y con cupo, y el rol elegido con lugar (409 "El rol "X" está completo"). Si la ONG prendió `accepts_when_full`, no se mira ni el cupo ni el rol: la postulación queda pendiente y para aprobarla hace falta lugar. El estado se vuelve a mirar en el `INSERT`: si lo cancelan en ese momento, 404.
 - Crea la postulación `pending`. Después avisa a la ONG en la app y por mail.
 - **201:** `{ enrollment, message }`.
-- **Errores:** 400 sin `project_id` · 404 "Proyecto no encontrado o inactivo" · 409 "El proyecto no tiene cupos disponibles" / "Ya estás inscripto en este proyecto" (también si llegan dos a la vez).
+- **Errores:** 400 sin `project_id` o con un dato inválido · 404 "Proyecto no encontrado o inactivo" · 409 "El proyecto no tiene cupos disponibles" / "Ya estás inscripto en este proyecto" (también si llegan dos a la vez) · 429 pasadas 30 por hora y por cuenta (cuentan también las que terminan en 404 o 409).
 
 ### `GET /api/enrollments/my`
 - **200:** `{ enrollments }` con el proyecto, el `phone` propio, `interview` y `ngo_verified` (la insignia de la ONG).
@@ -345,7 +346,7 @@
 
 **`POST /:id/entrevista`**
 - **Body:** `{ date, time, link?, place?, note? }`. Errores 400, con estos mensajes literales:
-  - "La fecha tiene que ser AAAA-MM-DD";
+  - "La fecha tiene que ser AAAA-MM-DD" (también si no existe, como un mes 13);
   - "La hora tiene que ser HH:MM";
   - "La entrevista tiene que ser en el futuro";
   - "Indicá un link o un lugar para la entrevista".

@@ -8,6 +8,9 @@ const {
 } = require('../lib/emailTemplates');
 const { isUniqueViolation } = require('../lib/dbErrors');
 const { notify } = require('../lib/notify');
+const { createLimiter } = require('../lib/rateLimit');
+const { tooMany } = require('../lib/authCommon');
+const { isIsoDate } = require('../lib/time');
 const { checkText, firstError, parsePhone } = require('../lib/inputs');
 const { ngoAccess, projectAccess, canManageEnrollments, managedNgoOfEnrollment } = require('../lib/ngoAccess');
 const crypto = require('node:crypto');
@@ -17,6 +20,7 @@ const {
   MANAGED_PROJECT_COLS, managedProjects,
 } = require('../lib/roleSlots');   // §360: cupos por rol
 
+const ENROLLMENTS_PER_USER = createLimiter({ max: 30, windowMs: 60 * 60 * 1000 });   // cada postulación le manda un mail a la ONG
 const ROLE_NOT_IN_PROJECT = 'Ese rol no es de este voluntariado';
 
 const APP_URL = process.env.APP_URL || 'http://localhost:5173';
@@ -70,13 +74,26 @@ const projectOwner = (projectId) => db.get(
   `SELECT u.id, u.email, n.nombre AS ngo_name, p.titulo AS project_title
      FROM projects p JOIN ngos n ON n.id = p.ngo_id JOIN users u ON u.id = n.user_id WHERE p.id = $1`, [projectId]);
 
+/** Lo que manda quien se postula: { error } o el voluntariado, el mensaje y el teléfono (§291), los dos opcionales. El rol se
+ *  valida contra los del voluntariado. */
+function parseEnrollment({ project_id, message, phone }) {
+  if (typeof project_id !== 'string' || !project_id) return { error: 'project_id requerido' };
+  const error = checkText(message, { label: 'El mensaje', max: 1000 });
+  if (error) return { error };
+  const parsed = parsePhone(phone);
+  return parsed.error ? { error: parsed.error } : { project_id, message: message || null, phone: parsed.value };
+}
+
 // ── POST /api/enrollments ─────────────────────────────────────────────────
 router.post('/', requireAuth, requireRole('volunteer'), async (req, res) => {
   try {
-    const { project_id, message, role_id } = req.body;
-    if (!project_id) return res.status(400).json({ error: 'project_id requerido' });
-    const phone = parsePhone(req.body.phone);   // §291: opcional
-    if (phone.error) return res.status(400).json({ error: phone.error });
+    const { error, project_id, message, phone } = parseEnrollment(req.body);
+    if (error) return res.status(400).json({ error });
+    const { role_id } = req.body;
+    // Antes de esperar a la base: si llegan muchas juntas, pasan solo las que entran en el tope.
+    const wait = ENROLLMENTS_PER_USER.blocked(req.user.id);
+    if (wait) return tooMany(res, wait, 'Te postulaste a muchos voluntariados seguidos. Esperá un rato e intentá de nuevo.');
+    ENROLLMENTS_PER_USER.hit(req.user.id);
 
     const project = await db.get(
       'SELECT id, titulo, cupos, cupos_ocupados, recibe_si_completo FROM projects WHERE id=$1 AND status=$2',
@@ -111,7 +128,7 @@ router.post('/', requireAuth, requireRole('volunteer'), async (req, res) => {
     const ins = await db.run(
       `INSERT INTO enrollments (user_id, project_id, status, mensaje, telefono, rol_id)
        SELECT $1, p.id, 'pending', $3, $4, $5 FROM projects p WHERE p.id = $2 AND p.status = 'active' FOR KEY SHARE`,
-      [req.user.id, project_id, message || null, phone.value, role?.id ?? null]
+      [req.user.id, project_id, message, phone, role?.id ?? null]
     );
     if (ins.changes === 0) return res.status(404).json({ error: 'Proyecto no encontrado o inactivo' });
 
@@ -587,14 +604,11 @@ router.delete('/:id', requireAuth, async (req, res) => {
 // ── Entrevistas (§261, docs/archivo/PLAN_ENTREVISTAS.md) ──────────────────────────
 // Una entrevista es una fila de `reuniones` atada a la postulación. La fecha y la hora son las de Argentina
 // (UTC-3 todo el año, sin horario de verano): "futura" se compara contra ese instante.
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** Valida fecha, hora, link, lugar y nota del body. Devuelve { error } o { value } (textos vacíos → null). */
 function parseInterview({ date, time, link, place, note }) {
-  const realDate = typeof date === 'string' && DATE_RE.test(date)
-    && new Date(`${date}T00:00:00Z`).toISOString().startsWith(date); // descarta 2030-02-30
-  if (!realDate) return { error: 'La fecha tiene que ser AAAA-MM-DD' };
+  if (!isIsoDate(date)) return { error: 'La fecha tiene que ser AAAA-MM-DD' };
   if (typeof time !== 'string' || !TIME_RE.test(time)) return { error: 'La hora tiene que ser HH:MM' };
   if (Date.parse(`${date}T${time}:00-03:00`) <= Date.now()) return { error: 'La entrevista tiene que ser en el futuro' };
   const error = firstError(
@@ -773,3 +787,4 @@ module.exports.INTERVIEW_COLS = INTERVIEW_COLS;
 module.exports.INTERVIEW_JOIN = INTERVIEW_JOIN;
 module.exports.withInterview = withInterview;
 module.exports.sendSpaced = sendSpaced;
+module.exports.enrollmentLimiter = ENROLLMENTS_PER_USER;   // un test que postula muchas veces a la misma persona lo limpia
