@@ -1,7 +1,7 @@
 // test/unit/inputs.test.js
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
-const { checkText, firstError, moneyError } = require('../../src/lib/inputs');
+const { checkText, firstError, moneyError, fitsReal } = require('../../src/lib/inputs');
 
 describe('checkText()', () => {
   const opt = { label: 'La bio', max: 5 };                                   // opcional, se puede borrar
@@ -60,6 +60,16 @@ describe('moneyError()', () => {
 
   test('más de mil millones: el tope', () => {
     for (const n of [1e9 + 1, 1e39]) assert.equal(moneyError(n, field), 'El monto puede ser hasta 1.000.000.000', String(n));
+  });
+});
+
+describe('fitsReal(): si una columna REAL puede guardar el número', () => {
+  test('lo que se pasa de grande o de chico no entra', () => {
+    for (const n of [1e39, -1e39, 3.4028236e38, 1e-50, -1e-50, 1e-46, Infinity, -Infinity, Number.NaN]) assert.equal(fitsReal(n), false, String(n));
+  });
+
+  test('el 0, los comunes y los bordes entran', () => {
+    for (const n of [0, -0, 0.1, -31.42, 16777217, 1e30, 3.4028235e38, -3.4028235e38, 1e-45]) assert.equal(fitsReal(n), true, String(n));
   });
 });
 

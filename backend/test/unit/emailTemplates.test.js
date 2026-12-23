@@ -63,6 +63,16 @@ describe('projectCancelledEmail / projectReactivatedEmail', () => {
     assert.match(html, /Hola Juan Pérez/);
     assert.match(html, /Sustentando<\/strong> canceló/);
     assert.match(html, /ya no hace falta que vayas/);
+    assert.match(html, /Si lo vuelve a activar, te avisamos/);
+    assert.match(html, /href="http:\/\/localhost:5173\/explore"/);
+  });
+
+  test('cancelado porque la ONG borró su cuenta: lo dice y no promete volver a avisar', () => {
+    const { subject, html } = projectCancelledEmail({ ...ok, ngoLeft: true });
+    assert.equal(subject, 'Se canceló "Reforestar el parque"');
+    assert.match(html, /Sustentando<\/strong> ya no está en Sumate y se canceló/);
+    assert.match(html, /ya no hace falta que vayas/);
+    assert.doesNotMatch(html, /volver? a activar|te avisamos/);
     assert.match(html, /href="http:\/\/localhost:5173\/explore"/);
   });
 

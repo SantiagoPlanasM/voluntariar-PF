@@ -8,10 +8,10 @@ const {
 } = require('../lib/emailTemplates');
 const { isUniqueViolation } = require('../lib/dbErrors');
 const { notify } = require('../lib/notify');
-const { createLimiter } = require('../lib/rateLimit');
+const { createLimiter, take } = require('../lib/rateLimit');
 const { tooMany } = require('../lib/authCommon');
 const { isIsoDate } = require('../lib/time');
-const { checkText, firstError, parsePhone } = require('../lib/inputs');
+const { checkText, firstError, fitsReal, parsePhone } = require('../lib/inputs');
 const { ngoAccess, projectAccess, canManageEnrollments, managedNgoOfEnrollment } = require('../lib/ngoAccess');
 const crypto = require('node:crypto');
 const { verifiedSql } = require('../lib/ngoValidation');   // T12 (§347): la insignia de la ONG
@@ -90,10 +90,8 @@ router.post('/', requireAuth, requireRole('volunteer'), async (req, res) => {
     const { error, project_id, message, phone } = parseEnrollment(req.body);
     if (error) return res.status(400).json({ error });
     const { role_id } = req.body;
-    // Antes de esperar a la base: si llegan muchas juntas, pasan solo las que entran en el tope.
-    const wait = ENROLLMENTS_PER_USER.blocked(req.user.id);
+    const { wait } = take([ENROLLMENTS_PER_USER, req.user.id]);
     if (wait) return tooMany(res, wait, 'Te postulaste a muchos voluntariados seguidos. Esperá un rato e intentá de nuevo.');
-    ENROLLMENTS_PER_USER.hit(req.user.id);
 
     const project = await db.get(
       'SELECT id, titulo, cupos, cupos_ocupados, recibe_si_completo FROM projects WHERE id=$1 AND status=$2',
@@ -624,6 +622,14 @@ function parseInterview({ date, time, link, place, note }) {
   return { value };
 }
 
+/** Por qué no se puede agendar una entrevista en esa postulación, que recién estaba. */
+async function whyNoInterview({ id, project_id }) {
+  if (await isProjectCancelled(db, project_id)) return cancelledMessage('programar una entrevista');
+  return (await db.get('SELECT 1 AS x FROM enrollments WHERE id=$1', [id]))
+    ? 'Solo se puede agendar una entrevista con la postulación pendiente'
+    : 'Esta postulación ya no está: puede que la persona la haya cancelado. Actualizá la pantalla.';
+}
+
 // ── POST /api/enrollments/:id/entrevista ──────────────────────────────────
 router.post('/:id/entrevista', requireAuth, requireRole('ngo', 'volunteer'), async (req, res) => {
   try {
@@ -645,23 +651,21 @@ router.post('/:id/entrevista', requireAuth, requireRole('ngo', 'volunteer'), asy
     if (!enrollment) return res.status(404).json({ error: 'Inscripción no encontrada o sin permiso' });
 
     // Inserta solo si la postulación SIGUE pendiente (si la aprobaron entre la lectura y acá, no entra nada) y el
-    // voluntariado no se canceló (FOR KEY SHARE espera a una edición en curso, como al postularse); el índice único
-    // parcial deja una sola programada aunque lleguen dos pedidos a la vez.
-    const id = crypto.randomUUID();
-    const ins = await db.run(
+    // voluntariado no se canceló. FOR KEY SHARE espera a lo que esté en curso: una edición, como al postularse, o la
+    // persona que se baja o borra su cuenta (por eso la cuenta va primero, el orden en que las toma ese borrado). El
+    // índice único parcial deja una sola programada aunque lleguen dos pedidos a la vez.
+    // RETURNING y no releerla: si la persona se baja en ese instante, la entrevista ya no está.
+    const [created] = await db.all(
       `INSERT INTO reuniones (id, enrollment_id, user_id, project_id, fecha, horario, link, lugar, nota)
        SELECT $1, e.id, e.user_id, e.project_id, $2, $3, $4, $5, $6
-       FROM enrollments e JOIN projects p ON p.id = e.project_id
+       FROM enrollments e JOIN projects p ON p.id = e.project_id JOIN users u ON u.id = e.user_id
        WHERE e.id = $7 AND e.status = 'pending' AND p.status <> 'cancelled'
-       FOR KEY SHARE OF p`,
-      [id, value.date, value.time, value.link, value.place, value.note, enrollment.id]
+       FOR KEY SHARE OF u, e, p
+       RETURNING *`,
+      [crypto.randomUUID(), value.date, value.time, value.link, value.place, value.note, enrollment.id]
     );
-    if (ins.changes === 0) {
-      const cancelled = await isProjectCancelled(db, enrollment.project_id);
-      return res.status(409).json({ error: cancelled ? cancelledMessage('programar una entrevista')
-        : 'Solo se puede agendar una entrevista con la postulación pendiente' });
-    }
-    const interview = fmtInterview(await db.get('SELECT * FROM reuniones WHERE id=$1', [id]));
+    if (!created) return res.status(409).json({ error: await whyNoInterview(enrollment) });
+    const interview = fmtInterview(created);
 
     const [y, m, d] = value.date.split('-');
     await notify(enrollment.user_id, 'interview_scheduled', `Entrevista para "${enrollment.titulo}"`,
@@ -759,6 +763,7 @@ router.patch('/:id/horas', requireAuth, requireRole('ngo', 'volunteer'), async (
       : typeof horas === 'string' && horas.trim() !== '' ? Number(horas) : Number.NaN;
     if (!Number.isFinite(h) || h < 0 || h > MAX_HORAS)
       return res.status(400).json({ error: `Las horas tienen que ser un número entre 0 y ${MAX_HORAS}` });
+    if (!fitsReal(h)) return res.status(400).json({ error: 'Las horas tienen demasiados decimales' });
 
     // §295: el dueño o un coordinador activo de la ONG de esta postulación (lib/ngoAccess).
     const ngo = { id: await managedNgoOfEnrollment(req.user.id, req.params.id) };

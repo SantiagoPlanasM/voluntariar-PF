@@ -136,6 +136,25 @@ describe('Borrar la cuenta a la vez que otro pedido toca sus postulaciones o su 
     await assertSlots(p, 2);
   });
 
+  test('si la ONG le agenda una entrevista mientras borra su cuenta, recibe el motivo y el borrado termina', async () => {
+    const projects = [await project(), await project()].sort();   // las borra en este orden: la que retiene el test, primero
+    const v = await volunteer();
+    const [held, id] = [await apply(v, projects[0]), await apply(v, projects[1])];
+    const confirm = await deleteAccount(v);
+
+    await cross.hold('SELECT 1 FROM enrollments WHERE id=$1 FOR UPDATE', [held]);
+    const deletion = confirm();
+    await cross.untilWaiting(1);   // ya tomó su cuenta, y todavía no la segunda postulación
+    const interview = call(`/api/enrollments/${id}/entrevista`, { token: ngo, method: 'POST', body: { date: '2030-03-10', time: '18:00', place: 'Sede' } });
+    await cross.untilWaiting(2);
+    await cross.release();
+
+    assert.equal((await deletion).status, 200);
+    assert.deepEqual(await interview,
+      { status: 409, body: { error: 'Esta postulación ya no está: puede que la persona la haya cancelado. Actualizá la pantalla.' } });
+    assert.equal(await db.get('SELECT 1 AS x FROM users WHERE id=$1', [v.id]), undefined);
+  });
+
   test('si justo se estaba cambiando la foto, se borra la que quedó puesta', async () => {
     const storage = require('../../src/lib/storage');
     const configured = mock.method(storage, 'isConfigured', () => true);

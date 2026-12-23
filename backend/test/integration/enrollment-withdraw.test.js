@@ -5,6 +5,7 @@
 //   - Con el voluntariado finalizado, una aceptada no se puede dar de baja (409: su participación ya quedó registrada); una
 //     pendiente, sí.
 //   - A la vez que la aprueban, o que lo finalizan: los cupos ocupados siguen siendo la cantidad de aceptadas.
+//   - A la vez que le agendan una entrevista: la ONG recibe el motivo y no un error.
 const { test, describe, before, after, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const { setupTestServer } = require('./helpers');
@@ -148,6 +149,36 @@ describe('Darse de baja de un voluntariado', () => {
       assert.deepEqual([occupied, approved], [1, 1], `vuelta ${round}`);
       assert.equal((await noticesAbout(id)).filter((x) => x.data.user_id === p.id).length, 1);
     }
+  });
+
+  describe('a la vez que la ONG le agenda una entrevista', () => {
+    const schedule = (p) => scene.call('POST', `/api/enrollments/${p.enrollment}/entrevista`, { date: '2030-03-10', time: '18:00', place: 'Sede' }, owner);
+    const interviewsOf = async (p) => (await db.all('SELECT id FROM reuniones WHERE user_id=$1', [p.id])).length;
+
+    test('si se baja antes de que se guarde, la ONG recibe el motivo', async () => {
+      const p = await scene.person(await scene.project());
+      const r = await whileRowLocked(db, 'DELETE FROM enrollments WHERE id=$1', [p.enrollment], () => schedule(p));
+      assert.deepEqual([r.status, r.body.error], [409, 'Esta postulación ya no está: puede que la persona la haya cancelado. Actualizá la pantalla.']);
+      assert.equal(await interviewsOf(p), 0);
+      assert.deepEqual((await scene.noticesOf(p)).map((x) => x.type), []);
+    });
+
+    test('si se baja apenas se guardó, tampoco es un error', async () => {
+      const p = await scene.person(await scene.project());
+      // La baja justo después del INSERT, lo mande por db.run o por db.all.
+      const wrapped = ['run', 'all'].map((method) => {
+        const real = db[method];
+        return mock.method(db, method, async (sql, params) => {
+          const result = await real(sql, params);
+          if (sql.includes('INSERT INTO reuniones')) await real('DELETE FROM enrollments WHERE id=$1', [p.enrollment]);
+          return result;
+        });
+      });
+      const r = await schedule(p);
+      wrapped.forEach((m) => m.mock.restore());
+      assert.deepEqual([r.status, r.body.interview?.place], [201, 'Sede'], JSON.stringify(r.body));
+      assert.equal(await interviewsOf(p), 0);
+    });
   });
 
   test('si falla, responde 500 sin detalles y el error queda en el log', async () => {

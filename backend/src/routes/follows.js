@@ -8,6 +8,7 @@ const { requireAuth, optionalAuth, requireRole } = require('../middleware/auth')
 const { fmt: fmtProject, RATINGS_SELECT } = require('./projects');
 const { fmtNgo } = require('./ngos');
 const { notify } = require('../lib/notify');
+const { clampInt } = require('../lib/inputs');
 const { verifiedSql } = require('../lib/ngoValidation');   // T12 (§347): la insignia de la ONG
 const { displayNameSql } = require('../lib/accountName');
 const { acceptsDonationsSql } = require('../lib/sellerAccounts');
@@ -227,8 +228,8 @@ router.get('/project/:projectId/status', optionalAuth, async (req, res) => {
 // GET /api/follows/feed — Proyectos de ONGs seguidas + proyectos individuales seguidos
 router.get('/feed', requireAuth, requireRole('volunteer'), async (req, res) => {
   try {
-    const limit = Math.min(Number.parseInt(req.query.limit) || 20, 50);
-    const offset = Number.parseInt(req.query.offset) || 0;
+    const limit = clampInt(req.query.limit, 20, 1, 50);
+    const offset = clampInt(req.query.offset, 0, 0, Number.MAX_SAFE_INTEGER);
 
     // Obtener ONGs seguidas e IDs de proyectos seguidos
     const [followedNgos, followedProjects] = await Promise.all([

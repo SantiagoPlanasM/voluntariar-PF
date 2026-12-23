@@ -9,6 +9,7 @@ const { describeStorageConfig } = require('./lib/storage');
 const { describePaymentsConfig } = require('./lib/payments');
 const { describePushConfig } = require('./lib/push');
 const { errorHandler, corsError } = require('./lib/errorHandler');
+const { rejectNullChar } = require('./middleware/nullChar');
 const { connectionMessage } = require('./lib/dbErrors');
 
 const app = express();
@@ -45,6 +46,7 @@ app.use(cors({
 
 // Todo lo que manda la app es JSON, y lo más grande (un lote de cambios de un acuerdo) ronda los 60 KB. Los archivos van aparte, con multer.
 app.use(express.json({ limit: '100kb' }));
+app.use(rejectNullChar);
 
 // ── Health check ──────────────────────────────────────────────────────────
 // `commit`: el que desplegó Render (RENDER_GIT_COMMIT; null en local). El pipeline de deploy espera a verlo antes

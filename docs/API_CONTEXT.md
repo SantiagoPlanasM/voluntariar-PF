@@ -9,6 +9,7 @@
 - **Altas:** id con `crypto.randomUUID()`, insertar y releer por id (regla 23).
 - **Respuestas:** pasan por las listas blancas `fmt`/`fmtNgo`/`fmtEmpresa` (regla 8).
 - **Cuerpo:** solo JSON, de hasta 100 KB (**413**); los archivos van por multipart, con su propio límite.
+- **Carácter nulo** (U+0000, `%00`): Postgres no lo acepta. En la dirección o en el JSON de cualquier ruta, y en los campos de `POST /api/posts` → **400** "Hay un carácter que no se puede guardar. Borralo y probá de nuevo." (`middleware/nullChar.js`).
 - **Textos libres:** `checkText` (`lib/inputs.js`). Si no es texto → 400 "<Campo> tiene que ser un texto"; si se pasa del largo → 400 "<Campo> puede tener hasta N caracteres".
 - **Límites de frecuencia:** en memoria y por proceso (`lib/rateLimit.js`); responden **429** con `Retry-After`. Valen también para pedidos simultáneos: cada intento se cuenta antes de mirar la base y, donde solo cuentan los fallidos, se descuenta si salió bien. Los que son por IP usan `lib/clientIp.js`.
 - **Fotos:** JPEG, PNG o WebP de hasta 8.000.000 bytes, validadas por la cabecera real.
@@ -132,8 +133,11 @@
   - **200:** `{ sent: true }`.
   - **Errores:** 429 (más de 3 por hora) · 503 sin Resend · 502 si falla el mail. En los dos últimos casos no queda ningún link.
 - **`POST /delete-account`** (sin sesión): body `{ token }`.
-  - En una transacción borra sus postulaciones, corrige los contadores (seguidores y `cupos_ocupados`, un lugar por cada aprobada) y borra el usuario. El resto cae en cascada, menos sus donaciones, que quedan sin la persona (`user_id` NULL). Bloquea en el mismo orden que una decisión de la ONG (la postulación antes que el voluntariado): si coinciden, una espera a la otra.
-  - Después corta su WebSocket y borra en Cloudinary el CV, su foto de perfil, los Momentos y, si es ONG, las fotos de sus voluntariados y los documentos de su validación.
+  - En una transacción borra sus postulaciones, corrige los contadores (seguidores y `cupos_ocupados`, un lugar por cada aprobada) y borra el usuario. El resto cae en cascada, menos sus donaciones, que quedan sin la persona (`user_id` NULL). Bloquea en el mismo orden que una decisión de la ONG (la postulación antes que el voluntariado), también cuando la que se borra es la ONG: si coinciden, una espera a la otra.
+  - Después del COMMIT avisa a quienes contaban con esa cuenta, según lo que quedó en esa transacción (si un aviso falla, la respuesta no cambia):
+    - **Una persona:** a la dueña de la ONG, por cada voluntariado `active` donde estaba aprobada (`enrollment_cancelled`, con `data: { project_id }`). No dice quién era. Por una pendiente, nada.
+    - **Una ONG:** a las personas aprobadas y pendientes de sus voluntariados `active` (`project_cancelled` con `data: {}`, porque el voluntariado ya no existe) y un mail a las aprobadas, de a uno y sin que la respuesta los espere.
+  - Corta su WebSocket y borra en Cloudinary el CV, su foto de perfil, los Momentos y, si es ONG, las fotos de sus voluntariados y los documentos de su validación.
   - **200:** `{ deleted: true }`.
   - **Errores:** 400 "El link no es válido o ya se usó…" · 400 "El link venció…" · 500 sin borrar nada (el link sirve para reintentar).
 
@@ -166,7 +170,7 @@
 ### `GET /api/projects` — opcional
 - **Query:** `search`, `type` (`fugaz`/`sostenido`; `Todos` = sin filtro), `category` (nombre), `status`, `modality`/`modalidad`, `sort` (`featured` por defecto, `rating` o `recent`), `limit` (20 por defecto, de 1 a **500**) y `offset`.
   - Sin `status`, trae todos menos `cancelled`.
-  - `search` busca en título, descripción, ONG, categoría y ubicación, con `ILIKE`: no distingue mayúsculas, pero sí tildes.
+  - `search` busca en título, descripción, ONG, categoría y ubicación, con `ILIKE`: no distingue mayúsculas, pero sí tildes. Repetido (llega como lista) → 400.
   - `modality=remoto` incluye las ubicaciones "remoto" y "virtual".
 - El orden termina en `p.id`, así que las páginas son deterministas.
 - Roles y requisitos salen en la misma consulta, con `json_agg`, y con la misma forma que en el detalle (`projects-list-shape.test.js`). Van como subconsultas y no con `JOIN`: así la base los busca solo para los de la página (`projects-pagination.test.js`).
@@ -208,7 +212,7 @@
   - **Textos:** título de 3 a 80 · descripción de 10 a 1000 · `full_description` ≤ 5000 · `location` obligatoria, ≤ 150 · `duration` ≤ 100, obligatoria si es `fugaz` · `image` ≤ 1000.
   - **Tipo y modalidad:** `type` es `fugaz` (por defecto) o `sostenido`. `modality` es `presencial`, `remoto` o `hibrido`; si falta, se deduce de la ubicación.
   - **Números:** `volunteers_needed` de 1 a 100000 y `hours_per_week` de 1 a 168 (obligatorio si es `sostenido`), los dos **enteros estrictos** (`toStrictInt`). Los montos (`moneyError`) son 0 o de 0,01 a 1.000.000.000 (vacío = 0): "<Campo> tiene que ser un número mayor o igual a 0" o "<Campo> puede ser hasta 1.000.000.000".
-  - **Coordenadas:** latitud de −90 a 90 y longitud de −180 a 180 (vacío = sin coordenadas).
+  - **Coordenadas:** latitud de −90 a 90 y longitud de −180 a 180 (vacío = sin coordenadas); las columnas son REAL y no aceptan `1e-50`.
   - **Listas:** `roles_needed` y `requirements` son arrays, hasta 20 cada uno (rol de 2 a 40, requisito de 3 a 100), recortados y sin repetidos.
   - **Cupos por rol** (§360, `cleanRoleList`): cada rol es un texto (1 lugar) o `{ name, slots }` con `slots` entero de 1 a 100000 ("Los lugares de cada rol tienen que ser un número entero entre 1 y 100000"). Un nombre repetido cuenta una vez, con los lugares del primero. **Con roles, `cupos` es la suma de sus lugares** y `volunteers_needed` no se mira. `accepts_when_full` es `true` o `false` (por defecto `false`).
   - **A qué se destina el dinero** (§359, `parseMoneyUses`): `money_uses` es opcional (ausente o `null` = sin destinos); si viene, es una lista de hasta 10 `{ concept, amount }`. `concept` es texto de 2 a 80 caracteres (recortado); `amount` es un número, o texto de número, **de 0,01 a 1.000.000.000**. Se permiten conceptos repetidos y no se compara con la meta. Errores: "A qué se destina el dinero: tiene que ser una lista", "… máximo 10 destinos", "Cada destino del dinero tiene que tener un concepto de entre 2 y 80 caracteres", "El monto de cada destino del dinero tiene que ser un número mayor a 0", "El monto de cada destino del dinero puede ser hasta 1.000.000.000".
@@ -264,7 +268,7 @@
 - **`POST /:id/kpis`** `{ nombre, descripcion?, valor?, tipo_valor?, unidad?, fecha? }` (`validateKpi`):
   - `nombre` obligatorio, ≤ 120; `descripcion` ≤ 500; `unidad` ≤ 40;
   - `tipo_valor` es `numero` (por defecto), `porcentaje` o `booleano`;
-  - `valor` es un número finito o vacío; `fecha` es una fecha `YYYY-MM-DD` que exista.
+  - `valor` es un número que entre en la columna (REAL: ni `1e39` ni `1e-50`) o vacío; `fecha` es una fecha `YYYY-MM-DD` que exista.
   - **201:** `{ kpi }`.
 - **`PUT /:id/kpis/:kpiId`:** **no es parcial**: pisa todo con el body. **200:** `{ kpi }`.
 - **`DELETE /:id/kpis/:kpiId`** → `{ message: "KPI eliminado" }`.
@@ -356,6 +360,7 @@
 - **Otros errores:**
   - 404 si la postulación no es de la ONG.
   - 409 "Solo se puede agendar una entrevista con la postulación pendiente".
+  - 409 "Esta postulación ya no está: puede que la persona la haya cancelado. Actualizá la pantalla.", si se baja o borra su cuenta en ese momento.
   - 409 "Este voluntariado está cancelado. Para programar una entrevista, volvé a activarlo."; al reprogramar, el equivalente. Cancelarla se puede.
   - 409 "Ya hay una entrevista programada para esta postulación": lo garantiza el índice único parcial.
 - Avisa en la app (`interview_scheduled`) y por mail.
@@ -370,7 +375,7 @@
 - **200:** `{ interview }`.
 
 ### `PATCH /api/enrollments/:id/horas` — ngo dueña o coordinación
-- **Body:** `{ horas }`: un número finito de 0 a 10000. Las horas **las certifica la ONG**: el voluntario no las carga.
+- **Body:** `{ horas }`: un número de 0 a 10000 que entre en la columna (REAL: no `1e-50`). Las horas **las certifica la ONG**: el voluntario no las carga.
 - **200:** `{ message, horas }`.
 - **Errores:** 400 · 404 si no existe, no está aprobada o no es suya.
 
@@ -494,7 +499,7 @@ Una por ONG (tabla `ngo_validaciones`). Estados en la API: `none` (sin pedido) �
   - `accepted_by[] = { side, author_name, accepted_at }`. Quedan registradas las aceptaciones de `…/aceptar`, del `PATCH` de la ONG y de proponer (la empresa, en la misma transacción que la propuesta).
   - Una propuesta con puntos (§329) es una versión con `side: company`, su autor y esos `add`.
   - Los acuerdos de antes de §324 no tienen el historial previo.
-- **`POST …/mensajes`** `{ body (≤ 1000) }`: solo con el acuerdo `propuesto`, y no cambia la versión → aviso `sponsorship_message`, 201.
+- **`POST …/mensajes`** `{ body (≤ 1000) }`: solo con el acuerdo `propuesto`, y no cambia la versión → aviso `sponsorship_message`, 201. 429 pasados 60 en un minuto por cuenta.
 
 ---
 
@@ -582,7 +587,7 @@ Solo cuentan los activos. Editar voluntariados, KPIs, Mercado Pago, patrocinios 
   - Son los voluntariados con inscripción aprobada, los propios y los de las ONG donde la persona es miembro. Una empresa recibe 403.
 - **`POST /`** (multipart): `project_id`, `caption?` (≤ 500, con `hasBadWord`), `photos` (de 1 a 5).
   - **Quién:** quien tiene la inscripción aprobada, la ONG dueña o un miembro activo de su equipo. Si no, 403.
-  - **Orden:** sesión → 503 → formulario (413, 400) → campos → 404 → 403 → 429 (10 por hora) → cabecera real → subida.
+  - **Orden:** sesión → 503 → formulario (413, 400) → campos → 404 → 403 → 429 (10 guardadas en la última hora, contra la base) → cabecera real → 429 (10 subidas por hora, en memoria: frena a varias juntas y cuenta también las que después se borran) → subida.
   - Si falla una subida, borra las ya subidas y responde 502. El post se guarda en una transacción después.
   - **201:** `{ post }`.
 - **`GET /`** (opcional): filtros `project_id`, `user_id`, `ngo_id` (id de `ngos`; vacío, repetido o de más de 100 caracteres → 400); `limit` (12, máx. 30) y `offset`.

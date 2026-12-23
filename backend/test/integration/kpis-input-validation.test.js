@@ -51,6 +51,9 @@ describe('KPIs: datos inválidos → 400, no 500', () => {
     ['valor no numérico', { nombre: 'Ok', valor: 'mucho' }, 'El valor tiene que ser un número'],
     ['valor infinito', { nombre: 'Ok', valor: '1e400' }, 'El valor tiene que ser un número'],
     ['valor con basura al final', { nombre: 'Ok', valor: '12abc' }, 'El valor tiene que ser un número'],
+    // Números que la columna no puede guardar: daban 500.
+    ...[1e39, -1e39, '1e39', 1e-50, '-1e-50'].map((valor) =>
+      [`valor que no entra en la base (${JSON.stringify(valor)})`, { nombre: 'Ok', valor }, 'El valor es demasiado grande o tiene demasiados decimales']),
   ];
 
   for (const [name, body, error] of BAD) {
@@ -80,6 +83,10 @@ describe('KPIs: datos inválidos → 400, no 500', () => {
     const e = await call(`/api/projects/proj-1/kpis/${kpiId}`, { token: ngo1, method: 'PUT', body: { nombre: 'Árboles', valor: '' } });
     assert.equal(e.status, 200);
     assert.equal(e.body.kpi.valor, null, 'un valor vacío es "sin valor", no 0');
+    for (const valor of [0, -12.5, 1e30, 3.4028235e38]) {
+      const n = await call(`/api/projects/proj-1/kpis/${kpiId}`, { token: ngo1, method: 'PUT', body: { nombre: 'Árboles', valor } });
+      assert.deepEqual([n.status, n.body.kpi?.valor], [200, valor]);
+    }
     const d = await call(`/api/projects/proj-1/kpis/${kpiId}`, { token: ngo1, method: 'PUT', body: { nombre: 'Árboles', fecha: '2024-02-29' } });
     assert.deepEqual([d.status, d.body.kpi.fecha], [200, '2024-02-29'], 'un 29 de febrero de año bisiesto es válido');
     const v = await call(`/api/projects/proj-1/kpis/${kpiId}`, { token: ngo1, method: 'PUT', body: { nombre: 'Árboles', fecha: '' } });

@@ -125,3 +125,11 @@ Medido en local con 300 ONG, 3.000 voluntariados, 99.200 mensajes y 200.000 avis
 - **Aprobar vale para lo que se vio:** el panel manda el nombre que mostraba y, si la ONG cambió sus datos en el medio, 409. Aprobar y guardar el perfil toman primero la misma fila.
 - **Una organización aparece con el nombre de su perfil en todos lados** (`displayNameSql`): chat, comentarios, acuerdos y publicaciones.
 - **⚠️ NO verificado:** volver a mandar los PDF contra Cloudinary de verdad (en los tests va un doble).
+
+## 379. Quién se entera cuando alguien borra su cuenta
+
+- **Se va una persona aceptada:** a la dueña de la ONG le llega un aviso por voluntariado ("quedó un lugar libre"), sin decir quién era: pidió que se borren sus datos.
+- **Se va una ONG:** sus personas aceptadas y pendientes reciben el aviso de una cancelación, y las aceptadas también un mail.
+- **Quiénes son se lee en la misma transacción que borra,** que toma las filas en el orden de una decisión de la ONG: borrar justo cuando se aceptaba a alguien terminaba en un interbloqueo para una de las dos.
+- **Un dato que la base no puede guardar es un 400 con el motivo:** el carácter nulo se controla en un solo lugar, antes de todas las rutas (`middleware/nullChar.js`), y los números que no entran en un `REAL`, con `fitsReal`.
+- **⚠️ NO verificado:** el mail real a las personas aceptadas (en los tests va un doble).

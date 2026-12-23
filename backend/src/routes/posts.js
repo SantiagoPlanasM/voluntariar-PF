@@ -21,9 +21,12 @@ const { randomUUID } = require('node:crypto');
 const db = require('../db');
 const storage = require('../lib/storage');
 const { requireAuth, optionalAuth, requireRole } = require('../middleware/auth');
+const { rejectNullChar } = require('../middleware/nullChar');
 const { toMillis } = require('../lib/time');
 const { hasBadWord } = require('../lib/badWords');
 const { clampInt, checkText } = require('../lib/inputs');
+const { createLimiter, take } = require('../lib/rateLimit');
+const { tooMany } = require('../lib/authCommon');
 const { ngoAccess } = require('../lib/ngoAccess');   // miembros del equipo de la ONG (§295)
 const { verifiedSql } = require('../lib/ngoValidation');   // §354: la insignia del autor ONG
 const { displayNameSql } = require('../lib/accountName');
@@ -35,7 +38,9 @@ const MAX_PHOTOS = 5;
 // SonarCloud S5693 (§232), y el frontend usa el mismo tope.
 const MAX_FILE_BYTES = 8_000_000;
 const MAX_CAPTION = 500;
-const POSTS_PER_HOUR = 10;                // límite de frecuencia por usuario
+const POSTS_PER_HOUR = 10;                // límite de frecuencia por usuario: contra la base y en memoria (POSTS_PER_USER)
+const POSTS_PER_USER = createLimiter({ max: POSTS_PER_HOUR, windowMs: 60 * 60 * 1000 });
+const TOO_MANY_POSTS = 'Publicaste demasiadas veces seguidas. Esperá un rato e intentá de nuevo.';
 const DEFAULT_LIMIT = 12;
 const MAX_LIMIT = 30;
 const ALLOWED_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
@@ -99,8 +104,8 @@ async function canPostTo(user, project) {
 }
 
 // Límite de frecuencia: se traen las últimas N publicaciones del usuario y se cuentan las de la última
-// hora con toMillis(). Persiste entre reinicios del servidor. No es estricto bajo concurrencia (dos
-// pedidos simultáneos podrían pasarse por poco).
+// hora con toMillis(). Persiste entre reinicios del servidor, pero no ve las que se están subiendo en ese
+// momento: de varias juntas, las que entran las decide POSTS_PER_USER.
 async function recentPostCount(userId) {
   const rows = await db.all('SELECT created_at FROM posts WHERE user_id=$1 ORDER BY created_at DESC LIMIT $2', [userId, POSTS_PER_HOUR]);
   const since = Date.now() - 60 * 60 * 1000;
@@ -205,7 +210,7 @@ router.get('/eligible-projects', requireAuth, requireRole('volunteer', 'ngo'), a
 // ── POST /api/posts ─────────────────────────────────────────────────────────
 // Orden deliberado: sesión y rol ANTES de leer el cuerpo (no bufferizar hasta 40 MB para un anónimo);
 // y todas las validaciones ANTES de subir nada (no gastar cuota de Cloudinary en pedidos inválidos).
-router.post('/', requireAuth, requireRole('volunteer', 'ngo'), requireStorage, parseUpload, async (req, res) => {
+router.post('/', requireAuth, requireRole('volunteer', 'ngo'), requireStorage, parseUpload, rejectNullChar, async (req, res) => {
   try {
     const files = req.files || [];
     const projectId = String(req.body?.project_id ?? '').trim();
@@ -222,14 +227,15 @@ router.post('/', requireAuth, requireRole('volunteer', 'ngo'), requireStorage, p
       return res.status(403).json({ error: 'Solo pueden publicar quienes participaron en este voluntariado (con inscripción aprobada) o la ONG responsable' });
     }
 
-    if ((await recentPostCount(req.user.id)) >= POSTS_PER_HOUR) {
-      return res.status(429).json({ error: 'Publicaste demasiadas veces seguidas. Esperá un rato e intentá de nuevo.' });
-    }
+    if ((await recentPostCount(req.user.id)) >= POSTS_PER_HOUR) return res.status(429).json({ error: TOO_MANY_POSTS });
 
     // El tipo declarado lo escribe quien sube el archivo: se verifica la cabecera real de TODAS.
     if (files.some((f) => !storage.detectImageType(f.buffer))) {
       return res.status(400).json({ error: 'Uno de los archivos no es una imagen válida (JPEG, PNG o WebP)' });
     }
+
+    const { wait } = take([POSTS_PER_USER, req.user.id]);   // justo antes de subir: cada subida gasta cuota
+    if (wait) return tooMany(res, wait, TOO_MANY_POSTS);
 
     // Subida en paralelo. Si alguna falla se borran las que sí se subieron (no quedan huérfanas).
     const settled = await Promise.allSettled(files.map((f) => storage.uploadImage(f.buffer, 'momentos')));
@@ -385,3 +391,4 @@ router.delete('/:id', requireAuth, async (req, res) => {
 });
 
 module.exports = router;
+module.exports.postLimiter = POSTS_PER_USER;   // un test lo limpia, como al reiniciar el servidor

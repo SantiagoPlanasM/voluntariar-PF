@@ -101,16 +101,16 @@ function enrollmentRejectedEmail({ volunteerName, projectTitle, ngoName, appUrl 
   };
 }
 
-/** Se manda a quien ya estaba aceptado cuando la ONG cancela el voluntariado. */
-function projectCancelledEmail({ volunteerName, projectTitle, ngoName, appUrl }) {
+/** Se manda a quien ya estaba aceptado cuando la ONG cancela el voluntariado o borra su cuenta (`ngoLeft`). */
+function projectCancelledEmail({ volunteerName, projectTitle, ngoName, ngoLeft, appUrl }) {
   return {
     subject: `Se canceló "${projectTitle}"`,
     html: wrapper(
       'Se canceló un voluntariado',
       `<p>Hola ${esc(volunteerName) || ''},</p>
-       <p><strong>${esc(ngoName)}</strong> canceló <strong>"${esc(projectTitle)}"</strong>, donde te habían aceptado:
-       ya no hace falta que vayas.</p>
-       <p>Si lo vuelve a activar, te avisamos.</p>`,
+       <p><strong>${esc(ngoName)}</strong> ${ngoLeft ? 'ya no está en Sumate y se canceló' : 'canceló'}
+       <strong>"${esc(projectTitle)}"</strong>, donde te habían aceptado: ya no hace falta que vayas.</p>
+       ${ngoLeft ? '' : '<p>Si lo vuelve a activar, te avisamos.</p>'}`,
       'Buscar otros voluntariados',
       appUrl ? `${appUrl}/explore` : undefined
     ),

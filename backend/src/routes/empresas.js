@@ -15,7 +15,8 @@ const { isUniqueViolation } = require('../lib/dbErrors');
 const { sendEmail } = require('../lib/email');
 const { sponsorProposalEmail } = require('../lib/emailTemplates');
 const { notify } = require('../lib/notify');
-const { createLimiter } = require('../lib/rateLimit');
+const { createLimiter, take } = require('../lib/rateLimit');
+const { tooMany } = require('../lib/authCommon');
 // §324: proponer queda registrado como aceptación. §329: y puede llevar puntos.
 const { recordAcceptance, proposalPointsError, addProposalPoints, requireActiveProject, AgreementError } = require('./patrocinios');
 
@@ -288,16 +289,11 @@ async function reopenProposal(tx, empresaId, projectId, mensaje) {
 // (ver PATCH /api/ngos/me/patrocinios/:empresaId/:projectId).
 router.post('/me/patrocinios', requireAuth, requireRole('company'), async (req, res) => {
   try {
-    const wait = PROPOSALS_PER_USER.blocked(req.user.id);
-    if (wait) {
-      res.set('Retry-After', String(wait));
-      return res.status(429).json({ error: 'Enviaste muchas propuestas seguidas. Esperá un rato e intentá de nuevo.' });
-    }
     const { project_id, mensaje, points } = req.body;
     const invalid = proposalError(req.body);
     if (invalid) return res.status(invalid.status).json({ error: invalid.error });
-    // Antes de esperar nada: contado después, varios pedidos juntos pasarían todos.
-    PROPOSALS_PER_USER.hit(req.user.id);
+    const { wait } = take([PROPOSALS_PER_USER, req.user.id]);
+    if (wait) return tooMany(res, wait, 'Enviaste muchas propuestas seguidas. Esperá un rato e intentá de nuevo.');
 
     const empresa = await db.get(
       'SELECT id, nombre FROM empresas WHERE user_id=$1', [req.user.id]

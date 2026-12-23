@@ -14,6 +14,8 @@ const { requireAuth } = require('../middleware/auth');
 const { displayNameSql } = require('../lib/accountName');
 const { checkText, moneyError } = require('../lib/inputs');
 const { notify } = require('../lib/notify');
+const { createLimiter, take } = require('../lib/rateLimit');
+const { tooMany } = require('../lib/authCommon');
 
 const router = express.Router();
 
@@ -339,11 +341,14 @@ router.post('/:empresaId/:projectId/rechazar', requireAuth, agreementParty, asyn
 });
 
 // ── POST /api/patrocinios/:empresaId/:projectId/mensajes ──────────────────
+const MESSAGES_PER_USER = createLimiter({ max: 60, windowMs: 60 * 1000 });   // como el chat (routes/messages.js)
 router.post('/:empresaId/:projectId/mensajes', requireAuth, agreementParty, async (req, res) => {
   try {
     const { body } = req.body || {};
     const error = checkText(body, { label: 'El mensaje', max: 1000, required: true });
     if (error) return res.status(400).json({ error });
+    const { wait } = take([MESSAGES_PER_USER, req.user.id]);
+    if (wait) return tooMany(res, wait, 'Mandaste muchos mensajes seguidos. Esperá un momento e intentá de nuevo.');
     const a = req.agreement;
     // Solo con el acuerdo abierto: el INSERT … SELECT no escribe nada si ya se cerró (también en el medio).
     const ins = await db.run(
