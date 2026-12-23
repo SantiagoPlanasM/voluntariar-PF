@@ -19,7 +19,7 @@
   `NODE_ENV=production` también lo necesita.
 - **Cloudinary:** borrar un voluntariado borra su foto y las de sus Momentos. Borrar la cuenta borra el CV, los PDF de la
   validación, la foto de perfil, las de Momentos y, si es ONG, las de sus voluntariados. Las fotos de perfil subidas antes de
-  §374 no se borran (no tienen guardado su id). El límite de 10 publicaciones por hora no es estricto.
+  §374 no se borran (no tienen guardado su id).
 - **Mercado Pago (modo prueba):** credenciales `APP_USR-`; hay que pagar logueado con el comprador de prueba. Los avisos
   reales no validan la firma: las donaciones se acreditan por la vuelta.
   - Cada ONG cobra en su cuenta; sin cuenta vinculada no recibe donaciones (409 y botón oculto). Los tokens se cifran con
@@ -77,7 +77,6 @@
      Ahí corren end to end, smoke y el E2E de Mercado Pago; en producción, un smoke. Antes, decidir dónde: Render y Neon, como
      hoy, o Railway (ver "Para decidir").
 2. **Revisión del 22/12.** Confirmado en el código y sin tocar:
-   - Nadie se entera cuando alguien aceptado borra su cuenta, ni las personas aceptadas si la que la borra es la ONG.
    - Chicas: algunos parámetros con un tipo raro dan 500 en vez de 400; el JavaScript va en un solo archivo de 876 kB.
 3. **Empleados de empresa, paso 4:** reservar cupos desde el acuerdo de patrocinio (`PLAN_EQUIPOS.md` §2). Toca la regla de
    cupos y tiene que convivir con los cupos por rol (§360): mostrar el diseño antes de programar.

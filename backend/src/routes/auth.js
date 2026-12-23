@@ -14,6 +14,8 @@ const { PROFILE_TABLE, setAvatar, discardPhoto } = require('../lib/avatar');
 const storage = require('../lib/storage');   // por propiedad (storage.uploadImage), para poder reemplazarlo en tests
 const email = require('../lib/email');       // por propiedad (email.sendEmail), ídem
 const { accountDeletionEmail } = require('../lib/emailTemplates');
+const { closingNotices, vacatedProjects, notifyPeople, notifyOwners, emailsOf } = require('../lib/projectNotices');
+const { sendSpaced } = require('./enrollments');
 const { forLog } = require('../lib/logSafe');   // S5145 (§202)
 const { EMAIL_RE, validateEmail, validateName, validatePassword, tooMany, sha256, appUrl } = require('../lib/authCommon');   // §290
 const { validateSignup, createAccount } = require('../lib/accounts');   // §314: compartido con el registro de Google
@@ -281,7 +283,8 @@ router.put('/me/photo', requireAuth, (req, res, next) => {
 //    venció, en UNA transacción corrige los contadores que la cascada no toca (seguidores de ONG, proyectos y
 //    voluntarios; cupos de sus inscripciones aprobadas) y borra el usuario: el resto cae por ON DELETE CASCADE (perfil,
 //    inscripciones, mensajes, notificaciones, Momentos, follows y, si es ONG, sus proyectos). Después del COMMIT se corta
-//    su chat y se borran, en lo posible, sus archivos de Cloudinary (el CV, su foto y las de Momentos).
+//    su chat, se les avisa a quienes contaban con esa persona o con esa ONG (lib/projectNotices) y se borran, en lo posible,
+//    sus archivos de Cloudinary (el CV, su foto y las de Momentos).
 const DELETION_TTL_MS = 60 * 60 * 1000;
 const DELETION_REQUESTS_PER_USER = createLimiter({ max: 3, windowMs: 60 * 60 * 1000 });
 const INVALID_LINK = 'El link no es válido o ya se usó. Pedí uno nuevo desde tu perfil.';
@@ -350,12 +353,15 @@ router.post('/delete-account', async (req, res) => {
 
     let deleted = false;
     let avatarId;
+    let closing;   // si es una ONG: los avisos para las personas anotadas en sus voluntariados
+    let vacated;   // si es una persona: los voluntariados que contaban con ella
     await db.transaction(async (tx) => {
       // La cuenta primero: nadie le ata nada nuevo (otra postulación, una entrevista) mientras se borra. Después sus
       // postulaciones y recién ahí los voluntariados, el mismo orden que una decisión de la ONG (applyDecision en
       // routes/enrollments.js): si hay una en curso, la espera, y RETURNING trae cómo quedó.
       const account = await tx.get('SELECT avatar_provider_id FROM users WHERE id=$1 FOR UPDATE', [userId]);
       avatarId = account?.avatar_provider_id;   // leída acá y no antes: si se estaba cambiando la foto, es la que quedó
+      closing = await closingNotices(tx, userId);
       const enrollments = await tx.all('DELETE FROM enrollments WHERE user_id=$1 RETURNING project_id, status', [userId]);
       const approvedIn = enrollments.filter((e) => e.status === 'approved').map((e) => e.project_id);
       // Contadores que la cascada no corrige (los CHECK >= 0 se respetan: nunca baja de 0).
@@ -366,11 +372,13 @@ router.post('/delete-account', async (req, res) => {
       await tx.run(`UPDATE voluntarios SET followers = followers - 1
                     WHERE followers > 0 AND user_id IN (SELECT following_id FROM volunteer_follows WHERE follower_id = $1)`, [userId]);
       await tx.run('UPDATE projects SET cupos_ocupados = cupos_ocupados - 1 WHERE cupos_ocupados > 0 AND id = ANY($1)', [approvedIn]);
+      vacated = await vacatedProjects(tx, approvedIn);
       const del = await tx.run('DELETE FROM users WHERE id=$1', [userId]);
       deleted = del.changes === 1;
     });
     if (!deleted) return res.status(400).json({ error: INVALID_LINK });
     await closeLiveChannels(userId);   // sus tokens ya no sirven (currentSession); esto corta el chat que tuviera abierto
+    await Promise.all([notifyOwners(vacated), ...closing.map(notifyPeople)]);
 
     if (storage.isConfigured()) {
       const jobs = [];
@@ -382,6 +390,8 @@ router.post('/delete-account', async (req, res) => {
       if (failed) console.error(`POST /auth/delete-account: no se pudieron borrar ${failed} archivo(s) de Cloudinary`);
     }
     res.json({ deleted: true });
+
+    void sendSpaced(closing.flatMap(emailsOf), (m) => email.sendEmail(m));   // de a uno y sin que la respuesta los espere; nunca rechaza
   } catch (err) {
     console.error('POST /auth/delete-account error:', err);
     res.status(500).json({ error: 'No pudimos borrar la cuenta. Probá de nuevo.' });

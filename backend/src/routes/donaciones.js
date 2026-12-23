@@ -28,7 +28,8 @@ const { randomUUID } = require('node:crypto');
 const db = require('../db');
 const payments = require('../lib/payments');
 const sellerAccounts = require('../lib/sellerAccounts');
-const { createLimiter } = require('../lib/rateLimit');
+const { createLimiter, take } = require('../lib/rateLimit');
+const { tooMany } = require('../lib/authCommon');
 const { checkText } = require('../lib/inputs');
 const { isUniqueViolation } = require('../lib/dbErrors');
 const { requireAuth, requireRole } = require('../middleware/auth');
@@ -56,19 +57,14 @@ function amountError(amount) {
 // ── POST /api/donaciones ───────────────────────────────────────────────────
 router.post('/', requireAuth, requireRole('volunteer', 'company'), async (req, res) => {
   try {
-    const wait = DONATIONS_PER_USER.blocked(req.user.id);
-    if (wait) {
-      res.set('Retry-After', String(wait));
-      return res.status(429).json({ error: 'Hiciste muchas donaciones seguidas. Esperá un rato e intentá de nuevo.' });
-    }
     const { project_id: projectId, amount } = req.body || {};
     if (checkText(projectId, { label: 'El proyecto', max: 100, required: true })) {
       return res.status(400).json({ error: 'Falta el proyecto' });
     }
     const amountErr = amountError(amount);
     if (amountErr) return res.status(400).json({ error: amountErr });
-    // Antes de esperar nada: contado después, varios pedidos juntos pasarían todos.
-    DONATIONS_PER_USER.hit(req.user.id);
+    const { wait } = take([DONATIONS_PER_USER, req.user.id]);
+    if (wait) return tooMany(res, wait, 'Hiciste muchas donaciones seguidas. Esperá un rato e intentá de nuevo.');
 
     const project = await db.get('SELECT id, ngo_id, titulo, status FROM projects WHERE id=$1', [projectId.trim()]);
     if (!project || project.status !== 'active') {

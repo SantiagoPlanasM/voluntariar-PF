@@ -10,6 +10,7 @@ describe('notificationHref', () => {
   });
   it('si alguien se da de baja, también: ahí la ONG ve a quiénes puede aceptar', () => {
     expect(notificationHref(n('enrollment_cancelled', { project_id: 'p1', user_id: 'u1' }))).toBe('/ngo/dashboard/project/p1');
+    expect(notificationHref(n('enrollment_cancelled', { project_id: 'p1' }))).toBe('/ngo/dashboard/project/p1');   // borró su cuenta
   });
   it('una donación recibida lleva al voluntariado que la recibió', () => {
     expect(notificationHref(n('donation_received', { project_id: 'p2', donation_id: 'd1' }))).toBe('/ngo/dashboard/project/p2');
@@ -32,6 +33,9 @@ describe('notificationHref', () => {
     expect(notificationHref(n('project_cancelled', { project_id: 'p1', ngo_id: 'n1' }))).toBe('/participation');
     expect(notificationHref(n('project_reactivated', { project_id: 'p1', ngo_id: 'n1' }))).toBe('/project/p1');
     expect(notificationHref(n('project_reactivated', {}))).toBeNull();
+  });
+  it('si la ONG borró su cuenta no queda ni la postulación: lleva a buscar otro', () => {
+    expect(notificationHref(n('project_cancelled', {}))).toBe('/explore');
   });
   it('un seguidor nuevo lleva a su perfil', () => {
     expect(notificationHref(n('new_follower', { follower_id: 'u9' }))).toBe('/volunteer/u9');

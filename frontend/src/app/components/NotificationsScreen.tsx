@@ -19,10 +19,10 @@ export const KIND: Record<string, { icon: typeof Bell; badge: string }> = {
   enrollment_approved: { icon: Check,    badge: 'bg-people text-white' },
   enrollment_rejected: { icon: X,        badge: 'bg-ink-muted text-on-ink' },
   new_enrollment:      { icon: UserPlus, badge: 'bg-ink text-on-ink' },
-  enrollment_cancelled: { icon: UserMinus, badge: 'bg-ink-muted text-on-ink' },   // a la ONG: alguien se bajó
+  enrollment_cancelled: { icon: UserMinus, badge: 'bg-ink-muted text-on-ink' },   // a la ONG: alguien se bajó o borró su cuenta
   new_follower:        { icon: UserPlus, badge: 'bg-ink text-on-ink' },
   new_project:         { icon: Bell,     badge: 'bg-ink text-on-ink' },
-  // Al inscripto: la ONG canceló el voluntariado, o lo volvió a activar.
+  // Al inscripto: la ONG canceló el voluntariado (o borró su cuenta), o lo volvió a activar.
   project_cancelled:   { icon: CalendarX,     badge: 'bg-ink-muted text-on-ink' },
   project_reactivated: { icon: CalendarCheck, badge: 'bg-ink text-on-ink' },
   // §271: entrevistas (§261) y acuerdo de patrocinio (§264). El acuerdo cerrado, el equipo y la ONG validada van en
@@ -76,8 +76,9 @@ export function notificationHref(n: Pick<AppNotification, 'type' | 'data'>, role
     case 'interview_scheduled':  // al voluntario: la entrevista se ve en sus postulaciones (§261)
     case 'interview_rescheduled':
     case 'interview_cancelled':
-    case 'project_cancelled':    // el voluntariado ya no está publicado: a sus postulaciones
       return '/participation';
+    case 'project_cancelled':    // a sus postulaciones; sin id, la ONG borró su cuenta y no queda nada: a buscar otro
+      return project ? '/participation' : '/explore';
     case 'sponsorship_message':  // a la otra parte del acuerdo de patrocinio (§264): al acuerdo
     case 'sponsorship_accepted_by_other':
     case 'sponsorship_closed':

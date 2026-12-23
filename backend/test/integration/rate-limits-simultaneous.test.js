@@ -14,7 +14,7 @@ const CUIT = '30-71234567-1';   // dígito verificador correcto
 
 describe('Topes de intentos con pedidos simultáneos', () => {
   let server, db, maria, juan, ngo;
-  let uploads = 0, mails = 0, beforePdf = async () => {};
+  let uploads = 0, mails = 0, beforeUpload = async () => {};
 
   const call = (path, { method = 'POST', token, json, form } = {}) => fetch(`${server.baseUrl}${path}`, {
     method,
@@ -38,9 +38,10 @@ describe('Topes de intentos con pedidos simultáneos', () => {
     mock.method(storage, 'isConfigured', () => true);
     mock.method(storage, 'uploadImage', async () => {
       uploads += 1;
+      await beforeUpload();
       return { url: `https://res.cloudinary.com/demo/image/upload/v1/test/f-${uploads}.jpg`, publicId: `test/f-${uploads}`, width: 800, height: 800 };
     });
-    mock.method(storage, 'uploadPdf', async () => { uploads += 1; await beforePdf(); return { publicId: `test/p-${uploads}` }; });
+    mock.method(storage, 'uploadPdf', async () => { uploads += 1; await beforeUpload(); return { publicId: `test/p-${uploads}` }; });
     mock.method(storage, 'deleteImage', async () => true);
     mock.method(storage, 'deletePdf', async () => true);
     mock.method(require('../../src/lib/email'), 'sendEmail', async () => { mails += 1; return { ok: true }; });
@@ -48,7 +49,21 @@ describe('Topes de intentos con pedidos simultáneos', () => {
     assert.ok(maria && juan && ngo);
   });
   after(async () => { mock.restoreAll(); if (server) await server.close(); });
-  beforeEach(() => { uploads = 0; mails = 0; });
+  beforeEach(() => { uploads = 0; mails = 0; beforeUpload = async () => {}; });
+
+  /** Las subidas esperan a que los `n` pedidos hayan pasado por el tope: si no, el primero que guarda cambia la respuesta de los
+   *  que faltan. Devuelve `send` envuelta: un 429 también llegó. */
+  function uploadsWaitFor(n, send) {
+    let open, arrived = 0;
+    const gate = new Promise((resolve) => { open = resolve; });
+    const arrive = () => { arrived += 1; if (arrived === n) open(); };
+    beforeUpload = async () => { arrive(); await gate; };
+    return async () => {
+      const r = await send();
+      if (r.status === 429) arrive();
+      return r;
+    };
+  }
 
   test('ingreso: 10 claves equivocadas por cuenta, y las demás ni se comparan', async () => {
     const compare = mock.method(bcrypt, 'compare');
@@ -113,22 +128,35 @@ describe('Topes de intentos con pedidos simultáneos', () => {
 
   test('validación de la ONG: 10 envíos por hora', async () => {
     await db.run('DELETE FROM ngo_validaciones');
-    // Las subidas esperan a que los 14 hayan pasado por el tope: si no, el primero que guarda cambia la respuesta de los que faltan.
-    let open, arrived = 0;
-    const gate = new Promise((resolve) => { open = resolve; });
-    const arrive = () => { arrived += 1; if (arrived === 14) open(); };
-    beforePdf = async () => { arrive(); await gate; };
-    const send = async () => {
+    const send = uploadsWaitFor(14, () => {
       const f = fileForm('statute', PDF, 'application/pdf');
       f.append('registration', new Blob([PDF], { type: 'application/pdf' }), 'constancia');
       f.append('cuit', CUIT);
       f.append('legal_type', 'civil_association');
-      const r = await call('/api/ngos/me/validacion', { token: ngo, form: f });
-      if (r.status === 429) arrive();
-      return r;
-    };
+      return call('/api/ngos/me/validacion', { token: ngo, form: f });
+    });
     assert.deepEqual(await together(14, send), { 201: 1, 409: 9, 429: 4 });
     assert.equal(uploads, 20, 'dos archivos por envío');
+  });
+
+  test('Momentos: 10 por hora por cuenta, y lo que no se acepta no cuenta', async () => {
+    const TOO_MANY = 'Publicaste demasiadas veces seguidas. Esperá un rato e intentá de nuevo.';
+    const publish = (token, project, data = JPEG) => {
+      const f = fileForm('photos', data, 'image/jpeg');
+      f.append('project_id', project);
+      return call('/api/posts', { token, form: f });
+    };
+    const saved = async () => Number((await db.get(`SELECT COUNT(*) AS n FROM posts WHERE user_id='user-vol-1'`)).n);
+    for (let i = 0; i < 3; i++) assert.deepEqual([(await publish(maria, 'no-existe')).status, (await publish(maria, 'proj-1', PDF)).status], [404, 400]);
+    assert.deepEqual(await together(14, uploadsWaitFor(14, () => publish(maria, 'proj-1'))), { 201: 10, 429: 4 });
+    assert.deepEqual([uploads, await saved()], [10, 10], 'las otras cuatro no subieron ni guardaron nada');
+    assert.equal((await publish(maria, 'proj-1')).body.error, TOO_MANY);
+    // Reiniciar el servidor pone este tope en cero: siguen contando las guardadas.
+    require('../../src/routes/posts').postLimiter.reset('user-vol-1');
+    const r = await publish(maria, 'proj-1');
+    assert.deepEqual([r.status, r.body.error, await saved()], [429, TOO_MANY, 10]);
+    beforeUpload = async () => {};
+    assert.equal((await publish(juan, 'proj-3')).status, 201, 'el tope es de cada cuenta');
   });
 
   // Cuentan también las que no encuentran a nadie; un mail mal escrito (400), no.
@@ -162,6 +190,19 @@ describe('Topes de intentos con pedidos simultáneos', () => {
     assert.equal((await send('Uno más')).body.error, 'Mandaste muchos mensajes seguidos. Esperá un momento e intentá de nuevo.');
     assert.equal(Number((await db.get(`SELECT COUNT(*) AS n FROM messages WHERE body LIKE 'Mensaje número%'`)).n), 60);
     assert.equal((await send('Desde otra cuenta', maria)).status, 201);
+  });
+
+  test('mensajes de un acuerdo: 60 por minuto por cuenta; los que no se aceptan no cuentan', async () => {
+    const company = (await login('admin@techcorp.com')).body.token;
+    const { id } = await db.get(`SELECT id FROM empresas WHERE user_id='user-comp-1'`);
+    await db.run(`INSERT INTO empresa_voluntariados (empresa_id, project_id, estado) VALUES ($1,'proj-5','propuesto')
+      ON CONFLICT (empresa_id, project_id) DO UPDATE SET estado='propuesto'`, [id]);
+    const send = (body, token = company) => call(`/api/patrocinios/${id}/proj-5/mensajes`, { token, json: { body } });
+    for (let i = 0; i < 3; i++) assert.equal((await send(' ')).status, 400);
+    assert.deepEqual(await together(65, (i) => send(`Del acuerdo ${i}`)), { 201: 60, 429: 5 });
+    assert.equal((await send('Uno más')).body.error, 'Mandaste muchos mensajes seguidos. Esperá un momento e intentá de nuevo.');
+    assert.equal(Number((await db.get(`SELECT COUNT(*) AS n FROM patrocinio_mensajes WHERE cuerpo LIKE 'Del acuerdo%'`)).n), 60);
+    assert.equal((await send('De la otra parte', ngo)).status, 201);
   });
 
   test('pedir el link para borrar la cuenta: 3 por hora', async () => {

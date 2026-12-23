@@ -4,7 +4,7 @@ const db = require('../db');
 const { requireAuth, optionalAuth, requireRole } = require('../middleware/auth');
 const { randomUUID } = require('node:crypto');
 const { toMillis, isIsoDate } = require('../lib/time');
-const { checkText, firstError, clampInt, toStrictInt, moneyError } = require('../lib/inputs');
+const { checkText, firstError, clampInt, toStrictInt, moneyError, fitsReal } = require('../lib/inputs');
 const { hasBadWord } = require('../lib/badWords');
 const { createLimiter, take } = require('../lib/rateLimit');
 const { tooMany } = require('../lib/authCommon');
@@ -56,12 +56,14 @@ function validateKpi({ nombre, descripcion, valor, tipo_valor, unidad, fecha }) 
   );
   if (err) return err;
   if (tipo_valor !== undefined && tipo_valor !== null && !KPI_TIPOS.includes(tipo_valor)) return 'Tipo de KPI inválido';
-  if (valor !== undefined && valor !== null && valor !== '' && !Number.isFinite(Number(valor))) return 'El valor tiene que ser un número';
+  const n = kpiValor(valor);
+  if (n !== null && !Number.isFinite(n)) return 'El valor tiene que ser un número';
+  if (n !== null && !fitsReal(n)) return 'El valor es demasiado grande o tiene demasiados decimales';
   // Antes se guardaba cualquier texto (§102). Vacía o ausente = sin fecha.
   if (fecha !== undefined && fecha !== null && fecha !== '' && !isIsoDate(fecha)) return 'La fecha tiene que tener el formato AAAA-MM-DD';
   return null;
 }
-// null/''/ausente → null; si no, el número (ya validado).
+// null/''/ausente → null; si no, el número (validateKpi mira que lo sea y que entre en la base).
 const kpiValor = (valor) => (valor === undefined || valor === null || valor === '' ? null : Number(valor));
 
 // Columnas de un KPI que devuelve la API (todas las de hoy, pero elegidas: regla 8, REVISION B21).
@@ -159,8 +161,8 @@ function parseCoord(value, label, lim) {
   // Number('  ') es 0: un texto en blanco no es una coordenada.
   const n = typeof value === 'number' || (typeof value === 'string' && value.trim() !== '') ? Number(value) : Number.NaN;
   // NaN e ±Infinity no pasan el rango (NaN >= x es false), así que no hace falta Number.isFinite.
-  return n >= -lim && n <= lim
-    ? { value: n } : { error: `${label} tiene que ser un número entre -${lim} y ${lim}` };
+  if (!(n >= -lim && n <= lim)) return { error: `${label} tiene que ser un número entre -${lim} y ${lim}` };
+  return fitsReal(n) ? { value: n } : { error: `${label} tiene demasiados decimales` };
 }
 const parseLat = (v) => parseCoord(v, 'La latitud', 90);
 const parseLng = (v) => parseCoord(v, 'La longitud', 180);
@@ -346,6 +348,8 @@ async function loadAssoc(q, projectId) {
 router.get('/', optionalAuth, async (req, res) => {
   try {
     const { category, type, status, search, modality, modalidad, sort = 'featured' } = req.query;
+    // Repetido (`?search=a&search=b`) llega como lista, y `?search[x]=1` como objeto. En los demás filtros eso no coincide con nada.
+    if (search !== undefined && typeof search !== 'string') return res.status(400).json({ error: 'La búsqueda tiene que ser un solo texto' });
     // Paginación (deuda conocida, §96): antes limit/offset iban con parseInt directo al SQL (`limit=abc` → LIMIT NaN,
     // 500 en Postgres) y sin tope. 500 es lo máximo que pide hoy el frontend (CompanyOwnProfile y Explore, §119).
     const limit = clampInt(req.query.limit, 20, 1, 500);

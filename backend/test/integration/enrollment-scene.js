@@ -16,11 +16,11 @@ function enrollmentScene(server, db) {
   }
   const login = async (email) => (await call('POST', '/api/auth/login', { email, password: 'Password1' })).body.token;
 
-  /** Un voluntariado de Sustentando (ngo-1), sin postulaciones. */
-  async function project({ title = 'Merienda del sábado', status = 'active', cupos = 10 } = {}) {
+  /** Un voluntariado de la ONG `ngo` (por defecto Sustentando), sin postulaciones. */
+  async function project({ title = 'Merienda del sábado', status = 'active', cupos = 10, ngo = 'ngo-1' } = {}) {
     const id = randomUUID();
     await db.run(`INSERT INTO projects (id, ngo_id, titulo, descripcion, ubicacion, duracion, cupos, cupos_ocupados, status)
-      VALUES ($1,'ngo-1',$2,'Preparamos la merienda','Córdoba','1 jornada',$3,0,$4)`, [id, title, cupos, status]);
+      VALUES ($1,$5,$2,'Preparamos la merienda','Córdoba','1 jornada',$3,0,$4)`, [id, title, cupos, status, ngo]);
     return id;
   }
   /** Una persona nueva con su postulación en ese estado. */

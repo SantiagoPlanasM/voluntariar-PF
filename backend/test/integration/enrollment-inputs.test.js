@@ -97,13 +97,14 @@ describe('Postularse y gestionar una postulación: datos de entrada', () => {
     }
   });
 
-  test('hasta 30 postulaciones por hora y por cuenta, también si llegan juntas; lo mal armado no cuenta', async () => {
+  test('hasta 30 postulaciones por hora y por cuenta, también si llegan juntas; lo mal armado no cuenta, un voluntariado que no existe sí', async () => {
     const { enrollmentLimiter } = require('../../src/routes/enrollments');
     enrollmentLimiter.reset('user-vol-2');
     for (let i = 0; i < 5; i += 1) assert.equal((await enroll({ project_id: projectId, message: {} }, juan)).status, 400);
-    const ids = await Promise.all(Array.from({ length: 34 }, () => scene.project()));
+    assert.equal((await enroll({ project_id: 'no-existe' }, juan)).status, 404);
+    const ids = await Promise.all(Array.from({ length: 33 }, () => scene.project()));
     const all = await Promise.all(ids.map((project_id) => enroll({ project_id }, juan)));
-    assert.deepEqual([201, 429].map((s) => all.filter((r) => r.status === s).length), [30, 4], JSON.stringify(all.map((r) => r.status)));
+    assert.deepEqual([201, 429].map((s) => all.filter((r) => r.status === s).length), [29, 4], JSON.stringify(all.map((r) => r.status)));
     assert.equal(all.find((r) => r.status === 429).body.error, 'Te postulaste a muchos voluntariados seguidos. Esperá un rato e intentá de nuevo.');
     const raw = await fetch(`${server.baseUrl}/api/enrollments`, { method: 'POST', body: JSON.stringify({ project_id: ids[0] }),
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${juan}` } });

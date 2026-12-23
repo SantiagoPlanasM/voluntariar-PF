@@ -51,6 +51,10 @@ function moneyError(n, { label, invalid, zero = false }) {
   return n > MAX_MONEY ? `${label} puede ser hasta 1.000.000.000` : null;
 }
 
+/** Si una columna REAL puede guardar el número. Lo que se pasa de grande (1e39) o de chico (1e-50: sin ser 0, quedaría
+ *  en 0) hace fallar la consulta. `Math.fround` da lo mismo que guardaría la base. */
+const fitsReal = (n) => Number.isFinite(Math.fround(n)) && (n === 0 || Math.fround(n) !== 0);
+
 /** El primer error de una lista de chequeos, o null. */
 const firstError = (...errors) => errors.find(Boolean) || null;
 
@@ -72,4 +76,4 @@ function parsePhone(value) {
   return { value: phone };
 }
 
-module.exports = { checkText, firstError, orKeep, clampInt, toStrictInt, moneyError, parsePhone };
+module.exports = { checkText, firstError, orKeep, clampInt, toStrictInt, moneyError, fitsReal, parsePhone };

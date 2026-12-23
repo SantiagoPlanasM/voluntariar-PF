@@ -52,7 +52,10 @@ describe('Publicaciones (Momentos)', () => {
 
   after(async () => { mock.restoreAll(); if (server) await server.close(); });
 
-  beforeEach(() => { uploaded = []; deleted = []; failUploadAt = null; failDelete = false; configured = true; });
+  beforeEach(() => {
+    uploaded = []; deleted = []; failUploadAt = null; failDelete = false; configured = true;
+    require('../../src/routes/posts').postLimiter.reset(maria.id);   // publica, y borra, más de 10 veces en este archivo
+  });
 
   // ── helpers ──────────────────────────────────────────────────────────────
   const call = (path, { token, method = 'GET', body } = {}) =>

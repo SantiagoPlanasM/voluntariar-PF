@@ -50,6 +50,10 @@ describe('Proyectos: enteros, coordenadas, largos y modalidad estrictos (alta y 
   const HORAS_INT = /^Las horas semanales tienen que ser un número entero$/;
   const LAT = /^La latitud tiene que ser un número entre -90 y 90$/;
   const LNG = /^La longitud tiene que ser un número entre -180 y 180$/;
+  // Está en el rango, pero la columna no lo puede guardar: daba 500.
+  const TINY = [1e-50, '-1e-50'];
+  const LAT_TINY = /^La latitud tiene demasiados decimales$/;
+  const LNG_TINY = /^La longitud tiene demasiados decimales$/;
   const MOD = /^Modalidad inválida: tiene que ser presencial, remoto o hibrido$/;
 
   const NOT_INT = [3.7, '3.7', '5 personas', [5], '1e21', true, {}, ' 5', '0x10'];
@@ -106,6 +110,10 @@ describe('Proyectos: enteros, coordenadas, largos y modalidad estrictos (alta y 
         await createRejected({ latitude: -31, longitude: v }, LNG, `longitude ${JSON.stringify(v)}`);
         await createRejected({ latitud: -31, longitud: v }, LNG, `longitud ${JSON.stringify(v)}`);
       }
+      for (const v of TINY) {
+        await createRejected({ latitude: v, longitude: -64 }, LAT_TINY, `latitude ${v}`);
+        await createRejected({ latitude: -31, longitude: v }, LNG_TINY, `longitude ${v}`);
+      }
     });
 
     test('textos más largos que el máximo', async () => {
@@ -134,6 +142,8 @@ describe('Proyectos: enteros, coordenadas, largos y modalidad estrictos (alta y 
       assert.deepEqual([ext.body.project.latitude, ext.body.project.longitude], [90, -180]);
       const ext2 = await create({ latitude: -90, longitude: 180 });
       assert.deepEqual([ext2.body.project.latitude, ext2.body.project.longitude], [-90, 180]);
+      const zero = await create({ latitude: 0, longitude: '0' });
+      assert.deepEqual([zero.body.project?.latitude, zero.body.project?.longitude], [0, 0], '0 es una coordenada');
       for (const over of [{ latitude: null, longitude: null }, { latitude: '', longitude: '' }, {}]) {
         const s = await create(over);
         assert.equal(s.status, 201, JSON.stringify(over));
@@ -169,6 +179,10 @@ describe('Proyectos: enteros, coordenadas, largos y modalidad estrictos (alta y 
       for (const v of [...BAD_COORDS, 181, -181]) {
         await putRejected({ longitude: v }, LNG, `longitude ${JSON.stringify(v)}`);
         await putRejected({ longitud: v }, LNG, `longitud ${JSON.stringify(v)}`);
+      }
+      for (const v of TINY) {
+        await putRejected({ latitude: v }, LAT_TINY, `latitude ${v}`);
+        await putRejected({ longitude: v }, LNG_TINY, `longitude ${v}`);
       }
     });
 

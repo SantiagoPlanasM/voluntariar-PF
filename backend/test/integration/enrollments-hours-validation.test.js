@@ -37,7 +37,7 @@ describe('PATCH /api/enrollments/:id/horas: validación', () => {
     if (server) await server.close();
   });
 
-  for (const [label, send] of [
+  for (const [label, send, error = 'Las horas tienen que ser un número entre 0 y 10000'] of [
     ['"1e400" (string)', () => patch('1e400')],
     ['1e400 crudo en el JSON (Infinity)', () => patchRaw('{"horas":1e400}')],
     ['"12abc"', () => patch('12abc')],
@@ -46,11 +46,12 @@ describe('PATCH /api/enrollments/:id/horas: validación', () => {
     ['"" (vacío)', () => patch('')],
     ['null', () => patch(null)],
     ['un array', () => patch([5])],
+    // Está entre 0 y el tope, pero la columna no lo puede guardar: daba 500.
+    ['1e-50', () => patch(1e-50), 'Las horas tienen demasiados decimales'],
   ]) {
     test(`${label} → 400 y no cambia las horas`, async () => {
       const r = await send();
-      assert.equal(r.status, 400);
-      assert.equal(typeof r.body.error, 'string');
+      assert.deepEqual([r.status, r.body.error], [400, error]);
       assert.equal(Number(await stored()), 3);
     });
   }
