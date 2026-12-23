@@ -373,6 +373,8 @@ describe('Cupos por rol (§360)', () => {
       const mine = page.body.enrollments.find((x) => x.id === e);
       assert.equal(mine.role_id, cho);
       assert.equal(mine.role_name, 'Chofer');
+      const inDetail = (await call(`/api/enrollments/project/${p.id}`, { token: ngo1 })).body.enrollments.find((x) => x.id === e);
+      assert.deepEqual([inDetail.role_id, inDetail.role_name], [cho, 'Chofer']);
       const proj = page.body.projects.find((x) => x.id === p.id);
       assert.equal(proj.accepts_when_full, false);
       assert.deepEqual(proj.roles.map((x) => [x.name, x.slots, x.filled]).sort(), [['Chofer', 1, 0], ['Cocinero', 1, 0]]);

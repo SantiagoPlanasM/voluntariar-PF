@@ -766,8 +766,8 @@ Una hoja inferior al 85% de la pantalla:
 5. Botón verde fijo: "Postularme".
 
 Después: un aviso "¡Listo! Te avisamos cuando **Verde Futuro** responda", y el voluntariado aparece
-en Mis voluntariados → Postulaciones. La respuesta de la ONG llega como notificación y como
-mensaje en el chat.
+en Mis voluntariados → Postulaciones. La respuesta de la ONG llega como notificación y por
+email.
 
 > Los cupos por rol ya se guardan (`project_roles.cantidad`), pero la inscripción no registra qué
 > rol eligió la persona ni cuántos lugares de cada rol quedan. Hasta agregarlo en el backend, el paso
@@ -1259,8 +1259,11 @@ izquierda del título (en el acuerdo y el historial, "Volver" es texto con flech
   - Una tarjeta por postulación: casilla, avatar de 40px, nombre (enlace al perfil) con el estado,
     voluntariado y hace cuánto, mensaje en dos renglones como máximo, teléfono y entrevista si la
     hay. Abajo, acciones chicas de 36px: "Aprobar" (primario; también en una rechazada), "Rechazar",
-    "Ver CV" y "Entrevista" (texto). La elegida lleva borde `ink`. Si el voluntariado está cancelado, en lugar de "Aprobar",
-    el rol y "Entrevista" va una línea que dice por qué.
+    "Ver CV" y "Entrevista" (texto; solo si se puede agendar o ya hay una para ver). La elegida lleva borde `ink`. Si el voluntariado está cancelado, en lugar de "Aprobar",
+    el rol y "Entrevista" va una línea que dice por qué. Si no hay lugar, "Aprobar" queda deshabilitado, con
+    "Rol completo" o "Voluntariado completo" (`critical`) y "Sumar un cupo" al lado; en una rechazada, solo el
+    motivo, en `ink-soft`.
+  - El resumen de lo decidido va en `people-text`; si no cambió ninguna, en `ink`.
   - "Elegir todas" y "Mostrando N de M" encima de la lista; de a 50, con "Mostrar más".
   - Con alguna elegida aparece una barra flotante abajo (sobre la barra inferior en el celular,
     centrada de 640px en escritorio) con "N elegidas", "Aprobar N", "Rechazar N" (`danger`) y
@@ -1270,7 +1273,8 @@ izquierda del título (en el acuerdo y el historial, "Volver" es texto con flech
   bloque `surface-soft` con la fecha y la hora, los enlaces "Agregar a Google Calendar" y "Descargar
   .ics" (en `ink`, subrayados) y acciones chicas de 32px: "Reprogramar", "Cancelar entrevista" (texto
   `critical`) y "Marcar realizada". El formulario (fecha, hora, link de la videollamada o lugar, y
-  una nota) va en una grilla de dos columnas. Con el voluntariado cancelado no se agenda ni se reprograma.
+  una nota) lleva la etiqueta de cada campo a la vista y va en dos columnas desde 640px, de a uno en el
+  celular. Lo que falta se marca todo junto: borde `critical` y el mensaje debajo. Con el voluntariado cancelado no se agenda ni se reprograma.
 - **Acuerdo de patrocinio** (`/ngo/patrocinios/:empresaId/:projectId`, igual para la empresa):
   hasta 1100px. Desde 1024px, dos columnas: los puntos a la izquierda y una de 360px con la
   aceptación y la charla.

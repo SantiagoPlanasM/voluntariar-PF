@@ -114,7 +114,8 @@ describe('MyParticipation: pestañas', () => {
     fireEvent.click(pestaña(/Postulaciones/));
     for (const t of ['Proyecto 1', 'Proyecto 2', 'Proyecto 3', 'Proyecto 4']) expect(within(panel()).getByText(t)).toBeInTheDocument();
     expect(within(panel()).queryByText('Proyecto 5')).not.toBeInTheDocument();
-    expect(within(panel()).getByText(/Las ONG suelen responder en pocos días/)).toBeInTheDocument();
+    // "Mensajes" es el chat, y ahí no llega nada: lo que sale es una notificación y un email.
+    expect(within(panel()).getByText('Las ONG suelen responder en pocos días. Te avisamos por notificación y por email.')).toBeInTheDocument();
     // Seguidos: la grilla de voluntariados
     fireEvent.click(pestaña(/Seguidos/));
     expect(within(panel()).getByText('Comedor del barrio')).toBeInTheDocument();

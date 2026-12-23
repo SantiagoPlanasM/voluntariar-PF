@@ -606,8 +606,8 @@ const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** Valida fecha, hora, link, lugar y nota del body. Devuelve { error } o { value } (textos vacíos → null). */
 function parseInterview({ date, time, link, place, note }) {
-  if (!isIsoDate(date)) return { error: 'La fecha tiene que ser AAAA-MM-DD' };
-  if (typeof time !== 'string' || !TIME_RE.test(time)) return { error: 'La hora tiene que ser HH:MM' };
+  if (!isIsoDate(date)) return { error: 'Elegí la fecha de la entrevista' };
+  if (typeof time !== 'string' || !TIME_RE.test(time)) return { error: 'Elegí la hora de la entrevista' };
   if (Date.parse(`${date}T${time}:00-03:00`) <= Date.now()) return { error: 'La entrevista tiene que ser en el futuro' };
   const error = firstError(
     checkText(link, { label: 'El link', max: 500 }),

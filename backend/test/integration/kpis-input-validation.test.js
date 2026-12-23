@@ -42,12 +42,12 @@ describe('KPIs: datos inválidos → 400, no 500', () => {
     // F3 (decisión del usuario, §90): 'texto' ya no se acepta al crear ni al editar (valor es numérico).
     ['tipo texto', { nombre: 'Ok', tipo_valor: 'texto' }, 'Tipo de KPI inválido'],
     // fecha (§102): 'AAAA-MM-DD' y una fecha que exista; antes se guardaba cualquier texto.
-    ['fecha en texto libre', { nombre: 'Ok', fecha: 'ayer' }, 'La fecha tiene que tener el formato AAAA-MM-DD'],
-    ['fecha con otro formato', { nombre: 'Ok', fecha: '01/10/2026' }, 'La fecha tiene que tener el formato AAAA-MM-DD'],
-    ['fecha que no existe', { nombre: 'Ok', fecha: '2026-02-30' }, 'La fecha tiene que tener el formato AAAA-MM-DD'],
-    ['mes 13', { nombre: 'Ok', fecha: '2026-13-01' }, 'La fecha tiene que tener el formato AAAA-MM-DD'],
-    ['fecha con un dígito de más', { nombre: 'Ok', fecha: '2026-10-012' }, 'La fecha tiene que tener el formato AAAA-MM-DD'],
-    ['fecha que no es texto', { nombre: 'Ok', fecha: 20261001 }, 'La fecha tiene que tener el formato AAAA-MM-DD'],
+    ['fecha en texto libre', { nombre: 'Ok', fecha: 'ayer' }, 'La fecha tiene que ser una fecha válida'],
+    ['fecha con otro formato', { nombre: 'Ok', fecha: '01/10/2026' }, 'La fecha tiene que ser una fecha válida'],
+    ['fecha que no existe', { nombre: 'Ok', fecha: '2026-02-30' }, 'La fecha tiene que ser una fecha válida'],
+    ['mes 13', { nombre: 'Ok', fecha: '2026-13-01' }, 'La fecha tiene que ser una fecha válida'],
+    ['fecha con un dígito de más', { nombre: 'Ok', fecha: '2026-10-012' }, 'La fecha tiene que ser una fecha válida'],
+    ['fecha que no es texto', { nombre: 'Ok', fecha: 20261001 }, 'La fecha tiene que ser una fecha válida'],
     ['valor no numérico', { nombre: 'Ok', valor: 'mucho' }, 'El valor tiene que ser un número'],
     ['valor infinito', { nombre: 'Ok', valor: '1e400' }, 'El valor tiene que ser un número'],
     ['valor con basura al final', { nombre: 'Ok', valor: '12abc' }, 'El valor tiene que ser un número'],

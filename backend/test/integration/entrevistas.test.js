@@ -118,10 +118,10 @@ describe('Entrevistas: agendar', () => {
   test('valida fecha, hora, que sea futura, link o lugar, el link https y los largos (400, sin crear nada)', async () => {
     const e = await postulacion(juan);
     const casos = [
-      [{ ...VALIDA, date: '10/03/2030' }, 'La fecha tiene que ser AAAA-MM-DD'],
-      [{ ...VALIDA, date: '2030-02-30' }, 'La fecha tiene que ser AAAA-MM-DD'],
-      [{ ...VALIDA, time: '25:00' }, 'La hora tiene que ser HH:MM'],
-      [{ ...VALIDA, time: '9:00' }, 'La hora tiene que ser HH:MM'],
+      [{ ...VALIDA, date: '10/03/2030' }, 'Elegí la fecha de la entrevista'],
+      [{ ...VALIDA, date: '2030-02-30' }, 'Elegí la fecha de la entrevista'],
+      [{ ...VALIDA, time: '25:00' }, 'Elegí la hora de la entrevista'],
+      [{ ...VALIDA, time: '9:00' }, 'Elegí la hora de la entrevista'],
       [{ ...VALIDA, date: '2020-01-01' }, 'La entrevista tiene que ser en el futuro'],
       [{ date: VALIDA.date, time: VALIDA.time }, 'Indicá un link o un lugar para la entrevista'],
       [{ ...VALIDA, link: 'http://meet.google.com/x' }, 'El link tiene que empezar con https://'],

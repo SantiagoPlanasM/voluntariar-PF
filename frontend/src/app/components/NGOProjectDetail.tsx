@@ -292,6 +292,7 @@ export function NGOProjectDetail({ team = false }: { team?: boolean } = {}) {
                           </button>
                         </div>
                       </div>
+                      {!!project.roles?.length && <p className="text-[13px] font-semibold text-ink-soft">Rol: {e.role_name ?? 'Donde haga falta'}</p>}
                       <p className="text-[13px] text-ink-muted break-all">{e.volunteer_email}</p>
                       <EnrollmentPhone phone={e.phone} name={e.volunteer_name} />
                       {e.message && <p className="text-[13px] text-ink-soft mt-1 break-words">"{e.message}"</p>}

@@ -1,10 +1,10 @@
 // src/app/components/NGOProjectDetailInterview.test.tsx — entrevistas desde el panel de la ONG (§262, PLAN_ENTREVISTAS.md).
 //
 // Criterio: en una postulación PENDIENTE sin entrevista programada, "Agendar entrevista" abre un formulario (fecha,
-// hora, link, lugar, nota) que manda solo lo cargado y, al guardar, la fila muestra la entrevista; si el backend la
-// rechaza, se ve su mensaje y el formulario sigue abierto. Con una programada: el resumen, "Reprogramar" (formulario
-// precargado, manda los cambios por el PATCH), "Cancelar entrevista" (con confirmación) y "Marcar realizada" solo si
-// ya pasó. Una postulación aprobada o rechazada no ofrece agendar.
+// hora, link, lugar, nota, cada uno con su etiqueta) que manda solo lo cargado y, al guardar, la fila muestra la entrevista;
+// lo que falta se marca todo junto, sin mandar nada; si el backend la rechaza, se ve su mensaje y el formulario sigue abierto.
+// Con una programada: el resumen, "Reprogramar" (formulario precargado, manda los cambios por el PATCH), "Cancelar entrevista"
+// (con confirmación) y "Marcar realizada" solo si ya pasó. Una postulación aprobada o rechazada no ofrece agendar.
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router';
@@ -102,6 +102,50 @@ describe('Panel de la ONG: agendar una entrevista', () => {
     expect(screen.queryByRole('button', { name: 'Guardar entrevista' })).not.toBeInTheDocument();
   });
 
+  const alerts = () => within(fila()).queryAllByRole('alert').map((a) => a.textContent);
+  const WHERE = 'Indicá un link o un lugar para la entrevista';
+
+  test('"Guardar" sin completar marca todo lo que falta, no manda nada y va al primero; lo que se completa se desmarca', async () => {
+    const schedule = vi.spyOn(api.enrollments, 'scheduleInterview').mockResolvedValue({ interview: interview({ link: null, place: 'Sede' }) });
+    mount(enrollment());
+    fireEvent.click(await screen.findByRole('button', { name: 'Agendar entrevista' }));
+    expect(alerts()).toEqual([]);
+    fill('Link de la videollamada', '   ');   // en blanco es lo mismo que vacío
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar entrevista' }));
+
+    expect(alerts()).toEqual(['Elegí la fecha de la entrevista', 'Elegí la hora de la entrevista', WHERE]);
+    for (const [label, why] of [['Fecha de la entrevista', 'Elegí la fecha de la entrevista'], ['Hora de la entrevista', 'Elegí la hora de la entrevista'],
+      ['Link de la videollamada', WHERE], ['Lugar de la entrevista', WHERE]]) {
+      expect(screen.getByLabelText(label)).toBeInvalid();
+      expect(screen.getByLabelText(label)).toHaveAccessibleDescription(why);
+    }
+    expect(screen.getByLabelText('Nota (opcional)')).toBeValid();
+    expect(screen.getByLabelText('Fecha de la entrevista')).toHaveFocus();
+    expect(schedule).not.toHaveBeenCalled();
+
+    fill('Fecha de la entrevista', '2030-03-10');
+    fill('Hora de la entrevista', '18:00');
+    expect(alerts()).toEqual([WHERE]);
+    fill('Lugar de la entrevista', 'Sede');   // con uno de los dos alcanza
+    expect(alerts()).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar entrevista' }));
+    await waitFor(() => expect(schedule).toHaveBeenCalledWith('enr-1', { date: '2030-03-10', time: '18:00', place: 'Sede' }));
+  });
+
+  test('cada campo tiene su etiqueta a la vista; al cancelar y volver a abrir, arranca vacío y sin marcas', async () => {
+    mount(enrollment());
+    fireEvent.click(await screen.findByRole('button', { name: 'Agendar entrevista' }));
+    expect([...fila().querySelectorAll('label')].map((l) => l.textContent)).toEqual([
+      'Fecha de la entrevista', 'Hora de la entrevista', 'Link de la videollamada', 'Lugar de la entrevista', 'Nota (opcional)']);
+    fill('Lugar de la entrevista', 'Sede');
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar entrevista' }));
+    expect(alerts()).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Agendar entrevista' }));
+    expect(screen.getByLabelText('Lugar de la entrevista')).toHaveValue('');
+    expect(alerts()).toEqual([]);
+  });
+
   test('si el backend la rechaza, se ve su mensaje y el formulario sigue abierto', async () => {
     vi.spyOn(api.enrollments, 'scheduleInterview').mockRejectedValue(new ApiError('La entrevista tiene que ser en el futuro', 400));
     mount(enrollment());
@@ -112,6 +156,7 @@ describe('Panel de la ONG: agendar una entrevista', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Guardar entrevista' }));
     expect(await within(fila()).findByRole('alert')).toHaveTextContent('La entrevista tiene que ser en el futuro');
     expect(screen.getByRole('button', { name: 'Guardar entrevista' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Lugar de la entrevista')).toHaveValue('Sede');   // no se pierde lo escrito
   });
 
   test('aprobada sin entrevista: no hay sección de entrevista', async () => {
