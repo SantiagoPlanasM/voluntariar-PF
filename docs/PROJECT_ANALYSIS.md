@@ -50,6 +50,7 @@
 - **Los tests nunca van a producción:** usan la base `voluntariar_test`, que se crea sola, aunque el `.env` tenga `DATABASE_URL`. `test-database.test.js` lo controla.
 - **Dos tests veían su error solo en SQLite,** donde dos altas del mismo segundo empataban (§40). Ahora le adelantan la fecha a una fila. Comprobado con el código viejo: se ponen en rojo.
 - **El esquema es el mismo:** `pg_dump` de lo que crea `migrate.js` antes y después, sin diferencias.
+- **Carga en producción, 10 usuarios durante 2 minutos (run 51203660942):** p95 de 102 ms, sin errores; en octubre, 419. El freno que impedía correrla después del 25/10 cuidaba la presentación del 5/11: ahora es el 31/01/2027.
 - **La prueba de carga de octubre medía SQLite,** que corre adentro de la API: 3 ms de p95. Con Postgres (run 51191464084) son 94 ms hasta 50 usuarios y 49 ms con 20 usuarios durante 10 minutos, sin errores y dentro de los límites (500 y 300 ms). Con el mismo Postgres, el código de antes y el de ahora tardan lo mismo.
 
 ## 371. End to end: la app usada desde un navegador (pipeline, paso 3 de 4)

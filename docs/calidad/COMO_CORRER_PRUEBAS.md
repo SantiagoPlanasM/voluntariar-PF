@@ -28,7 +28,7 @@
 | **E2E con Mercado Pago** | `API_URL=… E2E_EMAIL=… E2E_PASSWORD=… E2E_PROJECT_ID=… node .github/scripts/post-deploy.js e2e` | raíz | Necesita la cuenta voluntaria dedicada y el proyecto de prueba ("Test"), cuya ONG tiene que tener vinculada su cuenta de Mercado Pago (§220). Crea **una** donación pendiente (no paga) |
 | **Stress** | `k6 run -e BASE_URL=http://localhost:3001 load/stress.js` | raíz | Rampa hasta 100 usuarios; umbral hasta 50 |
 | **Esfuerzo sostenido** | `k6 run -e BASE_URL=http://localhost:3001 load/soak.js` | raíz | 20 usuarios × 10 min (`-e SOAK_DURATION=1m` para una prueba corta, que no es la oficial) |
-| **Carga corta en producción** | `k6 run -e BASE_URL=https://voluntariar-api-lxq7.onrender.com load/prod.js` | raíz | 10 usuarios × 2 min. **Nunca después del 25/10/2026** |
+| **Carga corta en producción** | `k6 run -e BASE_URL=https://voluntariar-api-lxq7.onrender.com load/prod.js` | raíz | 10 usuarios × 2 min. **Nunca después del 31/01/2027** |
 
 **La app para los end to end**, en una copia aparte: las pruebas crean cuentas y voluntariados, y así no se mezclan con los
 tuyos. Usa los mismos puertos que la app de siempre, que tiene que estar apagada (`docker compose down`).
