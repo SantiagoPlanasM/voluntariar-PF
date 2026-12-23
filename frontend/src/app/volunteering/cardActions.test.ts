@@ -1,15 +1,16 @@
 // src/app/volunteering/cardActions.test.ts — qué botones muestra una tarjeta o la barra del voluntariado (§240).
 // Criterio de aceptación (DESIGN.md → Estados de los botones), antes de escribir los casos:
-//  - inscribirse: ONG y empresa no lo ven; con inscripción, su estado (pendiente → "Postulado", aprobada →
-//    "Vas a ir", rechazada → "No seleccionado") gana sobre todo lo demás; sin inscripción: terminado → "Ver cómo
-//    salió", lleno → "Cupos completos", si no → "Inscribirme". Sin cupo pedido (0) nunca está lleno;
+//  - inscribirse: ONG y empresa no lo ven; cancelado → "Cancelado" y terminado → "Ver cómo salió", también para quien
+//    estaba inscripto ("Vas a ir" en uno cancelado no es cierto); activo: con inscripción, su estado (pendiente →
+//    "Postulado", aprobada → "Vas a ir", rechazada → "No seleccionado"); sin inscripción, lleno → "Cupos completos" y
+//    si no → "Inscribirme". Sin cupo pedido (0) nunca está lleno;
 //  - donar: solo con meta o con plata recaudada; nunca para una ONG, en un voluntariado terminado o si la ONG no
-//    recibe donaciones (`accepts_donations === false`); con la meta alcanzada, "Meta cumplida".
+//    recibe donaciones (`accepts_donations`); con la meta alcanzada, "Meta cumplida".
 import { describe, test, expect } from 'vitest';
 import { cardActions } from './cardActions';
 
 const p = (over: Record<string, unknown> = {}) => ({
-  status: 'active', volunteers_needed: 10, current_volunteers: 2, funding_goal: 1000, current_funding: 100, ...over,
+  status: 'active', volunteers_needed: 10, current_volunteers: 2, funding_goal: 1000, current_funding: 100, accepts_donations: true, ...over,
 }) as Parameters<typeof cardActions>[0];
 
 describe('cardActions: inscribirse', () => {
@@ -22,9 +23,11 @@ describe('cardActions: inscribirse', () => {
     ['pending', 'pending'],
     ['approved', 'accepted'],
     ['rejected', 'rejected'],
-  ] as const)('inscripción %s → %s, aunque esté lleno o terminado', (estado, kind) => {
+  ] as const)('inscripción %s → %s, aunque esté lleno; si terminó o se canceló, manda eso', (estado, kind) => {
     expect(cardActions(p(), estado, 'volunteer').join.kind).toBe(kind);
-    expect(cardActions(p({ status: 'completed', current_volunteers: 10 }), estado, 'volunteer').join.kind).toBe(kind);
+    expect(cardActions(p({ current_volunteers: 10 }), estado, 'volunteer').join.kind).toBe(kind);
+    expect(cardActions(p({ status: 'completed' }), estado, 'volunteer').join.kind).toBe('past');
+    expect(cardActions(p({ status: 'cancelled' }), estado, 'volunteer').join.kind).toBe('cancelled');
   });
 
   test('sin inscripción: terminado gana sobre lleno', () => {
@@ -50,10 +53,9 @@ describe('cardActions: inscribirse', () => {
 
   // §256: la ONG puede cancelar un voluntariado desde el panel. Antes solo se conocía 'completed' y un cancelado
   // ofrecía "Inscribirme" (el backend lo rechazaba recién al tocar).
-  test('cancelado sin inscripción: "Cancelado" (gana sobre lleno); con inscripción, su estado', () => {
+  test('cancelado sin inscripción: "Cancelado" (gana sobre lleno)', () => {
     expect(cardActions(p({ status: 'cancelled' }), null, 'volunteer').join).toEqual({ kind: 'cancelled' });
     expect(cardActions(p({ status: 'cancelled', current_volunteers: 10 }), null, null).join.kind).toBe('cancelled');
-    expect(cardActions(p({ status: 'cancelled' }), 'approved', 'volunteer').join.kind).toBe('accepted');
     expect(cardActions(p({ status: 'cancelled' }), null, 'ngo').join.kind).toBe('hidden');
   });
 
@@ -96,9 +98,9 @@ describe('cardActions: donar', () => {
     expect(cardActions(p({ status: 'completed' }), null, 'volunteer').donate.kind).toBe('hidden');
   });
 
-  test('la ONG no recibe donaciones (accepts_donations false): no hay botón; sin el dato (listado), sí', () => {
+  test('la ONG no recibe donaciones: no hay botón, tampoco si no se sabe', () => {
     expect(cardActions(p({ accepts_donations: false }), null, 'volunteer').donate.kind).toBe('hidden');
-    expect(cardActions(p({ accepts_donations: true }), null, 'volunteer').donate.kind).toBe('donate');
+    expect(cardActions(p({ accepts_donations: undefined }), null, 'volunteer').donate.kind).toBe('hidden');
     expect(cardActions(p(), null, 'volunteer').donate.kind).toBe('donate');
   });
 });

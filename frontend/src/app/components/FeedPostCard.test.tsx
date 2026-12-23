@@ -12,7 +12,7 @@
 //  - seguir/dejar de seguir actualiza el botón y los seguidores; las reseñas se abren desde el puntaje y, al
 //    calificar, la tarjeta muestra el nuevo promedio.
 import { describe, test, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 
 const { auth, navigate } = vi.hoisted(() => ({
@@ -49,7 +49,7 @@ import { FeedPostCard } from './FeedPostCard';
 const VOLUNTARIO = { id: 'u-me', name: 'María', email: 'm@x.com', role: 'volunteer' };
 const proyecto = (over: Record<string, unknown> = {}) => ({
   id: 'p1', ngo_id: 'n1', ngo_name: 'Sustentando', title: 'Huerta comunitaria', description: 'Plantamos', category: 'Ambiente',
-  location: 'Córdoba', type: 'fugaz', duration: '2 días', volunteers_needed: 10, current_volunteers: 2, funding_goal: 0,
+  location: 'Córdoba', type: 'fugaz', duration: '2 días', volunteers_needed: 10, current_volunteers: 2, accepts_donations: true, funding_goal: 0,
   current_funding: 0, cost_per_person: 0, followers: 0, avg_rating: 0, status: 'active', ...over,
 }) as unknown as FeedProject;
 const montar = (over: Record<string, unknown> = {}, onRefresh?: () => void) =>
@@ -292,9 +292,41 @@ describe('FeedPostCard: inscribirse', () => {
     expect(screen.getByRole('button', { name: 'Cupos completos' })).toBeDisabled();
   });
 
+  // Salían con la opacidad de un botón apagado: 2,49:1 en claro y 3,44:1 en oscuro. Con estos dos tokens el contraste lo
+  // mide styles/paletteContrast.test.ts.
+  test.each([
+    ['Postulado', { my_enrollment_status: 'pending' }],
+    ['No seleccionado', { my_enrollment_status: 'rejected' }],
+    ['Cupos completos', { current_volunteers: 10, volunteers_needed: 10 }],
+    ['Cancelado', { status: 'cancelled' }],
+  ])('"%s" es un estado, no una acción apagada: se lee entero', (texto, over) => {
+    auth.user = VOLUNTARIO;
+    montar(over);
+    const boton = screen.getByRole('button', { name: texto });
+    expect(boton).toBeDisabled();
+    expect(boton).toHaveClass('bg-surface-soft', 'text-ink-soft');
+    expect(boton).not.toHaveClass('disabled:opacity-40');
+  });
+
+  // "Cupos completos" + "Meta cumplida" se salían de la tarjeta (a 375 px, y de la caja de la página a 1280).
+  test('dos estados largos: menos relleno, y si no entran en el renglón pasan abajo', () => {
+    montar({ current_volunteers: 10, funding_goal: 1000, current_funding: 1000 });
+    const lleno = screen.getByRole('button', { name: 'Cupos completos' });
+    expect(lleno.parentElement).toHaveClass('flex-wrap');
+    expect(lleno).toHaveClass('px-2.5');
+    expect(screen.getByRole('button', { name: 'Meta cumplida' })).toHaveClass('!px-2.5');
+  });
+
   test('terminado: "Ver cómo salió" lleva al voluntariado', () => {
     montar({ status: 'completed' });
     expect(screen.getByRole('link', { name: 'Ver cómo salió' })).toHaveAttribute('href', '/project/p1');
+  });
+
+  // El Inicio trae también los terminados y los cancelados de lo que sigue.
+  test.each([['completed', 'Finalizado'], ['cancelled', 'Cancelado']])('%s: lo dice sobre la foto', (status, label) => {
+    const { container } = montar({ status });
+    const foto = container.querySelector<HTMLElement>('article > div')!;
+    expect(within(foto).getByText(label)).toBeInTheDocument();
   });
 
   test('cancelado (§256): "Cancelado", deshabilitado, y sin "Inscribirme"', () => {
@@ -307,6 +339,12 @@ describe('FeedPostCard: inscribirse', () => {
 describe('FeedPostCard: donar', () => {
   test('sin meta de dinero no hay botón de donar', () => {
     montar();
+    expect(screen.queryByRole('button', { name: 'Donar' })).not.toBeInTheDocument();
+  });
+
+  // Con meta, la tarjeta lo ofrecía igual, y en la página decía "Esta ONG todavía no recibe donaciones".
+  test('con meta, pero la ONG no recibe donaciones: tampoco', () => {
+    montar({ funding_goal: 1000, current_funding: 100, accepts_donations: false });
     expect(screen.queryByRole('button', { name: 'Donar' })).not.toBeInTheDocument();
   });
 

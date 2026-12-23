@@ -9,6 +9,7 @@ const { fmt: fmtProject, RATINGS_SELECT } = require('./projects');
 const { fmtNgo } = require('./ngos');
 const { notify } = require('../lib/notify');
 const { verifiedSql } = require('../lib/ngoValidation');   // T12 (§347): la insignia de la ONG
+const { acceptsDonationsSql } = require('../lib/sellerAccounts');
 
 const router = express.Router();
 
@@ -167,6 +168,7 @@ router.get('/project', requireAuth, requireRole('volunteer'), async (req, res) =
   try {
     const rows = await db.all(
       `SELECT p.*, n.nombre AS ngo_name, n.foto_perfil AS ngo_logo, ${verifiedSql('p.ngo_id')} AS ngo_verified,
+              ${acceptsDonationsSql('p.ngo_id')} AS accepts_donations,
               '[]' AS roles_json, '[]' AS requisitos_json, NULL AS category_name
        FROM projects p
        JOIN ngos n ON n.id = p.ngo_id
@@ -265,6 +267,7 @@ router.get('/feed', requireAuth, requireRole('volunteer'), async (req, res) => {
 
     const rows = await db.all(
       `SELECT DISTINCT p.*, n.nombre AS ngo_name, n.foto_perfil AS ngo_logo, ${verifiedSql('p.ngo_id')} AS ngo_verified,
+              ${acceptsDonationsSql('p.ngo_id')} AS accepts_donations,
               '[]' AS roles_json, '[]' AS requisitos_json, NULL AS category_name
        FROM projects p
        JOIN ngos n ON n.id = p.ngo_id

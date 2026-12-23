@@ -6,6 +6,7 @@ import { OWN_APPLICATION } from '../../lib/applications';
 import { openCv } from '../../lib/cv';
 import { userMessage } from '../../lib/format';
 import { useLatestRequest } from '../../lib/useLatestRequest';
+import { useGoBack } from '../../lib/useGoBack';
 import { MomentsFeed } from './MomentsFeed';
 import { InterviewPanel } from './InterviewPanel';
 import { LoadError, describeLoadError } from './LoadError';
@@ -49,6 +50,7 @@ const NETWORK_ERROR = 'Revisá tu conexión y probá de nuevo.';
 export function NGOProjectDetail({ team = false }: { team?: boolean } = {}) {
   const { projectId, ngoId } = useParams();
   const navigate = useNavigate();
+  const goBack = useGoBack(team ? `/equipo/${ngoId}` : '/ngo/dashboard');
   // §279: el link "Entrevista" del panel marca una postulación: se la deja a la vista y con su entrevista a mano.
   const marked = new URLSearchParams(useLocation().search).get('postulacion');
   const [project, setProject] = useState<Project | null>(null);
@@ -166,7 +168,7 @@ export function NGOProjectDetail({ team = false }: { team?: boolean } = {}) {
     <div className="min-h-screen bg-canvas-soft pb-28">
       <div className="w-full max-w-[880px] mx-auto px-4 pt-2 md:pt-8 flex flex-col gap-4">
         <header className="flex flex-wrap items-center gap-x-1 gap-y-2 -ml-3">
-          <button type="button" onClick={() => navigate(-1)} aria-label="Volver" className={ICON_BUTTON}>
+          <button type="button" onClick={goBack} aria-label="Volver" className={ICON_BUTTON}>
             <ArrowLeft size={22} strokeWidth={1.75} aria-hidden="true" />
           </button>
           {/* La base de 200 px hace que, en celular, los botones bajen de renglón en vez de aplastar el título. */}

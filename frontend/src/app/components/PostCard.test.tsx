@@ -67,6 +67,14 @@ describe('<PostCard /> — contenido', () => {
     expect(screen.getByRole('link', { name: 'María García' })).toHaveAttribute('href', '/volunteer/user-1');
   });
 
+  test('el avatar no es otro enlace para el lector de pantalla ni para el teclado', () => {
+    renderCard();
+    expect(screen.queryAllByRole('link', { name: '' })).toEqual([]);
+    const enlaces = document.querySelectorAll('a[href="/volunteer/user-1"]');
+    expect(enlaces).toHaveLength(2);   // con el mouse se puede tocar la foto
+    expect(enlaces[0]).toHaveAttribute('tabindex', '-1');
+  });
+
   test('si el autor es una ONG, el nombre NO es un enlace a un perfil de voluntario', () => {
     renderCard(makePost({ author: { id: 'user-ngo', name: 'Fundación Verde', avatar: null, role: 'ngo' } }));
     expect(screen.getAllByText('Fundación Verde')[0]).toBeInTheDocument();

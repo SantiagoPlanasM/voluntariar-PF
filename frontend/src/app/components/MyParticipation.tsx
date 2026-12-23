@@ -12,12 +12,12 @@ import { api, EnrollmentWithProject, Project } from '../../lib/api';
 import { useAuth } from '../../lib/AuthContext';
 import { ReviewsModal } from './ReviewsModal';
 import { InlineError } from './LoadError';
-import { LogoMark } from '../ui/Logo';
+import { Photo } from '../ui/Photo';
 import { Button } from '../ui/Button';
 import { useConfirm, useToast } from '../ui/UiProvider';
 import { VolunteeringTile } from '../volunteering/VolunteeringTile';
 import { VerifiedBadge } from '../ui/VerifiedBadge';
-import { userMessage } from '../../lib/format';
+import { formatNumber, userMessage } from '../../lib/format';
 import { interviewPassed, interviewWhen } from './InterviewPanel';
 import { CalendarEvent, googleCalendarUrl, icsHref, interviewEvent, projectEvent, schedulePassed, toIcs } from '../../lib/calendar';
 import { scheduleLabel } from '../volunteering/projectFacts';
@@ -146,7 +146,7 @@ export function MyParticipation() {
 
   if (!user) return (
     <div className="min-h-screen flex flex-col items-center justify-center gap-3 px-6 text-center bg-canvas">
-      <p className="text-[22px] font-bold tracking-[-0.3px]">Mis voluntariados</p>
+      <h1 className="text-[22px] font-bold tracking-[-0.3px]">Mis voluntariados</h1>
       <p className="text-[15px] text-ink-soft">Iniciá sesión para ver tus postulaciones y lo que seguís.</p>
       <Button variant="primary" onClick={() => openAuthModal()}>Iniciar sesión</Button>
     </div>
@@ -169,14 +169,12 @@ export function MyParticipation() {
     return (
     <li key={item.id} className="relative flex flex-wrap items-center gap-3 min-h-[72px]">
       <Link to={`/project/${item.project_id}`} className="flex items-center gap-3 flex-1 min-w-0">
-        {item.image
-          ? <img src={item.image} alt="" className="w-14 h-14 rounded-xl object-cover flex-shrink-0 bg-surface-soft" />
-          : <span className="w-14 h-14 rounded-xl bg-surface-soft flex items-center justify-center flex-shrink-0 opacity-70" aria-hidden="true"><LogoMark size={28} /></span>}
+        <Photo src={item.image} className="w-14 h-14 rounded-xl flex-shrink-0" />
         <span className="min-w-0 flex flex-col gap-0.5">
           <span className="text-[15px] font-semibold leading-snug break-words">{item.title}</span>
           <span className="text-[13px] text-ink-muted truncate">{item.ngo_name}{item.ngo_verified && <VerifiedBadge size={14} className="ml-1 align-text-bottom" />}{item.location ? ` · ${item.location.split(',')[0]}` : ''}</span>
           {opts.hours && !!item.hours_logged && (
-            <span className="text-[13px] font-semibold text-people-text">{item.hours_logged} {item.hours_logged === 1 ? 'hora verificada' : 'horas verificadas'} por la ONG</span>
+            <span className="text-[13px] font-semibold text-people-text">{formatNumber(item.hours_logged)} {item.hours_logged === 1 ? 'hora verificada' : 'horas verificadas'} por la ONG</span>
           )}
         </span>
       </Link>

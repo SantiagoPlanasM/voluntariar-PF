@@ -13,6 +13,7 @@ const { INTERVIEW_COLS, INTERVIEW_JOIN, withInterview } = require('./enrollments
 const { attachAssoc } = require('../lib/projectAssoc');
 const { verifiedSql } = require('../lib/ngoValidation');   // §317: la insignia
 const { notify } = require('../lib/notify');
+const { acceptsDonationsSql } = require('../lib/sellerAccounts');
 
 const APP_URL = process.env.APP_URL || 'http://localhost:5173';
 
@@ -84,6 +85,7 @@ async function ngoProjects(ngoId, status) {
   if (status) { where += ' AND p.status=$2'; params.push(status); }
   const projects = await db.all(
     `SELECT p.*, n.nombre AS ngo_name, n.foto_perfil AS ngo_logo, ${verifiedSql('p.ngo_id')} AS ngo_verified,
+            ${acceptsDonationsSql('p.ngo_id')} AS accepts_donations,
             COALESCE(n.followers, 0) AS ngo_followers,
             COALESCE(r.avg_rating, 0) AS avg_rating,
             COALESCE(r.ratings_count, 0) AS ratings_count

@@ -81,7 +81,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
           </Modal>
         )}
 
-        <div aria-live="polite" className="fixed z-[70] inset-x-0 bottom-[calc(72px+env(safe-area-inset-bottom,0px))] md:bottom-6 flex flex-col items-center gap-2 px-4 pointer-events-none">
+        <div aria-live="polite" className="print:hidden fixed z-[70] inset-x-0 bottom-[calc(72px+env(safe-area-inset-bottom,0px))] md:bottom-6 flex flex-col items-center gap-2 px-4 pointer-events-none">
           {toasts.map(t => (
             <div key={t.id} role={t.kind === 'error' ? 'alert' : 'status'}
               className="pointer-events-auto max-w-md w-fit px-4 py-3 rounded-xl bg-ink text-on-ink text-[13px] leading-snug shadow-lg flex items-center gap-3 animate-riseIn">

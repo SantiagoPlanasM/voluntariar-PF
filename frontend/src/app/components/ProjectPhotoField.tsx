@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ImagePlus, X } from 'lucide-react';
 import { ACCEPTED_TYPES } from '../../lib/imageCompress';
 import type { ImagePosition } from '../../lib/api';
+import { Photo } from '../ui/Photo';
 import { IMAGE_POSITIONS, imagePositionClass } from '../volunteering/imagePosition';
 
 export function ProjectPhotoField({ currentUrl, file, onChange, position = 'center', onPositionChange }: {
@@ -44,8 +45,8 @@ export function ProjectPhotoField({ currentUrl, file, onChange, position = 'cent
       </p>
       <div className="flex items-center gap-3">
         <div className="w-20 aspect-[4/5] rounded-xl overflow-hidden bg-surface-soft flex items-center justify-center flex-shrink-0">
-          {preview ? <img src={preview} alt="Vista previa de la foto del voluntariado" className={`w-full h-full object-cover ${fit}`} />
-            : currentUrl ? <img src={currentUrl} alt="Foto actual del voluntariado" className={`w-full h-full object-cover ${fit}`} />
+          {preview ? <Photo src={preview} alt="Vista previa de la foto del voluntariado" className={`w-full h-full ${fit}`} />
+            : currentUrl ? <Photo src={currentUrl} alt="Foto actual del voluntariado" className={`w-full h-full ${fit}`} />
             : <ImagePlus className="w-6 h-6 text-ink-muted" aria-hidden="true" />}
         </div>
         <div className="flex flex-col items-start gap-1.5">

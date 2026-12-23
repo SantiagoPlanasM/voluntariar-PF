@@ -21,6 +21,7 @@ import { PhotoCarousel } from './PhotoCarousel';
 import { Avatar } from '../ui/Avatar';
 import { VerifiedBadge } from '../ui/VerifiedBadge';
 import { Meter, pct } from '../ui/Meter';
+import { Photo } from '../ui/Photo';
 import { useConfirm } from '../ui/UiProvider';
 
 const CAPTION_PREVIEW_CHARS = 140;
@@ -110,7 +111,8 @@ export function PostCard({ post, project, onDeleted }: Props) {
     <article className="bg-surface md:rounded-2xl md:border md:border-hairline overflow-hidden">
       <header className="h-14 pl-3 pr-1 flex items-center gap-2.5">
         {author.role === 'volunteer' ? (
-          <Link to={`/volunteer/${author.id}`} className="flex-shrink-0"><Avatar src={author.avatar} name={author.name} kind={kind} size={32} /></Link>
+          // El nombre de al lado ya es el link: la foto queda solo para el mouse.
+          <Link to={`/volunteer/${author.id}`} aria-hidden="true" tabIndex={-1} className="flex-shrink-0"><Avatar src={author.avatar} name={author.name} kind={kind} size={32} /></Link>
         ) : (
           <Avatar src={author.avatar} name={author.name} kind={kind} size={32} />
         )}
@@ -170,7 +172,7 @@ export function PostCard({ post, project, onDeleted }: Props) {
       {/* El vínculo: cada publicación apunta al voluntariado al que pertenece. */}
       <Link to={`/project/${post.project.id}`}
         className="mx-3 mt-3 mb-3 h-[60px] p-2 box-border rounded-xl bg-surface-soft flex items-center gap-2.5 hover:bg-surface-pressed transition-colors">
-        {thumb && <img src={thumb} alt="" className="w-11 h-11 rounded-md object-cover flex-shrink-0" />}
+        {thumb && <Photo src={thumb} className="w-11 h-11 rounded-md flex-shrink-0" />}
         <span className="flex-1 min-w-0 flex flex-col gap-0.5">
           <span className="text-[15px] font-semibold truncate leading-tight">{post.project.title}</span>
           {project ? (

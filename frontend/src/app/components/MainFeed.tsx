@@ -99,16 +99,16 @@ export function MainFeed() {
 
   // Voluntariados activos: alimentan "Próximas actividades" y el vínculo de cada publicación (foto y avance).
   // Si falla, esas partes no se muestran (no tienen texto de "vacío").
-  const loadActiveProjects = () => {
-    api.projects.list({ status: 'active' })
-      .then(r => {
-        const list = r.projects || [];
-        setUrgentProjects(list.slice(0, 3));
-        setProjectIndex(Object.fromEntries(list.map(p => [p.id, p])));
-      })
-      .catch(() => {});
+  const loadActiveProjects = async () => {
+    try {
+      const list = (await api.projects.list({ status: 'active' })).projects || [];
+      setProjectIndex(Object.fromEntries(list.map(p => [p.id, p])));
+      // No se ofrece uno en el que ya estoy, me postulé o no me eligieron: el listado no lo dice.
+      const mine = new Set((await api.enrollments.my()).enrollments.map(e => e.project_id));
+      setUrgentProjects(list.filter(p => !mine.has(p.id)).slice(0, 3));
+    } catch { /* el resto del Inicio sigue funcionando */ }
   };
-  const retrySidebar = () => { void loadSidebarData(); loadActiveProjects(); };
+  const retrySidebar = () => { void loadSidebarData(); void loadActiveProjects(); };
 
   const [followError, setFollowError] = useState<FollowNgoError | null>(null);
   // ONGs con un "Seguir" en vuelo: su botón queda bloqueado hasta la respuesta (antes un doble clic mandaba dos pedidos).
@@ -132,7 +132,7 @@ export function MainFeed() {
   useEffect(() => {
     if (isVolunteer) {
       void loadSidebarData();
-      loadActiveProjects();
+      void loadActiveProjects();
       void loadFollowingFeed();
       void loadPosts();
     }
@@ -224,7 +224,7 @@ export function MainFeed() {
         </div>
 
         {/* Columna derecha: aparece desde 1160 px */}
-        <aside className="hidden min-[1160px]:block w-80 flex-shrink-0 sticky top-6">
+        <aside aria-label="Sugerencias" className="hidden min-[1160px]:block w-80 flex-shrink-0 sticky top-6">
           <FeedSidebar
             user={user}
             suggestedNgos={suggestedNgos}

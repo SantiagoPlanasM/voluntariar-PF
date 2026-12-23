@@ -25,7 +25,7 @@ export function MessagesScreen() {
     <div className="max-w-2xl mx-auto w-full bg-canvas min-h-screen">
       <div className="px-4 pt-4 pb-2 flex flex-col gap-3">
         <h1 className="text-[22px] font-bold tracking-[-0.3px]">Mensajes</h1>
-        <label className="h-10 px-3.5 rounded-[10px] bg-surface-soft flex items-center gap-2 text-ink-muted">
+        <label className="h-10 px-3.5 rounded-[10px] bg-surface-soft flex items-center gap-2 text-ink-muted focus-within:bg-surface focus-within:ring-[1.5px] focus-within:ring-ink">
           <Search size={18} strokeWidth={1.75} aria-hidden="true" />
           <input
             type="search"

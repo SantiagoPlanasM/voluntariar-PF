@@ -4,6 +4,7 @@ import { AlertCircle, RefreshCw, Users } from 'lucide-react';
 import { api, CompanyDashboard as CompanyDashboardData } from '../../lib/api';
 import { SPONSORSHIP_BADGE, SPONSORSHIP_LABEL } from '../../lib/sponsorship';
 import { Button, ButtonLink } from '../ui/Button';
+import { Photo } from '../ui/Photo';
 import { ShortcutCard } from './ShortcutCard';
 // Estados de proyecto (projects.status). 'active' no se rotula: es el caso normal.
 import { PROJECT_STATUS_LABEL } from '../volunteering/status';
@@ -94,9 +95,7 @@ export function CompanyDashboard() {
           {projects.map((p) => (
             <Link key={p.project_id} to={`/project/${p.project_id}`}
               className="flex items-center gap-3 p-4 hover:bg-surface-soft transition-colors">
-              {p.image
-                ? <img src={p.image} alt="" className="w-12 h-12 rounded-xl object-cover flex-shrink-0" />
-                : <div className="w-12 h-12 rounded-xl bg-surface-soft flex items-center justify-center text-sm font-extrabold flex-shrink-0">{p.title[0]}</div>}
+              <Photo src={p.image} className="w-12 h-12 rounded-xl flex-shrink-0" />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 flex-wrap">
                   <p className="text-[15px] font-semibold line-clamp-2 break-words">{p.title}</p>

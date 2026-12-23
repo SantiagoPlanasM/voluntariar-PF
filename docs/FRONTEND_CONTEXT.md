@@ -44,7 +44,7 @@ frontend/src/
 │   ├── volunteering/    # lógica pura: cardActions, status, isRemote, imagePosition, projectForm, projectFacts; VolunteeringTile
 │   └── team/            # teamRoles (nombres de los roles), invites (invitaciones sin aceptar, vistas por quien invitó),
 │                        # useTeamMemberships (invitaciones y equipos del voluntario)
-├── lib/                 # api.ts, AuthContext, ChatContext, format, useLatestRequest, useTheme, badWords, calendar,
+├── lib/                 # api.ts, AuthContext, ChatContext, format, useLatestRequest, useTheme, useGoBack, badWords, calendar,
 │                        # cv, donations, imageCompress, mapTiles, sponsorship
 └── styles/              # theme.css (tokens), fonts.css, globals.css
 ```
@@ -86,8 +86,8 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
 ## 3. Pantallas y piezas (lo que no es obvio)
 
 ### Voluntario y público
-- **`PublicFeed`:** las cifras salen de `api.stats()` con `compactNumber`; si todo da 0 o falla el pedido, la fila no se muestra.
-- **`MainFeed`:** usa `/api/follows/feed`. Con un error muestra "Reintentar", nunca el estado vacío. Cada voluntariado es un `FeedPostCard` (like, comentar, inscribirse, reseñas). La barra de escritorio, `FeedSidebar`, solo presenta: el error de las sugerencias y el de seguir le llegan por props.
+- **`PublicFeed`:** las cifras salen de `api.stats()` con `compactNumber`; si todo da 0 o falla el pedido, la fila no se muestra. La lista pide solo los activos (`status: 'active'`): los terminados se ven en Explorar.
+- **`MainFeed`:** usa `/api/follows/feed`. Con un error muestra "Reintentar", nunca el estado vacío. Cada voluntariado es un `FeedPostCard` (like, comentar, inscribirse, reseñas). La barra de escritorio, `FeedSidebar`, solo presenta: el error de las sugerencias y el de seguir le llegan por props. "Próximas actividades" son los tres primeros activos en los que la persona no está, no se postuló ni fue rechazada (se cruza con `GET /enrollments/my`; si ese pedido falla, no aparece).
 - **`ExploreScreen`:** pide `limit: 500` (`EXPLORE_LIMIT`) y filtra en el navegador. Si la respuesta viene llena, avisa.
   - "Para vos" muestra hasta 6, y la lista general saca solo esas.
   - Filtros: `FilterModal` / `filterProjects()` (categoría, tipo, modalidad, costo y carga horaria de 2 o 5 h por semana; los fugaces siempre pasan). Compara con `normalizeText`. La hoja es una `Sheet`: cada opción lleva `aria-pressed`, la categoría elegida va en `bg-ink text-on-ink` (sin colores en `style`) y el botón cuenta en singular y plural ("Mostrar 1 voluntariado").
@@ -102,13 +102,15 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
   - Mapa ampliado ("Mapa de voluntariados"): filtro por categoría con `aria-pressed` y "Todos"; las categorías salen de `volunteering/filterCategories.ts`, igual que en `FilterModal`.
 - **`LocationPicker`:** busca con `geocodeAddress` (Nominatim; una búsqueda por segundo, sin autocompletar), toca el mapa o arrastra el pin. Guarda 6 decimales.
 - **`ProjectDetails`:** los datos y la validación del comentario están en `volunteering/projectFacts.ts`.
+  - Una columna, con los botones en la barra fija de abajo, hasta 1160 px; desde ahí, la caja "Cómo sumarte" a la derecha (`ProjectDetailsLayout.test.tsx`). Una ONG que mira el voluntariado de otra no tiene botones: no hay barra.
+  - Después de comentar, reseñar o inscribirse vuelve a pedir el voluntariado sin pasar por el esqueleto: la página no se mueve. Si ese pedido falla, lo dice un aviso.
   - Con fecha (§315), muestra cuándo es (`scheduleLabel`) y "Agregar a Google Calendar" / "Descargar .ics" (`projectEvent`). Con hora, evento con hora; sin hora, o varios días sin hora de fin, día completo.
   - **Reseña:** formulario propio, solo con la postulación aprobada. Se precarga con la reseña propia ("Actualizar reseña") en un `useLayoutEffect`, una vez por proyecto y sin pisar lo que se está escribiendo.
   - **Postularse:** teléfono opcional (`type="tel"`, ≤ 25). El campo es una función que devuelve JSX, para que no pierda el foco.
   - **Donar:** solo si el proyecto está `active`, quien mira no es una ONG y `accepts_donations` es verdadero. Si no, "Esta ONG todavía no recibe donaciones". Un visitante ve "Iniciá sesión para donar".
   - **A qué se destina el dinero** (§359): sección con la lista de `money_uses` (concepto y `formatMoney`), después de los roles. Si la lista está vacía, no se dibuja. Los conceptos van también a `DonateModal` (`destinations`).
   - **Además:** "Patrocinado por" (`sponsors`), "Recaudado en donaciones" y `MomentsGrid`.
-- **`cardActions()`** (`volunteering/`): decide los botones de una tarjeta (Inscribirme, Postulado, Vas a ir, No seleccionado, Cupos completos, Ver cómo salió, Cancelado; Donar, Meta cumplida). Un cancelado no ofrece inscribirse ni donar. Los nombres de estado están en `volunteering/status.ts`.
+- **`cardActions()`** (`volunteering/`): decide los botones de una tarjeta (Inscribirme, Postulado, Vas a ir, No seleccionado, Cupos completos, Ver cómo salió, Cancelado; Donar, Meta cumplida). Un cancelado no ofrece inscribirse ni donar. Donar aparece solo si la ONG recibe donaciones (`accepts_donations`). Los nombres de estado están en `volunteering/status.ts`. `StatusChip` los pone sobre la foto ("Finalizado", "Cancelado") en `VolunteeringTile`, `FeedPostCard` y `ProjectDetails`; uno activo no lleva nada.
 - **`MyParticipation`:** pestañas Próximos, Postulaciones, Seguidos y Realizados.
   - El menú "···": "Cancelar postulación" en las pendientes y, en Próximos y Postulaciones, "Darme de baja" en las aceptadas de un voluntariado activo. Los dos con `useConfirm` y `enrollments.cancel`; la ONG recibe un aviso.
   - Una postulación con entrevista programada muestra el chip "Entrevista", con fecha, lugar, link y "Agregar a Google Calendar" / "Descargar .ics" (`lib/calendar.ts`, RFC 5545).
@@ -116,11 +118,12 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
   - Un voluntariado cancelado está solo en Postulaciones, con "Voluntariado cancelado" en lugar de "Aceptado" o "Pendiente", sin fecha ni entrevista.
   - Realizados son las aprobadas de voluntariados `completed`, con "Certificado" y "Dejá tu reseña". En el celular, el estado y esas acciones van debajo del título, que se lee entero.
 - **`CertificatePage`:** "Imprimir o guardar como PDF" con `window.print()`. Muestra las horas verificadas por la ONG.
+  Al imprimir, `AppShell` esconde sus barras (`print:hidden`) y pasa al tema claro (`usePrintInLight`).
 - **Perfiles públicos:**
   - `VolunteerPublicProfile` y `NGOPublicProfile` tienen Seguir/Siguiendo. Si falla el "¿ya lo sigo?", muestran un aviso con "Reintentar", no un "Seguir" falso.
   - `FollowListModal` muestra las listas de seguidores y seguidos, también para el perfil propio. Es una hoja (`Sheet`) con `Avatar` por persona y esqueleto mientras carga.
   - `VolunteerPublicProfile` muestra las horas verificadas y `MomentsGrid` (por id de usuario).
-- **`VolunteerProfile`:** habilidades con nivel. Si falla una carga, muestra "—" y no pisa las habilidades al guardar. La foto de una persona es siempre `avatar`, nunca `foto_perfil`.
+- **`VolunteerProfile`:** el avatar y las estadísticas son `ProfileStats` (`ui/ProfileHeader`), como en los demás perfiles. Habilidades con nivel. Si falla una carga, muestra "—" y no pisa las habilidades al guardar. La foto de una persona es siempre `avatar`, nunca `foto_perfil`.
 - **`ProfilePhotoPicker`:** comprime (`compressImage`), sube con `api.auth.uploadPhoto` y actualiza la sesión (`updateUser`).
 - **`NotificationsScreen`:** usa `unread` del backend. Con la pantalla abierta, un aviso del servidor (`notificationTick`) trae la lista de nuevo, sin esqueleto; si ese pedido falla, queda lo que se veía. `notificationHref(n, role)` lleva a la pantalla de cada aviso: entrevistas y un voluntariado cancelado a `/participation` (si lo vuelven a activar, al voluntariado), una postulación o una baja (`enrollment_cancelled`) al voluntariado en el panel de la ONG, donaciones recibidas o revertidas (`donation_reversed`) al voluntariado en el panel de la ONG acuerdos a su pantalla según el rol y la validación de la ONG (`ngo_validation_approved`/`_rejected`) a `/ngo/validacion`.
 - **`ReviewsModal`:** reseñas y formulario, en una `Sheet` titulada "Reseñas". Cada vez que se abre pide `GET /api/projects/:id`. Arriba el promedio en grande; la lista, "Reseñas de personas que participaron", con `Avatar` y "Participó en <voluntariado> · <mes y año>" (`formatMonthYear` sobre la fecha de la reseña). Estrellas con el token `star` y nombre accesible ("4 de 5").
@@ -177,7 +180,7 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
   - Cambiar un filtro vacía la selección. La barra "Elegidas" aprueba o rechaza con `useConfirm`: manda de la más vieja a la más nueva (`bulkOrder`), en tandas de 500, recarga y muestra el resumen (`summaryText`).
   - Por fila: Aprobar/Rechazar sin preguntar, CV, Entrevista (al detalle del voluntariado, con `?postulacion=`) y teléfono. Las de un voluntariado cancelado dicen por qué no se pueden aprobar y solo ofrecen "Rechazar" y el CV.
   - Cupos por rol (§360, `RoleControls`): en las pendientes y aprobadas de un voluntariado con roles, el selector "Rol" ("Donde haga falta" o cada rol con `aprobados/lugares`; `enrollments.setRole`). Una pendiente sin lugar dice "Rol completo" o "Voluntariado completo" y ofrece "Sumar un cupo" (`projects.addSlot`, al rol si tiene); con roles y sin rol, pide elegir uno primero.
-  - Del lado del voluntario, `ProjectDetails` muestra el selector "Rol" junto al teléfono en la caja de escritorio; en el celular los dos van en la hoja "Inscribirte" que abre "Inscribirme" de la barra fija (§364; sin sesión, pide entrar). `JoinButton` recibe `roleName`: "Postulado · Guía" / "Vas a ir · Guía" ("Donde haga falta" por defecto; cada rol con los lugares que le quedan; uno completo deshabilitado salvo `accepts_when_full`). En `CreateVoluntariado`, paso 3, cada rol tiene sus lugares (`RoleSlotsBlock`; con roles, el total es la suma y no se escribe) y la casilla "Recibir postulaciones aunque esté completo".
+  - Del lado del voluntario, `ProjectDetails` muestra el selector "Rol" junto al teléfono en la caja de la derecha; con la barra fija de abajo, los dos van en la hoja "Inscribirte" que abre "Inscribirme" (§364; sin sesión, pide entrar). `JoinButton` recibe `roleName`: "Postulado · Guía" / "Vas a ir · Guía" ("Donde haga falta" por defecto; cada rol con los lugares que le quedan; uno completo deshabilitado salvo `accepts_when_full`). En `CreateVoluntariado`, paso 3, cada rol tiene sus lugares (`RoleSlotsBlock`; con roles, el total es la suma y no se escribe) y la casilla "Recibir postulaciones aunque esté completo".
   - Accesos: el primero de `NGOShortcuts`, "Ver todas las postulaciones" en el Panel y, para la coordinación, en `TeamPanel`.
 - **Validación de la ONG (`NGOValidation.tsx`, `lib/ngoValidation.ts`):** `NGOValidationScreen` muestra el estado como chip (`ValidationChip`: "Sin validar", "En revisión", "Validada" en azul con la insignia, "Rechazada").
   - Sin pedido o rechazada: los tres pasos (datos, documentación, revisión) y el formulario multipart (`cuit`, `legal_type`, `statute`, `registration`). Antes de mandar chequea lo mismo que el backend con sus mensajes (`checkValidationDoc`; el dígito verificador del CUIT lo controla solo el backend). Rechazada: el motivo, y el CUIT y la personería de antes.
@@ -264,6 +267,7 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
   - `cv.ts`: PDF de hasta 5 MB.
   - `donations.ts`: de 100 a 500.000 pesos enteros.
   - `useTheme.ts`: tema en `v_theme`, que `index.html` aplica antes de pintar.
+  - `useGoBack.ts`: los botones "Volver". Sin pantalla anterior (se entró por un link), llevan al inicio o a donde diga la pantalla. Un test no deja usar `navigate(-1)` suelto.
 
 ## 5. Convenciones
 
@@ -292,9 +296,12 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
   - Un campo con etiqueta visible usa `<label htmlFor>` + `id` y un `aria-label` con el mismo texto. El `placeholder` no cuenta como etiqueta.
   - Una tarjeta que navega es un `<Link>`, no un `div` con `onClick`.
   - Los indicadores de carga usan `role="status"`.
+  - `AppShell` pone el único `<main>` (una pantalla no agrega otro) y copia el `<h1>` de la pantalla al título de la pestaña ("Explorar · Sumate"). Toda pantalla tiene su `<h1>`, también las que solo piden iniciar sesión y `LoadError` (un aviso chico, con `font-normal`). Un `<aside>` de pantalla lleva `aria-label`: el menú ya es otro.
+  - Una foto que lleva al mismo lugar que el nombre de al lado va con `aria-hidden` y `tabIndex={-1}`: un solo link para el teclado y el lector.
   - `A11yNames.test.tsx` revisa pantalla por pantalla: una pantalla nueva se suma ahí.
 - **`PasswordInput`:** el botón del ojo es `type="button"`, siempre "Mostrar…", con `aria-pressed`.
-- **`Avatar`:** redondo para personas y cuadrado para organizaciones. Sin foto (o con una de DiceBear) muestra iniciales.
+- **`Avatar`:** redondo para personas y cuadrado para organizaciones. Sin foto (o con una de DiceBear, o si la foto no carga) muestra iniciales.
+- **`Photo` (`ui/Photo.tsx`):** toda foto que no es un avatar. Sin foto, o si no carga, queda el mismo lugar con `surface-soft` y el logo; guarda cuál falló, así que no la vuelve a pedir. Nadie más usa `<img>` (lo controla `designRules.test.ts`), salvo la vista previa de `PostComposer`.
 - **`formatMoney`:** usa un espacio duro (`$ X`).
 
 ## 6. Estilos y tokens
@@ -309,8 +316,8 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
   - las listas de conocidos están vacías: cualquier caso nuevo hace fallar el test.
 - **Ancho de las pantallas** (`app/layout/pageWidth.test.ts`): toda raíz de pantalla con `mx-auto` lleva `w-full`. Sin eso no se estira dentro de `AppShell` (flex en columna) y un texto que no corta da scroll horizontal en el celular.
 - **Globito de no leídos:** `bg-critical text-on-ink text-xs`. `like` es solo para el corazón.
-- **Pie fijo de `CreateVoluntariado`** (`app/layout/fixedFooter.test.ts`): usa las medidas de `AppShell` (barra lateral de 72 y 244 px, barra inferior de `56px + área segura`). Si cambian en `AppShell`, el test obliga a cambiarlas en el pie.
-- **Plata y promedios:** montos con `formatMoney` (`$ 8.500`), nunca `toLocaleString()` sin `es-AR`; promedios con coma (`4,5`).
+- **Pies fijos de `CreateVoluntariado` y `ProjectDetails`** (`app/layout/fixedFooter.test.ts`): usan las medidas de `AppShell` (barra lateral de 72 y 244 px, barra inferior de `56px + área segura`). Si cambian en `AppShell`, el test obliga a cambiarlas en los pies.
+- **Plata y promedios:** montos con `formatMoney` (`$ 8.500`), nunca `toLocaleString()` sin `es-AR`; promedios con coma (`4,5`). Otro número (horas) con `formatNumber`, y el valor de un indicador con `volunteering/kpiValue.ts`.
 - **Reglas chicas** (`app/layout/designRules.test.ts`, mira el código de toda la app): el `Heart` de lucide solo en `PostCard` (el "me gusta"), ninguna clase `uppercase`, ningún emoji.
 - **Sin diálogos del navegador** (mismo test): nadie llama a `alert()`; `window.confirm` solo en el respaldo de `UiProvider`; todo archivo que llama a `confirm(...)` lo saca de `useConfirm`. Preguntas con `useConfirm`, avisos con `useToast`.
 - **Azul y verde** (mismo test): ninguna clase `emerald`/`green`/`teal`/`lime` (el verde es el token `people`); `bg-people` y `bg-brand` solo en una lista de archivos (inscribirse, donar, barras, tipo, "te aceptaron", logo); los enlaces van en `text-ink font-semibold underline`, nunca `text-brand-text` con `underline`; los indicadores de carga, en `ink` o `ink-muted`. Todo botón que no sea Inscribirme ni Donar: `bg-ink text-on-ink`.

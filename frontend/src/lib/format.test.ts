@@ -1,6 +1,6 @@
 // src/lib/format.test.ts
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
-import { timeAgo, formatTime, formatDateOnly, truncateText, userMessage, normalizeText, formatMoney, formatMonthYear } from './format';
+import { timeAgo, formatTime, formatDateOnly, truncateText, userMessage, normalizeText, formatMoney, formatMonthYear, formatNumber } from './format';
 
 // "abril 2026": el mes y el año de una reseña ("Participó en … · abril 2026", DESIGN.md → Comentarios y reseñas).
 describe('formatMonthYear', () => {
@@ -56,6 +56,17 @@ describe('formatMoney', () => {
     expect(formatMoney(Number.NaN)).toBe(`$${NBSP}0`);
     expect(formatMoney(Infinity)).toBe(`$${NBSP}0`);
     expect(formatMoney(undefined as unknown as number)).toBe(`$${NBSP}0`);
+  });
+});
+
+// "1.5 hectáreas" se lee mal en Argentina: el punto separa los miles.
+describe('formatNumber', () => {
+  test('coma para los decimales (hasta dos) y punto para los miles', () => {
+    expect(formatNumber(1.5)).toBe('1,5');
+    expect(formatNumber(2.345)).toBe('2,35');
+    expect(formatNumber(12500)).toBe('12.500');
+    expect(formatNumber(320)).toBe('320');
+    expect(formatNumber(0)).toBe('0');
   });
 });
 

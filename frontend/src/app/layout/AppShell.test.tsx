@@ -3,6 +3,7 @@
 // Layout único (rediseño, DESIGN.md → Navegación por rol). Reemplaza a los tests de BottomNav, NGOBottomNav,
 // CompanyBottomNav, NGOSidebarNav, CompanySidebarNav y del layout Root: las garantías son las mismas (cada rol ve
 // su lista, el ítem activo se marca, los no leídos se cuentan, salir cierra la sesión), ahora sobre una sola pieza.
+import { useState } from 'react';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import { Link, MemoryRouter, Routes, Route, useNavigate } from 'react-router';
@@ -50,6 +51,31 @@ const sideBar = () => screen.getAllByRole('navigation', { name: 'Principal' })[0
 const tabBar = () => screen.getAllByRole('navigation', { name: 'Principal' })[1];
 const labels = (nav: HTMLElement) => within(nav).getAllByRole('link').concat(within(nav).queryAllByRole('button'))
   .map(el => el.getAttribute('aria-label'));
+
+// A la ONG y a la empresa las llevaba al Inicio de la voluntaria: "Hola, Admin. Empezá por una causa".
+test.each([[null, '/'], ['volunteer', '/feed'], ['ngo', '/ngo/dashboard'], ['company', '/company/profile']])('el logo lleva a cada uno a su inicio (%s → %s)', (role, home) => {
+  as(role);
+  app('/momentos');   // en el celular, el logo está solo en las pantallas de inicio y en Momentos
+  expect(screen.getAllByRole('link', { name: 'Sumate, inicio' }).map(l => l.getAttribute('href'))).toEqual([home, home]);
+});
+
+// El certificado salía impreso con la barra de navegación al costado.
+test('al imprimir no salen la barra lateral, la de arriba ni la de abajo', () => {
+  app('/momentos');
+  for (const bar of [screen.getByRole('complementary'), screen.getByRole('banner'), tabBar()]) expect(bar).toHaveClass('print:hidden');
+});
+
+// Con el tema oscuro, el nombre del certificado salía gris claro sobre el papel.
+test('se imprime siempre en claro, y al terminar vuelve el tema que había', () => {
+  localStorage.setItem('v_theme', 'dark');
+  app('/certificado/e1');
+  const theme = () => document.documentElement.getAttribute('data-theme');
+  expect(theme()).toBe('dark');
+  fireEvent(window, new Event('beforeprint'));
+  expect(theme()).toBe('light');
+  fireEvent(window, new Event('afterprint'));
+  expect(theme()).toBe('dark');
+});
 
 beforeEach(() => {
   as('volunteer');
@@ -267,6 +293,31 @@ describe('<AppShell />', () => {
     expect(screen.getByRole('button', { name: 'Cambiar a tema claro' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Cambiar a tema claro' }));
     expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+  });
+
+  // Para saltar el menú: sin <main>, el lector de pantalla lo leía entero en cada pantalla.
+  test('la pantalla va en la región principal, sin el menú ni la barra de arriba', () => {
+    app('/feed');
+    const main = screen.getByRole('main');
+    expect(within(main).getByText('Pantalla')).toBeInTheDocument();
+    expect(within(main).queryByRole('navigation')).toBeNull();
+    expect(within(main).queryByRole('banner')).toBeNull();
+    expect(main.parentElement).toContainElement(screen.getByRole('banner'));
+  });
+
+  test('el título de la pestaña es el de la pantalla, también si aparece después de cargar', async () => {
+    function Screen() {
+      const [title, setTitle] = useState('');
+      return title ? <h1>{title}</h1> : <button onClick={() => setTitle('Mis voluntariados')}>cargar</button>;
+    }
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/participation']}><Routes><Route element={<AppShell />}><Route path="*" element={<Screen />} /></Route></Routes></MemoryRouter>);
+    expect(document.title).toBe('Sumate');
+    fireEvent.click(screen.getByText('cargar'));
+    await waitFor(() => expect(document.title).toBe('Mis voluntariados · Sumate'));
+    unmount();
+    app('/feed');   // una pantalla sin título propio no hereda el de la anterior
+    expect(document.title).toBe('Sumate');
   });
 
   test('el contenedor exterior no se encoge (flex-shrink-0, §128)', () => {

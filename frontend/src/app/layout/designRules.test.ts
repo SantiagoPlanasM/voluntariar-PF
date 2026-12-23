@@ -26,6 +26,32 @@ describe('reglas chicas del diseño', () => {
     expect(matching(/import\s*\{[^}]*(?<![\w])Heart(?![\w])[^}]*\}\s*from\s*'lucide-react'/)).toEqual(['components/PostCard.tsx']);
   });
 
+  test('un solo <main>, el del armazón: una pantalla que ponga el suyo lo deja anidado', () => {
+    expect(matching(/<main\b/)).toEqual(['layout/AppShell.tsx']);
+  });
+
+  test('la zona lateral de una pantalla lleva nombre: el menú ya es otra, y sin él el lector no las distingue', () => {
+    const unnamed = sources.filter(f => f.rel !== 'layout/AppShell.tsx' && [...f.src.matchAll(/<aside\b[^>]*>/g)].some(([tag]) => !tag.includes('aria-label')));
+    expect(unnamed.map(f => f.rel)).toEqual([]);
+  });
+
+  test('"Volver" sale de `useGoBack`: abierta desde un link compartido, una pantalla no tiene anterior', () => {
+    expect(matching(/navigate\(-1\)/)).toEqual([]);
+  });
+
+  // Una foto que no carga muestra el ícono de imagen rota del navegador, salvo que la dibuje una de las dos piezas que la
+  // reemplazan. `PostComposer` muestra las que la persona acaba de elegir de su equipo.
+  test('las fotos las dibujan `Photo` y `Avatar`', () => {
+    expect(matching(/<img\b/).sort()).toEqual(['components/PostComposer.tsx', 'ui/Avatar.tsx', 'ui/Photo.tsx']);
+  });
+
+  // Sin contorno propio (`outline-none`), quien usa el teclado no ve en qué campo está.
+  test('un campo sin contorno muestra el foco de otra forma: él mismo o la etiqueta que lo envuelve', () => {
+    const invisible = sources.filter(f => [...f.src.matchAll(/className="([^"]*(?<![\w:-])outline-none[^"]*)"/g)].some(m =>
+      !/focus:(ring|border)-/.test(m[1]) && !/focus-within:ring-ink/.test(f.src.slice(Math.max(0, m.index - 700), m.index))));
+    expect(invisible.map(f => f.rel)).toEqual([]);
+  });
+
   test('ningún texto en mayúsculas completas (clase uppercase)', () => {
     expect(matching(/(?<![\w:-])uppercase(?![\w-])/)).toEqual([]);
   });

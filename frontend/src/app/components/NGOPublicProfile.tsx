@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react';
 import { Check } from 'lucide-react';
 import { api, NGO, Project } from '../../lib/api';
 import { useLatestRequest } from '../../lib/useLatestRequest';
+import { useGoBack } from '../../lib/useGoBack';
 import { LoadError, describeLoadError } from './LoadError';
 import { useAuth } from '../../lib/AuthContext';
 import { userMessage, FOLLOW_ERROR } from '../../lib/format';
@@ -15,6 +16,7 @@ import { NGOTransparency } from './NGOTransparency';
 export function NGOPublicProfile() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const goBack = useGoBack();
   const { user, openAuthModal } = useAuth();
   const [ngo, setNgo]         = useState<NGO | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -136,7 +138,7 @@ export function NGOPublicProfile() {
             verified={ngo.verified === true}
             subtitle={[ngo.category, ngo.location].filter(Boolean).join(' · ')}
             bio={aboutText}
-            onBack={() => navigate(-1)}
+            onBack={goBack}
             stats={[
               { n: projects.length, label: 'Voluntariados' },
               { n: totalVol, label: 'Voluntarios' },

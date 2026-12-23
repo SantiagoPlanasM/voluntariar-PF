@@ -1,7 +1,8 @@
 // Avatar según el rol (DESIGN.md → Formas y avatares): redondo = persona, cuadrado de esquinas redondeadas
 // (28 %) = organización. Sin foto: iniciales sobre `surface-soft`, nunca colores al azar.
 // Las imágenes de DiceBear (las que genera el seed y el registro) son solo iniciales de colores: se tratan
-// como "sin foto" para que no compitan con el azul y el verde.
+// como "sin foto" para que no compitan con el azul y el verde. Una foto que no carga, también: quedan las iniciales.
+import { useState } from 'react';
 
 const PLACEHOLDER_HOSTS = ['dicebear.com'];
 
@@ -13,8 +14,8 @@ export function initials(name: string | null | undefined): string {
   return (first + second).toUpperCase();
 }
 
-function isPlaceholder(src?: string | null) {
-  return !src || PLACEHOLDER_HOSTS.some(h => src.includes(h));
+function isPlaceholder(src: string) {
+  return PLACEHOLDER_HOSTS.some(h => src.includes(h));
 }
 
 interface Props {
@@ -30,8 +31,10 @@ interface Props {
 export function Avatar({ src, name, kind = 'person', size = 44, className = '', alt = '' }: Props) {
   const radius = kind === 'org' ? '28%' : '9999px';
   const style = { width: size, height: size, borderRadius: radius, fontSize: Math.max(12, Math.round(size * 0.34)) };
-  if (!isPlaceholder(src)) {
-    return <img src={src!} alt={alt} style={style} className={`object-cover flex-shrink-0 bg-surface-soft ${className}`} />;
+  // Se guarda cuál falló: la misma no se vuelve a pedir, y una nueva sí.
+  const [failed, setFailed] = useState<string | null>(null);
+  if (src && src !== failed && !isPlaceholder(src)) {
+    return <img src={src} alt={alt} onError={() => setFailed(src)} style={style} className={`object-cover flex-shrink-0 bg-surface-soft ${className}`} />;
   }
   return (
     <span

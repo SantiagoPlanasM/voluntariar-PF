@@ -13,6 +13,7 @@ import { SponsorshipPointForm } from './SponsorshipPointForm';
 import { ProfilePhotoPicker } from './ProfilePhotoPicker';
 import { ProfileHeader } from '../ui/ProfileHeader';
 import { Button, IconButton } from '../ui/Button';
+import { Photo } from '../ui/Photo';
 import { useConfirm } from '../ui/UiProvider';
 import { PROFILE_FIELD } from '../ui/fieldStyles';
 
@@ -357,10 +358,7 @@ export function CompanyOwnProfile() {
                 <div className="divide-y divide-hairline">
                   {patrocinios.map(p => (
                     <div key={p.project_id} className="pl-4 pr-2 py-3 flex items-start gap-3">
-                      {p.project_image
-                        ? <img src={p.project_image} alt="" className="w-12 h-12 rounded-xl object-cover flex-shrink-0" />
-                        : <div className="w-12 h-12 rounded-xl bg-surface-soft flex-shrink-0" />
-                      }
+                      <Photo src={p.project_image} className="w-12 h-12 rounded-xl flex-shrink-0" />
                       {/* §341: a 375 px el chip y el tacho al costado dejaban el título en "Reforestaci…". El título usa
                           hasta dos renglones y el estado va debajo, en la columna del texto. */}
                       <div className="min-w-0 flex-1 flex flex-col items-start gap-0.5">

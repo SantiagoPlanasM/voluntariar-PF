@@ -5,6 +5,7 @@
 import { useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { PostPhoto } from '../../lib/api';
+import { Photo } from '../ui/Photo';
 
 const MIN_ASPECT = 0.8;     // 4:5, lo más vertical que se muestra (como Instagram)
 const MAX_ASPECT = 1.91;    // lo más panorámico
@@ -75,13 +76,14 @@ export function PhotoCarousel({ photos, alt }: Props) {
       className="relative w-full bg-surface-soft overflow-hidden select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-inset"
       style={{ aspectRatio: String(carouselAspect(photos)) }}
     >
-      <img
+      <Photo
         key={photo.id}
         src={photo.url}
         alt={many ? `${alt} (foto ${current + 1} de ${photos.length})` : alt}
         loading="lazy"
         draggable={false}
-        className="w-full h-full object-cover"
+        className="w-full h-full"
+        logo={56}
       />
 
       {many && (

@@ -67,6 +67,12 @@ beforeEach(() => {
   vi.mocked(api.voluntarios.habilidades.update).mockReset().mockResolvedValue({ habilidades: [] } as never);
 });
 
+// A 320 px no entran al lado del avatar (ui/ProfileHeader.test.tsx): el perfil propio dibujaba las suyas aparte.
+test('perfil propio: las estadísticas pasan abajo del avatar si no entran', async () => {
+  mount();
+  expect((await screen.findByRole('group', { name: 'Estadísticas' })).parentElement).toHaveClass('flex-wrap');
+});
+
 // T12 (§347): la insignia de ONG validada en la pestaña ONGs (GET /follows/ngo).
 describe('perfil propio: ONGs que sigo', () => {
   test('la validada lleva la insignia junto al nombre; la otra, no', async () => {

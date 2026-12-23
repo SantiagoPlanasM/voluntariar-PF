@@ -6,6 +6,7 @@ import { User, NGO, Project } from '../../lib/api';
 import { Avatar } from '../ui/Avatar';
 import { VerifiedBadge } from '../ui/VerifiedBadge';
 import { Button } from '../ui/Button';
+import { Photo } from '../ui/Photo';
 
 interface FeedSidebarProps {
   user: User | null;
@@ -58,9 +59,7 @@ export function FeedSidebar({
           </div>
           {urgentProjects.slice(0, 3).map(p => (
             <Link key={p.id} to={`/project/${p.id}`} className="flex items-center gap-3 group">
-              {p.image
-                ? <img src={p.image} alt="" className="w-14 h-14 rounded-xl object-cover flex-shrink-0 bg-surface-soft" />
-                : <span className="w-14 h-14 rounded-xl bg-surface-soft flex-shrink-0" aria-hidden="true" />}
+              <Photo src={p.image} className="w-14 h-14 rounded-xl flex-shrink-0" />
               <span className="min-w-0 flex flex-col gap-0.5">
                 <span className="text-[15px] font-semibold leading-tight line-clamp-2 group-hover:underline underline-offset-2">{p.title}</span>
                 <span className="text-[13px] text-ink-muted truncate">{p.location?.split(',')[0] || p.ngo_name}</span>

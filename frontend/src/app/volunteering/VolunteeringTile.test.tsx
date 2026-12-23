@@ -1,6 +1,6 @@
 // La tarjeta de Explorar (4:5) recorta la foto: se ve la parte que eligió la ONG (§297).
 import { describe, test, expect } from 'vitest';
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import type { Project } from '../../lib/api';
 import { VolunteeringTile } from './VolunteeringTile';
@@ -16,5 +16,19 @@ describe('VolunteeringTile: encuadre', () => {
     expect(img({ image_position: 'bottom' })).toHaveClass('object-bottom');
     expect(img({ image_position: 'top' })).toHaveClass('object-top');
     expect(img({})).toHaveClass('object-center');
+  });
+});
+
+describe('VolunteeringTile: estado', () => {
+  // Se veían iguales a los activos: la persona entraba creyendo que se podía sumar.
+  test.each([['completed', 'Finalizado'], ['cancelled', 'Cancelado']])('%s: "%s" sobre la foto, también para el lector de pantalla', (status, label) => {
+    img({ status } as Partial<Project>);
+    expect(screen.getByText(label)).toHaveClass('bg-[var(--photo-chip-dark)]', 'text-white');
+    expect(screen.getByRole('link', { name: new RegExp(`${label}.*Huerta`) })).toBeInTheDocument();
+  });
+
+  test('uno activo no lleva etiqueta', () => {
+    img({ status: 'active' } as Partial<Project>);
+    expect(screen.queryByText(/Finalizado|Cancelado|Activo/)).toBeNull();
   });
 });

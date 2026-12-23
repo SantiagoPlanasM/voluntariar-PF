@@ -1,12 +1,13 @@
 // Logo de Sumate (DESIGN.md → Logo): una "S" de trazo grueso, blanca, sobre un cuadrado `brand`
 // con el radio de las organizaciones (28 %). Reemplaza al corazón, que queda solo para "me gusta".
 // El mismo trazo está en public/favicon.svg y en scripts/make-icons.mjs (los íconos de la app instalada).
+// `print-color-adjust`: el navegador no imprime los fondos, y la "S" blanca quedaría sobre el papel.
 
 export function LogoMark({ size = 28 }: { size?: number }) {
   return (
     <span
       aria-hidden="true"
-      className="inline-flex items-center justify-center bg-brand flex-shrink-0"
+      className="inline-flex items-center justify-center bg-brand flex-shrink-0 [print-color-adjust:exact]"
       style={{ width: size, height: size, borderRadius: '28%' }}
     >
       <svg viewBox="0 0 24 24" width={size * 0.74} height={size * 0.74} fill="none" stroke="#fff" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
