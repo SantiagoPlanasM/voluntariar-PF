@@ -102,13 +102,13 @@ describe('Cancelar un voluntariado y volver a activarlo', () => {
       assert.deepEqual([await typesOf(accepted), await typesOf(waiting)], [['project_cancelled'], ['project_cancelled']]);
     });
 
-    test('editar otra cosa, finalizarlo o volver a activar uno finalizado no avisa', async () => {
+    test('editar otra cosa o volver a activar uno finalizado no avisa', async () => {
       const id = await project();
       const p = await person(id, 'approved');
       for (const body of [{ title: 'Otra merienda' }, { status: 'active' }, { status: 'completed' }, { status: 'active' }]) {
         assert.equal((await call('PUT', `/api/projects/${id}`, body)).status, 200);
       }
-      assert.deepEqual(await noticesOf(p), []);
+      assert.deepEqual(await typesOf(p), ['project_completed'], 'solo el de haberlo finalizado (hours-and-finish-notices.test.js)');
     });
 
     test('si la edición se rechaza, no se cancela nada ni sale ningún aviso', async () => {

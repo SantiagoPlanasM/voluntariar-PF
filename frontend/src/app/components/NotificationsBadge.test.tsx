@@ -9,9 +9,9 @@ describe('globito de la notificación', () => {
     expect(verdes).toEqual(['enrollment_approved']);
   });
 
-  it('acuerdo cerrado, te sumaste al equipo y ONG validada van en el neutro', () => {
-    for (const t of ['sponsorship_closed', 'team_joined', 'ngo_validation_approved', 'company_invite', 'company_joined', 'project_reactivated']) {
-      expect(KIND[t].badge).toBe('bg-ink text-on-ink');
+  it('acuerdo cerrado, te sumaste al equipo, ONG validada, las horas y el certificado van en el neutro', () => {
+    for (const t of ['sponsorship_closed', 'team_joined', 'ngo_validation_approved', 'company_invite', 'company_joined', 'project_reactivated', 'hours_logged', 'project_completed']) {
+      expect(KIND[t]?.badge, t).toBe('bg-ink text-on-ink');
     }
   });
 

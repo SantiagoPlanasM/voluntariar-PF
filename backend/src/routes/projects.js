@@ -947,7 +947,7 @@ async function saveEditedLists(tx, projectId, { roles, reqs, uses, category }) {
 }
 
 // La edición entera, en UNA transacción (regla 21): si algo falla, no queda nada a medias. Devuelve a quién hay que
-// avisarle si con esto se canceló o se volvió a activar (lib/projectNotices); si no, null.
+// avisarle si con esto se canceló, se volvió a activar o se finalizó (lib/projectNotices); si no, null.
 async function editProject(tx, projectId, ngo, b) {
   // FOR UPDATE: la edición escribe todas las columnas, también las que no vienen. Con la fila tomada, "lo que ya estaba"
   // no puede cambiar en el medio: una aprobación, un cupo que se suma u otra edición esperan (o ya se ven acá). Toma

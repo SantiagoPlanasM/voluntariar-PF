@@ -1,7 +1,7 @@
 // src/app/components/CertificatePage.test.tsx — certificado de participación (§269).
 //
 // Criterio: /certificado/:enrollmentId muestra, para una postulación propia APROBADA en un voluntariado FINALIZADO,
-// el nombre de quien participó, el voluntariado, la ONG, las horas verificadas (si hay) y la fecha de emisión, con
+// el nombre de quien participó, el voluntariado, la ONG, cuándo fue (si tiene fecha), las horas verificadas (si hay) y el día en que se imprime, con
 // "Imprimir o guardar como PDF" (window.print). Si la postulación no es propia, no está aprobada o el voluntariado no
 // terminó (activo o cancelado): un aviso, sin certificado. En "Mis voluntariados" → Realizados, el acceso aparece
 // solo en los finalizados.
@@ -49,9 +49,28 @@ describe('Certificado de participación', () => {
     expect(within(cert).getByText('Huerta comunitaria')).toBeInTheDocument();
     expect(within(cert).getByText(/ONG Verde/)).toBeInTheDocument();
     expect(within(cert).getByText('12 horas verificadas por la ONG')).toBeInTheDocument();
-    expect(within(cert).getByText(/Emitido el \d{1,2} de \w+ de \d{4}/)).toBeInTheDocument();
+    // Es el día en que se abre, no el de un documento emitido por alguien.
+    expect(within(cert).getByText(/^Impreso el \d{1,2} de \w+ de \d{4}$/)).toBeInTheDocument();
+    expect(within(cert).queryByText(/Emitido/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Imprimir o guardar como PDF' }));
     expect(print).toHaveBeenCalled();
+  });
+
+  test.each([
+    ['un día', { start_date: '2027-01-16' }, 'el 16 de enero de 2027'],
+    ['empieza y termina el mismo día', { start_date: '2027-01-06', end_date: '2027-01-06' }, 'el 6 de enero de 2027'],
+    ['varios días', { start_date: '2026-12-30', end_date: '2027-01-06' }, 'del 30 de diciembre de 2026 al 6 de enero de 2027'],
+    ['uno sostenido sin fecha de fin', { type: 'sostenido', start_date: '2026-03-01' }, 'desde el 1 de marzo de 2026'],
+    ['uno sostenido con las dos', { type: 'sostenido', start_date: '2026-03-01', end_date: '2026-06-30' }, 'del 1 de marzo de 2026 al 30 de junio de 2026'],
+  ])('dice cuándo fue: %s', async (_, over, text) => {
+    mount([item(over)]);
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
+  test('sin fecha no dice nada de cuándo: la única fecha es la de impresión', async () => {
+    mount([item({ start_date: null, end_date: null })]);
+    const cert = await screen.findByRole('article', { name: 'Certificado de participación' });
+    expect(cert.textContent?.match(/ de \d{4}/g)).toHaveLength(1);
   });
 
   // El navegador no imprime los fondos, y la "S" es blanca: sin esto el certificado salía sin logo.

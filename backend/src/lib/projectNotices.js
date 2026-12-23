@@ -1,5 +1,5 @@
-// src/lib/projectNotices.js — a quién avisarle cuando un voluntariado se cancela o vuelve, y cuando borra su cuenta la ONG o
-// alguien que iba a ir.
+// src/lib/projectNotices.js — a quién avisarle cuando un voluntariado se cancela, vuelve o termina, y cuando borra su cuenta la
+// ONG o alguien que iba a ir.
 //
 // Son dos pasos (regla 21). `statusNotice`, `closingNotices` y `vacatedProjects` van DENTRO de la transacción que hace el cambio,
 // con las filas tomadas: ahí se sabe qué cambió de verdad y quién estaba aceptado en ese momento. `notifyPeople`,
@@ -8,11 +8,14 @@ const { notify } = require('./notify');
 const { projectCancelledEmail, projectReactivatedEmail } = require('./emailTemplates');
 const { appUrl } = require('./authCommon');
 
+const TITLE_OF = { project_cancelled: 'Se canceló', project_reactivated: 'Vuelve', project_completed: 'Terminó' };
+// Que terminó va solo como aviso: los mails tienen un tope por día.
 const EMAIL_OF = { project_cancelled: projectCancelledEmail, project_reactivated: projectReactivatedEmail };
 
 /** El tipo de aviso que corresponde al cambio de estado; null si no hay nada que avisar. */
 function noticeType(before, after) {
   if (before !== 'cancelled' && after === 'cancelled') return 'project_cancelled';
+  if (before !== 'completed' && after === 'completed') return 'project_completed';
   // Solo desde cancelado: a ellos les habíamos dicho que no iba.
   if (before === 'cancelled' && after === 'active') return 'project_reactivated';
   return null;
@@ -20,7 +23,7 @@ function noticeType(before, after) {
 
 /** Las personas aceptadas y pendientes de un voluntariado, con lo que hace falta para avisarles. */
 const peopleOf = (tx, projectId) => tx.all(
-  `SELECT e.user_id, e.status, u.name, u.email,
+  `SELECT e.id AS enrollment_id, e.user_id, e.status, u.name, u.email,
           EXISTS (SELECT 1 FROM reuniones r WHERE r.enrollment_id = e.id AND r.estado = 'programada') AS had_interview
    FROM enrollments e JOIN users u ON u.id = e.user_id
    WHERE e.project_id = $1 AND e.status IN ('approved', 'pending')`, [projectId]);
@@ -40,6 +43,8 @@ async function statusNotice(tx, { project, ngo, before, after }) {
       `UPDATE reuniones SET estado='cancelada', updated_at=CURRENT_TIMESTAMP WHERE project_id=$1 AND estado='programada'`,
       [project.id]);
   }
+  // Finalizado, solo a las aceptadas: son las que tienen certificado.
+  if (type === 'project_completed') return { type, project, ngo, people: people.filter((p) => p.status === 'approved') };
   return { type, project, ngo, people };
 }
 
@@ -77,6 +82,7 @@ function whatNow({ status, had_interview }) {
 
 function textOf({ type, ngo, ngoLeft }, person) {
   if (ngoLeft) return `${ngo.name} ya no está en Sumate: ${whatNow(person)}.`;
+  if (type === 'project_completed') return `${ngo.name} lo finalizó. Ya tenés tu certificado.`;
   if (type === 'project_cancelled') return `${ngo.name} canceló el voluntariado: ${whatNow(person)}. Si lo vuelve a activar, te avisamos.`;
   return person.status === 'approved'
     ? `${ngo.name} lo volvió a activar y seguís teniendo tu lugar. Revisá cuándo y dónde es antes de ir.`
@@ -87,12 +93,19 @@ function textOf({ type, ngo, ngoLeft }, person) {
 const tell = (userId, type, ...content) => notify(userId, type, ...content)
   .catch((err) => console.error(`${type}: no se pudo avisar:`, err.message));
 
-/** El aviso en la app para cada persona. Si la ONG borró su cuenta va sin ids: ya no hay voluntariado al que llevar. */
+/** Los ids para el link del aviso; el certificado es de cada postulación. Si la ONG borró su cuenta, ninguno: ya no hay
+ *  voluntariado al que llevar. */
+function dataOf({ type, project, ngo, ngoLeft }, { enrollment_id }) {
+  if (ngoLeft) return {};
+  const ids = { project_id: project.id, ngo_id: ngo.id };
+  return type === 'project_completed' ? { ...ids, enrollment_id } : ids;
+}
+
+/** El aviso en la app para cada persona. */
 function notifyPeople(notice) {
-  const { type, project, ngo, ngoLeft, people } = notice;
-  const title = type === 'project_cancelled' ? `Se canceló "${project.title}"` : `Vuelve "${project.title}"`;
-  const data = ngoLeft ? {} : { project_id: project.id, ngo_id: ngo.id };
-  return Promise.all(people.map((person) => tell(person.user_id, type, title, textOf(notice, person), data)));
+  const { type, project, people } = notice;
+  const title = `${TITLE_OF[type]} "${project.title}"`;
+  return Promise.all(people.map((person) => tell(person.user_id, type, title, textOf(notice, person), dataOf(notice, person))));
 }
 
 /** A la dueña de cada ONG: alguien que había aceptado borró su cuenta. No dice quién era: pidió que se borren sus datos. */
@@ -102,6 +115,7 @@ const notifyOwners = (projects) => Promise.all(projects.map(({ id, title, owner_
 
 /** Los mails, { to, subject, html }: solo para las aceptadas, que son las que iban a ir. */
 function emailsOf({ type, project, ngo, ngoLeft, people }) {
+  if (!EMAIL_OF[type]) return [];
   return people.filter((person) => person.status === 'approved').map((person) => ({
     to: person.email,
     ...EMAIL_OF[type]({

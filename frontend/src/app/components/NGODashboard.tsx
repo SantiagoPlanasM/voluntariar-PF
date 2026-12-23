@@ -18,8 +18,8 @@ import { TypeBadge } from '../ui/TypeBadge';
 import { Button, ButtonLink } from '../ui/Button';
 import { Meter, pct } from '../ui/Meter';
 import { Photo } from '../ui/Photo';
-import { useToast } from '../ui/UiProvider';
-import { decisionText, PROJECT_STATUS_LABEL } from '../volunteering/status';
+import { useConfirm, useToast } from '../ui/UiProvider';
+import { decisionText, PROJECT_STATUS_LABEL, rejectQuestion } from '../volunteering/status';
 import { EnrollmentPhone } from './EnrollmentPhone';
 import { useMediaQuery } from '../../lib/useMediaQuery';
 
@@ -28,6 +28,7 @@ const safeNum = (v: any, f = 0) => { const n = Number.parseFloat(v); return Numb
 export function NGODashboard() {
   const navigate  = useNavigate();
   const toast     = useToast();
+  const confirm   = useConfirm();
   const [ngo, setNgo]         = useState<NGO | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [stats, setStats]     = useState<NGOStats | null>(null);
@@ -73,6 +74,7 @@ export function NGODashboard() {
   useLiveRefresh(!loading, () => void load(true));
 
   const handleEnrollment = async (e: PendingEnrollment, status: 'approved' | 'rejected') => {
+    if (status === 'rejected' && !(await confirm(rejectQuestion(e.volunteer_name, e.project_title)))) return;
     setProcessing(e.id);
     try {
       await api.enrollments.updateStatus(e.id, status);
@@ -117,14 +119,14 @@ export function NGODashboard() {
                 <p className="text-xs font-semibold text-ink-soft truncate">Entrevista: {interviewWhen(e.interview)}</p>
               )}
             </div>
-            <div className="flex gap-1.5 flex-shrink-0 ml-auto">
+            <div className="flex items-center gap-1.5 flex-shrink-0 ml-auto">
               <Button variant="primary" onClick={() => handleEnrollment(e, 'approved')} disabled={processing === e.id}
                 aria-label={`Aprobar a ${e.volunteer_name} en ${e.project_title}`} className="!h-9 !px-3 !text-[13px]">
                 <Check size={16} strokeWidth={2.25} aria-hidden="true" />Aceptar
               </Button>
               <Button variant="text" onClick={() => handleEnrollment(e, 'rejected')} disabled={processing === e.id}
-                aria-label={`Rechazar a ${e.volunteer_name} en ${e.project_title}`} className="!h-11 !w-11 !px-0 sm:!h-9 sm:!w-auto sm:!px-2 !text-[13px]">
-                <X size={16} strokeWidth={2} aria-hidden="true" /><span className="hidden sm:inline">Rechazar</span>
+                aria-label={`Rechazar a ${e.volunteer_name} en ${e.project_title}`} className="!h-11 sm:!h-9 !text-[13px]">
+                <X size={16} strokeWidth={2} aria-hidden="true" />Rechazar
               </Button>
               {/* §279: a la postulación en el detalle del voluntariado, con la entrevista a mano. */}
               <ButtonLink variant="text" to={`/ngo/dashboard/project/${e.project_id}?postulacion=${e.id}`}

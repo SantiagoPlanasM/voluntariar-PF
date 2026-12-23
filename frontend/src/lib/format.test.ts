@@ -1,6 +1,6 @@
 // src/lib/format.test.ts
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
-import { timeAgo, formatTime, formatDateOnly, truncateText, userMessage, normalizeText, formatMoney, formatMonthYear, formatNumber } from './format';
+import { timeAgo, formatTime, formatDateOnly, formatLongDate, truncateText, userMessage, normalizeText, formatMoney, formatMonthYear, formatNumber } from './format';
 
 // "abril 2026": el mes y el año de una reseña ("Participó en … · abril 2026", DESIGN.md → Comentarios y reseñas).
 describe('formatMonthYear', () => {
@@ -197,6 +197,14 @@ describe('formatDateOnly', () => {
   test('algo que no es fecha → ""', () => {
     expect(formatDateOnly('no es fecha')).toBe('');
     expect(formatDateOnly('')).toBe('');
+  });
+
+  test('formatLongDate: el mes entero y el día sin cero, y el mismo día en cualquier zona', () => {
+    for (const zone of ['America/Argentina/Cordoba', 'UTC', 'Asia/Tokyo']) {
+      process.env.TZ = zone;
+      expect(formatLongDate('2027-01-06'), zone).toBe('6 de enero de 2027');
+    }
+    expect(formatLongDate('')).toBe('');
   });
 });
 

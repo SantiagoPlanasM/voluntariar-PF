@@ -3,8 +3,9 @@ import { useEffect, useId, useState } from 'react';
 import { ArrowLeft, Check, FileText, MessageCircle, Pencil, X } from 'lucide-react';
 import { api, ApiError, Project, EnrollmentWithVolunteer } from '../../lib/api';
 import { OWN_APPLICATION } from '../../lib/applications';
+import { lastDayAhead } from '../../lib/calendar';
 import { openCv } from '../../lib/cv';
-import { SAVED_NOT_REFRESHED, userMessage } from '../../lib/format';
+import { formatLongDate, formatNumber, SAVED_NOT_REFRESHED, userMessage } from '../../lib/format';
 import { useLatestRequest } from '../../lib/useLatestRequest';
 import { useLiveRefresh } from '../../lib/useLiveRefresh';
 import { useGoBack } from '../../lib/useGoBack';
@@ -16,23 +17,32 @@ import { Button } from '../ui/Button';
 import { DualGoal } from '../ui/Meter';
 import { TYPE_STYLE } from '../ui/TypeBadge';
 import { useConfirm, useToast } from '../ui/UiProvider';
-import { decisionText, PROJECT_STATUS_LABEL } from '../volunteering/status';
+import { decisionText, PROJECT_STATUS_LABEL, rejectQuestion } from '../volunteering/status';
 import { EnrollmentPhone } from './EnrollmentPhone';
 
 // Finalizar y cancelar sacan el voluntariado de circulación: se confirman. Volver a activarlo, no (§256).
 const STATUS_CONFIRM = {
   completed: {
     title: '¿Finalizar este voluntariado?',
-    body: 'Deja de recibir inscripciones y donaciones y queda como finalizado. Lo podés volver a activar.',
+    body: 'Si lo finalizás, a las personas que aprobaste les avisamos que terminó y que ya tienen su certificado. Deja de recibir inscripciones y donaciones. Lo podés volver a activar.',
     confirmLabel: 'Finalizar voluntariado',
   },
   cancelled: {
     title: '¿Cancelar este voluntariado?',
-    body: 'Les avisamos a las personas que aceptaste y a las que esperan tu respuesta. Deja de aparecer en Explorar y de recibir inscripciones y donaciones. Lo podés volver a activar.',
+    body: 'Les avisamos a las personas que aprobaste y a las que esperan tu respuesta. Deja de aparecer en Explorar y de recibir inscripciones y donaciones. Lo podés volver a activar.',
     confirmLabel: 'Cancelar voluntariado',
     danger: true,
   },
 } as const;
+
+/** Finalizar antes de tiempo se puede, pero la pregunta lo dice: las personas ven un certificado de algo que no pasó. */
+function statusConfirm(status: 'completed' | 'cancelled', project: Project) {
+  const question = STATUS_CONFIRM[status];
+  const day = status === 'completed' ? lastDayAhead(project) : null;
+  if (!day) return question;
+  const when = project.end_date && project.end_date !== project.start_date ? 'Termina' : 'Es';
+  return { ...question, body: `${when} el ${formatLongDate(day)}: todavía no pasó. ${question.body}` };
+}
 
 // Cancelar el voluntariado cancela también sus entrevistas programadas (PUT /projects/:id).
 const withoutInterview = (e: EnrollmentWithVolunteer): EnrollmentWithVolunteer =>
@@ -101,6 +111,7 @@ export function NGOProjectDetail({ team = false }: { team?: boolean } = {}) {
   useLiveRefresh(!loading, () => void load(true));
 
   const handle = async (id: string, status: 'approved' | 'rejected') => {
+    if (status === 'rejected' && !(await confirm(rejectQuestion(enrollments.find(e => e.id === id)!.volunteer_name, project!.title)))) return;
     setProcessing(id);
     try {
       await api.enrollments.updateStatus(id, status);
@@ -113,7 +124,7 @@ export function NGOProjectDetail({ team = false }: { team?: boolean } = {}) {
   };
 
   const changeStatus = async (status: Project['status']) => {
-    if (status !== 'active' && !(await confirm(STATUS_CONFIRM[status]))) return;
+    if (status !== 'active' && !(await confirm(statusConfirm(status, project!)))) return;
     setStatusBusy(true);
     setStatusError('');
     try {
@@ -127,13 +138,20 @@ export function NGOProjectDetail({ team = false }: { team?: boolean } = {}) {
     }
   };
 
-  const handleSaveHours = async (id: string) => {
+  // El campo muestra lo guardado hasta que se escribe otra cosa, y "Guardar" se prende solo si el número es otro.
+  const hoursField = (e: EnrollmentWithVolunteer) => hoursDraft[e.id] ?? String(e.hours_logged || '');
+  const hoursChanged = (e: EnrollmentWithVolunteer) => Number.parseFloat(hoursField(e) || '0') !== (e.hours_logged || 0);
+
+  const handleSaveHours = async ({ id, volunteer_name: name }: EnrollmentWithVolunteer) => {
     const val = Number.parseFloat(hoursDraft[id]);
     if (Number.isNaN(val) || val < 0) { toast('Ingresá un número de horas válido', { kind: 'error' }); return; }
     setSavingHours(id);
     try {
       await api.enrollments.logHours(id, val);
       setEnrollments(prev => prev.map(e => e.id === id ? { ...e, hours_logged: val } : e));
+      // Lo que se haya escrito mientras se guardaba queda.
+      setHoursDraft(({ [id]: draft, ...rest }) => (Number.parseFloat(draft) === val ? rest : { ...rest, [id]: draft }));
+      toast(`Guardaste ${formatNumber(val)} ${val === 1 ? 'hora' : 'horas'} de ${name}`);
     } catch (e) { toast(userMessage(e, `No pudimos guardar las horas. ${NETWORK_ERROR}`), { kind: 'error' }); }
     finally { setSavingHours(null); }
   };
@@ -303,13 +321,13 @@ export function NGOProjectDetail({ team = false }: { team?: boolean } = {}) {
                         type="number" min="0" step="0.5"
                         aria-label={`Horas de ${e.volunteer_name}`}
                         placeholder={e.hours_logged ? undefined : '0'}
-                        defaultValue={e.hours_logged || ''}
+                        value={hoursField(e)}
                         onChange={ev => setHoursDraft(d => ({ ...d, [e.id]: ev.target.value }))}
                         className="w-20 h-10 px-3 rounded-[10px] bg-surface-soft text-[15px] border-[1.5px] border-hairline focus:bg-surface focus:border-ink outline-none"
                       />
                       <span className="text-[13px] text-ink-soft">horas cumplidas</span>
-                      <Button variant="secondary" className="ml-auto" busy={savingHours === e.id} disabled={hoursDraft[e.id] === undefined}
-                        onClick={() => handleSaveHours(e.id)}>
+                      <Button variant="secondary" className="ml-auto" busy={savingHours === e.id} disabled={!hoursChanged(e)}
+                        onClick={() => handleSaveHours(e)}>
                         Guardar
                       </Button>
                     </div>

@@ -49,8 +49,12 @@ export function formatTime(iso: string): string {
  *  `new Date('2026-10-01')` es medianoche UTC, que en Córdoba (UTC-3) todavía es el 30 de septiembre, y se
  *  mostraba un día antes (REVISION F2). Un timestamp completo se toma por su instante (parseBackendDate);
  *  algo que no es fecha → "". */
-export function formatDateOnly(value: string): string {
-  const opts = { day: '2-digit', month: 'short', year: 'numeric' } as const;
+export const formatDateOnly = (value: string): string => dateText(value, { day: '2-digit', month: 'short', year: 'numeric' });
+
+/** La misma fecha para leerla de corrido, en una oración: "6 de enero de 2027". */
+export const formatLongDate = (value: string): string => dateText(value, { day: 'numeric', month: 'long', year: 'numeric' });
+
+function dateText(value: string, opts: Intl.DateTimeFormatOptions): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
   if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).toLocaleDateString('es-AR', opts);
   const ms = parseBackendDate(value);

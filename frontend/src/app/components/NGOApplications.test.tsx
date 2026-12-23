@@ -8,7 +8,7 @@
 //  - elegir varias (o "todas las filtradas") abre la barra del lote; cambiar un filtro vacía la selección;
 //  - "Aprobar N"/"Rechazar N" preguntan; confirmado, mandan las elegidas de la más vieja a la más nueva, en tandas de 500,
 //    recargan y muestran el resumen ("12 aprobadas · 3 sin cupo…"); si falla, el mensaje y la selección sigue;
-//  - cada pendiente se puede aprobar o rechazar sola (sin preguntar); "Ver CV" solo con CV; "Entrevista" lleva al detalle;
+//  - cada pendiente se puede aprobar o rechazar sola: rechazar pregunta (NGOReject.test.tsx); una rechazada se puede aprobar; "Ver CV" solo con CV; "Entrevista" lleva al detalle;
 //  - la propia (`is_mine`: quien coordina también se postuló): sin acciones, y dice que la resuelve otra persona de la ONG;
 //  - error de carga: el mensaje y "Reintentar"; `truncated`: avisa que se ven las más nuevas.
 import { describe, test, expect, vi, beforeEach } from 'vitest';
@@ -271,7 +271,7 @@ describe('<NGOApplications />: decidir', () => {
     expect(screen.getByRole('region', { name: 'Elegidas' })).toHaveTextContent('1 elegida');
   });
 
-  test('una sola: "Aprobar" y "Rechazar" en la fila, sin preguntar', async () => {
+  test('una sola: "Aprobar" en la fila, sin preguntar', async () => {
     const manage = loads();
     const bulk = vi.spyOn(api.enrollments, 'bulk').mockResolvedValue({ results: [{ id: 'a', outcome: 'full' }], summary: { ...zero, full: 1 } });
     mount();
@@ -282,8 +282,33 @@ describe('<NGOApplications />: decidir', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(await screen.findByRole('status')).toHaveTextContent('1 sin cupo (sigue pendiente)');
     expect(manage).toHaveBeenCalledTimes(2);
-    fireEvent.click(within(screen.getByRole('article', { name: 'Bruno Díaz' })).getByRole('button', { name: 'Rechazar a Bruno Díaz' }));
-    await waitFor(() => expect(bulk).toHaveBeenLastCalledWith(['b'], 'rejected'));
+  });
+
+  // Un rechazo por error se arregla desde la fila; antes había que elegirla y usar el lote.
+  test('una rechazada tiene "Aprobar" en la fila; ni "Rechazar" ni "Entrevista"', async () => {
+    loads(page([app({ id: 'r', volunteer_name: 'Rita Sosa', status: 'rejected' })]));
+    const bulk = vi.spyOn(api.enrollments, 'bulk').mockResolvedValue({ results: [{ id: 'r', outcome: 'applied' }], summary: { ...zero, applied: 1 } });
+    mount();
+    await loaded();
+    fireEvent.click(tab(/Rechazadas/));
+    const rita = screen.getByRole('article', { name: 'Rita Sosa' });
+    expect(within(rita).queryByRole('button', { name: /Rechazar/ })).not.toBeInTheDocument();
+    expect(within(rita).queryByRole('link', { name: /Entrevista/ })).not.toBeInTheDocument();
+    fireEvent.click(within(rita).getByRole('button', { name: 'Aprobar a Rita Sosa' }));
+    await waitFor(() => expect(bulk).toHaveBeenCalledWith(['r'], 'approved'));
+    expect(await screen.findByRole('status')).toHaveTextContent('1 aprobada');
+  });
+
+  test('una rechazada de un voluntariado cancelado: sin "Aprobar", y dice por qué', async () => {
+    const p = page([app({ id: 'r', volunteer_name: 'Rita Sosa', status: 'rejected' })]);
+    p.projects[0] = { ...p.projects[0], status: 'cancelled' };
+    loads(p);
+    mount();
+    await loaded();
+    fireEvent.click(tab(/Rechazadas/));
+    const rita = screen.getByRole('article', { name: 'Rita Sosa' });
+    expect(within(rita).queryByRole('button', { name: /Aprobar/ })).not.toBeInTheDocument();
+    expect(rita).toHaveTextContent('Este voluntariado está cancelado. Para aceptar gente, hay que volver a activarlo.');
   });
 
   test('si la recarga después de decidir falla: la lista y el resumen siguen (no se tapa con el error)', async () => {
@@ -318,6 +343,7 @@ describe('<NGOApplications />: decidir', () => {
     expect(within(bruno).getByRole('link', { name: 'Entrevista con Bruno Díaz' })).toBeInTheDocument();
     expect(bruno).not.toHaveTextContent('cancelado');
     fireEvent.click(within(ana).getByRole('button', { name: 'Rechazar a Ana Paz' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Rechazar' }));
     await waitFor(() => expect(bulk).toHaveBeenCalledWith(['a'], 'rejected'));
   });
 
@@ -354,9 +380,11 @@ describe('<NGOApplications />: decidir', () => {
     fireEvent.click(all);
     expect(all).toBeChecked();
     expect(screen.getByRole('region', { name: 'Elegidas' })).toHaveTextContent('2 elegidas');
-    // Ya rechazada, no queda nada para resolver.
+    // Ya rechazada, no queda nada para resolver, y ella tampoco se puede aprobar.
     fireEvent.click(tab(/Rechazadas/));
-    expect(screen.getByRole('article', { name: 'Sofía Rechazada' })).not.toHaveTextContent(NOTE);
+    const rejected = screen.getByRole('article', { name: 'Sofía Rechazada' });
+    expect(rejected).not.toHaveTextContent(NOTE);
+    expect(within(rejected).queryAllByRole('button')).toEqual([]);
   });
 
   test('las aprobadas no tienen "Aprobar" en la fila; sí "Rechazar"', async () => {

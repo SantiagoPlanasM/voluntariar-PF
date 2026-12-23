@@ -748,6 +748,15 @@ router.patch('/:id/entrevista', requireAuth, requireRole('ngo', 'volunteer'), as
   }
 });
 
+/** El aviso al voluntario de las horas que tiene en total: la ONG también puede corregirlas. Sin mail. */
+function notifyHours(enrollment, hours) {
+  const count = hours.toLocaleString('es-AR', { maximumFractionDigits: 2 });
+  return notify(enrollment.user_id, 'hours_logged',
+    `Tenés ${count} ${hours === 1 ? 'hora verificada' : 'horas verificadas'} en "${enrollment.titulo}"`,
+    `${enrollment.ngo_name} cargó tus horas. Las ves en "Mis voluntariados".`,
+    { project_id: enrollment.project_id, ngo_id: enrollment.ngo_id }).catch(() => {});
+}
+
 // ── PATCH /api/enrollments/:id/horas ─────────────────────────────────────
 // Carga/edita las horas cumplidas por un voluntario. Lo hace la ONG dueña
 // del proyecto (no el propio voluntario) — son horas *verificadas*, no un
@@ -768,17 +777,21 @@ router.patch('/:id/horas', requireAuth, requireRole('ngo', 'volunteer'), async (
     // §295: el dueño o un coordinador activo de la ONG de esta postulación (lib/ngoAccess).
     const ngo = { id: await managedNgoOfEnrollment(req.user.id, req.params.id) };
     const enrollment = await db.get(
-      `SELECT e.* FROM enrollments e
+      `SELECT e.*, p.titulo, p.ngo_id, n.nombre AS ngo_name FROM enrollments e
        JOIN projects p ON p.id = e.project_id
+       JOIN ngos n ON n.id = p.ngo_id
        WHERE e.id=$1 AND p.ngo_id=$2 AND e.status='approved'`,
       [req.params.id, ngo?.id]
     );
     if (!enrollment) return res.status(404).json({ error: 'Inscripción aprobada no encontrada o sin permiso' });
 
-    await db.run(
-      'UPDATE enrollments SET horas_realizadas=$1, updated_at=CURRENT_TIMESTAMP WHERE id=$2',
+    // El mismo UPDATE dice si el número cambió: guardar lo que ya estaba, también desde dos pestañas a la vez, no avisa.
+    const saved = await db.run(
+      `UPDATE enrollments SET horas_realizadas=$1, updated_at=CURRENT_TIMESTAMP
+       WHERE id=$2 AND horas_realizadas IS DISTINCT FROM $1`,
       [h, req.params.id]
     );
+    if (saved.changes > 0 && h > 0) await notifyHours(enrollment, h);
     res.json({ message: 'Horas registradas', horas: h });
   } catch (err) {
     console.error('PATCH /enrollments/:id/horas error:', err);

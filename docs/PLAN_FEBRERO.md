@@ -104,7 +104,8 @@
 - [ ] En un celular real, Android y iPhone: instalar la app, notificaciones push, entrar con Google, volver de Mercado Pago,
   inscribirse con el teclado abierto y, con un chat abierto, quedarse sin internet y volver.
 - [ ] Validación de ONG: pedirla, y aprobarla o rechazarla como admin. Ya validada, cambiarle el nombre: avisa, la pierde y se puede volver a mandar.
-- [ ] Postulaciones: filtros, decisión en lote y cupos por rol.
+- [ ] Postulaciones: filtros, decisión en lote y cupos por rol. Después, cargar horas y finalizar: a la persona le llegan los
+  dos avisos, y el certificado dice la fecha.
 - [ ] Patrocinio, como empresa y como ONG: proponer con puntos, volver a proponer después de un rechazo, guardar varios
   cambios como una versión, el aviso "cambió desde que aceptaste" y el historial.
 - [ ] Cloudinary: subir una foto de perfil, un Momento, la foto de un voluntariado, un CV y los PDF de una validación, y

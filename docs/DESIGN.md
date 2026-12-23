@@ -1252,8 +1252,8 @@ izquierda del título (en el acuerdo y el historial, "Volver" es texto con flech
     orden y "Solo con CV".
   - Una tarjeta por postulación: casilla, avatar de 40px, nombre (enlace al perfil) con el estado,
     voluntariado y hace cuánto, mensaje en dos renglones como máximo, teléfono y entrevista si la
-    hay. Abajo, acciones chicas de 36px: "Aprobar" (primario), "Rechazar", "Ver CV" y "Entrevista"
-    (texto). La elegida lleva borde `ink`. Si el voluntariado está cancelado, en lugar de "Aprobar",
+    hay. Abajo, acciones chicas de 36px: "Aprobar" (primario; también en una rechazada), "Rechazar",
+    "Ver CV" y "Entrevista" (texto). La elegida lleva borde `ink`. Si el voluntariado está cancelado, en lugar de "Aprobar",
     el rol y "Entrevista" va una línea que dice por qué.
   - "Elegir todas" y "Mostrando N de M" encima de la lista; de a 50, con "Mostrar más".
   - Con alguna elegida aparece una barra flotante abajo (sobre la barra inferior en el celular,
@@ -1307,8 +1307,9 @@ izquierda del título (en el acuerdo y el historial, "Volver" es texto con flech
   "Los carga la organización; Sumate no los verifica". Sin datos, no aparece.
 - **Certificado de participación** (`/certificado/:enrollmentId`): una hoja de hasta 720px con
   fondo blanco fijo y texto gris oscuro en los dos temas (es para imprimir), borde doble, todo
-  centrado: "Certificado de participación", el nombre en 30px, el voluntariado, la ONG, las horas
-  verificadas si hay y la fecha de emisión. Debajo, fuera de la impresión, "Imprimir o guardar como
+  centrado: "Certificado de participación", el nombre en 30px, el voluntariado, cuándo fue ("el …",
+  "del … al …", o "desde el …" si es sostenido y no tiene fecha de fin; sin fecha, nada), la ONG, las
+  horas verificadas si hay y "Impreso el …" con el día de hoy. Debajo, fuera de la impresión, "Imprimir o guardar como
   PDF" (primario) y "Volver". Es la única pantalla que usa colores fuera de los tokens.
 
 **Diferencias con el sistema que siguen:** el acuerdo, el historial, el formulario de puntos y la
