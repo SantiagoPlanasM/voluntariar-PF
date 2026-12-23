@@ -2,8 +2,9 @@
 #   1. Unitarios: funciones sueltas, tipos, build y npm audit. Lo que falla rápido, primero.
 #   2. Integración: la API contra Postgres 18 (la versión de producción, en Neon) y las pantallas del frontend, en UTC y
 #      con la zona horaria de Córdoba, con cobertura mínima del 80 %.
-#   3. Imagen: arma las imágenes de Docker, levanta la app entera con compose.yaml y le corre el smoke de producción.
-#      Al mergear, además guarda la imagen de la API en ghcr.io.
+#   3. End to end: arma las imágenes de Docker, levanta la app entera con compose.yaml y la usa desde un navegador, como
+#      una persona. En un pull request deja el link a las capturas de las pantallas; al mergear, guarda la imagen de la
+#      API en ghcr.io.
 #   4. Calidad: SonarCloud y el quality gate del TP.
 # "Todo en verde" es el único control que exige la rama main. Un trabajo nuevo va también en su `needs` (lo controla
 # .github/scripts/pipeline.test.js).
@@ -73,6 +74,10 @@ jobs:
         if: always()
         run: npm audit
         working-directory: frontend
+      - name: End to end
+        if: always()
+        run: npm audit
+        working-directory: e2e
 
   # ── 2. Integración ───────────────────────────────────────────────────────────────────────────────────────────────
   # Acá corren las suites enteras, también los unitarios: la cobertura se mide sobre todo junto.
@@ -174,15 +179,16 @@ jobs:
           name: frontend-tests-${{ strategy.job-index }}
           path: frontend/reports/
 
-  # ── 3. Imagen ────────────────────────────────────────────────────────────────────────────────────────────────────
-  imagen:
-    name: 3 · Imagen de Docker y conexiones
+  # ── 3. End to end ────────────────────────────────────────────────────────────────────────────────────────────────
+  end-to-end:
+    name: 3 · End to end · imagen de Docker y navegador
     needs: [backend-tests, frontend-tests]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
       packages: write          # para el último paso, que no corre en los pull requests
+      pull-requests: write     # para el comentario con las capturas
     env:
       COMMIT: ${{ github.sha }}            # queda adentro de la imagen
       EXPECTED_COMMIT: ${{ github.sha }}   # el que tiene que mostrar /health
@@ -208,6 +214,36 @@ jobs:
           docker compose exec -T web grep -rlF no-tiene-que-estar /usr/share/nginx/html && falla 'el .env entró en el sitio'
           [ "$(docker compose exec -T api id -u)" -gt 0 ] || falla 'la API corre como root'
           exit $mal
+      - uses: ./.github/actions/node
+        with:
+          carpeta: e2e
+      # Antes que las pruebas: así muestran siempre los mismos datos, y están aunque una prueba falle.
+      - name: Capturas de las pantallas
+        run: node capturas.js
+        working-directory: e2e
+      - uses: actions/upload-artifact@v7
+        id: capturas
+        with:
+          path: e2e/capturas.html
+          archive: false       # suelto y no en un zip: se abre directo en el navegador
+      - name: El link a las capturas, en el pull request
+        if: github.event_name == 'pull_request'
+        continue-on-error: true   # que no se pueda comentar no es motivo para frenar el cambio
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.html_url }}
+          TEXTO: >-
+            [Capturas de las pantallas](${{ steps.capturas.outputs.artifact-url }}) con este cambio
+            (${{ github.event.pull_request.head.sha }}), en el celular y en la compu, en claro y en oscuro.
+        run: gh pr comment "$PR" --edit-last --create-if-none --body "$TEXTO"   # siempre el mismo comentario, al día
+      - name: Una persona usa la app en Chrome, en la compu y en el celular
+        run: npm test
+        working-directory: e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: end-to-end     # el informe, con la grabación paso a paso de lo que falló
+          path: e2e/playwright-report/
       - name: Qué dijeron los contenedores
         if: failure()
         run: docker compose logs --no-color
@@ -232,7 +268,7 @@ jobs:
   # .github/scripts/sonar-gate.js con las métricas del análisis.
   sonar:
     name: 4 · Calidad · SonarCloud y quality gate del TP
-    needs: [imagen]
+    needs: [end-to-end]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -273,7 +309,7 @@ jobs:
     name: Todo en verde
     # Siempre: un trabajo salteado cuenta como aprobado para GitHub, así que una etapa en rojo dejaría mergear.
     if: always()
-    needs: [backend-unitarios, frontend-unitarios, audit, backend-tests, frontend-tests, imagen, sonar]
+    needs: [backend-unitarios, frontend-unitarios, audit, backend-tests, frontend-tests, end-to-end, sonar]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     env:
