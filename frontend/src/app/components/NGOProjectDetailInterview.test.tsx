@@ -127,6 +127,33 @@ describe('Panel de la ONG: agendar una entrevista', () => {
   });
 });
 
+// Con el voluntariado cancelado el backend no deja programar ni cambiar una entrevista (409); cancelarla, sí.
+describe('Panel de la ONG: entrevistas de un voluntariado cancelado', () => {
+  beforeEach(() => { vi.spyOn(api.projects, 'get').mockResolvedValue({ project: { ...project, status: 'cancelled' } } as never); });
+
+  test('no ofrece agendar, tampoco al llegar con la postulación marcada', async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    vi.spyOn(api.enrollments, 'byProject').mockResolvedValue({ enrollments: [enrollment()] });
+    render(
+      <UiProvider><MemoryRouter initialEntries={['/ngo/dashboard/project/proj-1?postulacion=enr-1']}><Routes>
+        <Route path="/ngo/dashboard/project/:projectId" element={<NGOProjectDetail />} />
+      </Routes></MemoryRouter></UiProvider>);
+    expect(await screen.findByText('Ana Gómez')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Fecha de la entrevista')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Agendar entrevista' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Entrevista con Ana Gómez' })).not.toBeInTheDocument();
+  });
+
+  test('una que quedó programada: se puede cancelar, no reprogramar', async () => {
+    const update = vi.spyOn(api.enrollments, 'updateInterview').mockResolvedValue({ interview: interview({ status: 'cancelled' }) });
+    mount(enrollment({ interview: interview() }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancelar entrevista' }));
+    expect(screen.queryByRole('button', { name: 'Reprogramar' })).not.toBeInTheDocument();
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancelar entrevista' }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith('enr-1', { status: 'cancelled' }));
+  });
+});
+
 describe('Panel de la ONG: una entrevista programada', () => {
   test('muestra el resumen con el link; "Marcar realizada" no aparece antes de la fecha', async () => {
     mount(enrollment({ interview: interview() }));

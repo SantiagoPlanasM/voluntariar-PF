@@ -60,7 +60,7 @@ export function chunk<T>(items: T[], size = BULK_MAX): T[][] {
 
 export function mergeSummaries(a: BulkSummary, b: BulkSummary): BulkSummary {
   return { applied: a.applied + b.applied, unchanged: a.unchanged + b.unchanged, full: a.full + b.full,
-    stale: a.stale + b.stale, not_found: a.not_found + b.not_found };
+    cancelled: a.cancelled + b.cancelled, stale: a.stale + b.stale, not_found: a.not_found + b.not_found };
 }
 
 const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
@@ -70,7 +70,8 @@ export function summaryText(s: BulkSummary, status: 'approved' | 'rejected'): st
   const approved = status === 'approved';
   const parts = [
     s.applied && n(s.applied, approved ? 'aprobada' : 'rechazada', approved ? 'aprobadas' : 'rechazadas'),
-    s.full && `${s.full} sin cupo (${s.full === 1 ? 'sigue pendiente' : 'siguen pendientes'})`,
+    s.full && n(s.full, 'sin cupo (sigue pendiente)', 'sin cupo (siguen pendientes)'),
+    s.cancelled && n(s.cancelled, 'de un voluntariado cancelado (sigue igual)', 'de voluntariados cancelados (siguen igual)'),
     s.unchanged && `${s.unchanged} ${s.unchanged === 1 ? 'ya estaba' : 'ya estaban'} ${approved
       ? (s.unchanged === 1 ? 'aprobada' : 'aprobadas') : (s.unchanged === 1 ? 'rechazada' : 'rechazadas')}`,
     s.stale && n(s.stale, 'cambió mientras tanto', 'cambiaron mientras tanto'),

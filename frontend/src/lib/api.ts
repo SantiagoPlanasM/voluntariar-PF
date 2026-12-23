@@ -550,8 +550,9 @@ export interface NgoEnrollmentsPage {
   /** Hay más postulaciones que el tope del backend (se ven las más nuevas). */
   truncated: boolean;
 }
-/** POST /enrollments/bulk (§319). `full`: el voluntariado se llenó y quedó como estaba; `stale`: cambió mientras tanto. */
-export type BulkOutcome = 'applied' | 'unchanged' | 'full' | 'stale' | 'not_found';
+/** POST /enrollments/bulk (§319). `full`: el voluntariado se llenó y quedó como estaba; `cancelled`: el voluntariado está
+ *  cancelado y no se puede aprobar; `stale`: cambió mientras tanto. */
+export type BulkOutcome = 'applied' | 'unchanged' | 'full' | 'cancelled' | 'stale' | 'not_found';
 export type BulkSummary = Record<BulkOutcome, number>;
 export interface BulkDecision { results: { id: string; outcome: BulkOutcome }[]; summary: BulkSummary }
 export interface NGO {

@@ -2,7 +2,8 @@
 //
 // Pendiente sin entrevista programada: "Agendar entrevista". Programada: el resumen, "Reprogramar", "Cancelar
 // entrevista" y, si ya pasó, "Marcar realizada". Las reglas (fecha futura, link https o lugar, una sola programada)
-// las valida el backend: acá se muestra su mensaje tal cual.
+// las valida el backend: acá se muestra su mensaje tal cual. Con el voluntariado cancelado (`projectCancelled`) no se
+// agenda ni se reprograma: solo queda cancelar la que hubiera.
 import { useState } from 'react';
 import { CalendarClock, Loader2 } from 'lucide-react';
 import { api, EnrollmentWithVolunteer, Interview, InterviewInput } from '../../lib/api';
@@ -20,14 +21,16 @@ const EMPTY = { date: '', time: '', link: '', place: '', note: '' };
 const field = 'w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-blue-500';
 const smallBtn = 'py-2 px-3 rounded-xl text-xs font-semibold transition-colors disabled:opacity-50';
 
-export function InterviewPanel({ enrollment, onChange, startOpen = false }: {
+export function InterviewPanel({ enrollment, onChange, startOpen = false, projectCancelled = false }: {
   enrollment: EnrollmentWithVolunteer; onChange: (interview: Interview) => void;
   /** §279: se llegó desde el panel con esta postulación marcada: si se puede agendar, el formulario arranca abierto. */
   startOpen?: boolean;
+  projectCancelled?: boolean;
 }) {
   const confirm = useConfirm();
-  const [form, setForm] = useState<typeof EMPTY | null>(() =>
+  const [draft, setForm] = useState<typeof EMPTY | null>(() =>
     (startOpen && enrollment.status === 'pending' && enrollment.interview?.status !== 'scheduled' ? EMPTY : null));
+  const form = projectCancelled ? null : draft;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const iv = enrollment.interview;
@@ -35,7 +38,8 @@ export function InterviewPanel({ enrollment, onChange, startOpen = false }: {
   // §271: la entrevista en el calendario de la ONG, con el nombre de quien se postuló.
   const calendarEvent = scheduled && { ...interviewEvent(scheduled, '', ''), title: `Entrevista con ${enrollment.volunteer_name}` };
 
-  if (enrollment.status !== 'pending' && iv?.status !== 'done') return null;
+  const canSchedule = enrollment.status === 'pending' && !projectCancelled;
+  if (iv?.status !== 'done' && !canSchedule && !(scheduled && enrollment.status === 'pending')) return null;
 
   const run = async (call: () => Promise<{ interview: Interview }>) => {
     setBusy(true);
@@ -99,9 +103,11 @@ export function InterviewPanel({ enrollment, onChange, startOpen = false }: {
             </p>
           )}
           <div className="flex flex-wrap gap-2 mt-1">
-            <button type="button" disabled={busy} onClick={() => setForm({ ...EMPTY, date: scheduled.date, time: scheduled.time,
-              link: scheduled.link ?? '', place: scheduled.place ?? '', note: scheduled.note ?? '' })}
-              className={`${smallBtn} bg-surface hover:bg-surface-pressed text-ink`}>Reprogramar</button>
+            {!projectCancelled && (
+              <button type="button" disabled={busy} onClick={() => setForm({ ...EMPTY, date: scheduled.date, time: scheduled.time,
+                link: scheduled.link ?? '', place: scheduled.place ?? '', note: scheduled.note ?? '' })}
+                className={`${smallBtn} bg-surface hover:bg-surface-pressed text-ink`}>Reprogramar</button>
+            )}
             <button type="button" disabled={busy} onClick={() => void cancel()}
               className={`${smallBtn} bg-surface hover:bg-surface-pressed text-critical`}>Cancelar entrevista</button>
             {interviewPassed(scheduled) && (
@@ -112,7 +118,7 @@ export function InterviewPanel({ enrollment, onChange, startOpen = false }: {
         </div>
       )}
 
-      {!scheduled && !form && enrollment.status === 'pending' && (
+      {!scheduled && !form && canSchedule && (
         <button type="button" onClick={() => setForm(EMPTY)}
           className={`${smallBtn} self-start bg-surface-soft hover:bg-surface-pressed text-ink flex items-center gap-1.5`}>
           <CalendarClock className="w-3.5 h-3.5" aria-hidden="true" />Agendar entrevista

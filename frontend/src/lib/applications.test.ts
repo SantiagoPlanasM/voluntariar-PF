@@ -93,19 +93,24 @@ test('chunk: tandas del tope del backend (500)', () => {
 
 test('mergeSummaries suma campo por campo', () => {
   expect(mergeSummaries(
-    { applied: 1, unchanged: 2, full: 3, stale: 4, not_found: 5 },
-    { applied: 10, unchanged: 20, full: 30, stale: 40, not_found: 50 },
-  )).toEqual({ applied: 11, unchanged: 22, full: 33, stale: 44, not_found: 55 });
+    { applied: 1, unchanged: 2, full: 3, cancelled: 6, stale: 4, not_found: 5 },
+    { applied: 10, unchanged: 20, full: 30, cancelled: 60, stale: 40, not_found: 50 },
+  )).toEqual({ applied: 11, unchanged: 22, full: 33, cancelled: 66, stale: 44, not_found: 55 });
 });
 
 describe('summaryText', () => {
-  const zero = { applied: 0, unchanged: 0, full: 0, stale: 0, not_found: 0 };
+  const zero = { applied: 0, unchanged: 0, full: 0, cancelled: 0, stale: 0, not_found: 0 };
   test('aprobar: solo lo que pasó, con singular y plural', () => {
     expect(summaryText({ ...zero, applied: 12, full: 3 }, 'approved')).toBe('12 aprobadas · 3 sin cupo (siguen pendientes)');
     expect(summaryText({ ...zero, applied: 1, full: 1, unchanged: 1, stale: 1, not_found: 1 }, 'approved'))
       .toBe('1 aprobada · 1 sin cupo (sigue pendiente) · 1 ya estaba aprobada · 1 cambió mientras tanto · 1 no encontrada');
     expect(summaryText({ ...zero, unchanged: 2, stale: 2, not_found: 2 }, 'approved'))
       .toBe('2 ya estaban aprobadas · 2 cambiaron mientras tanto · 2 no encontradas');
+  });
+  test('las de un voluntariado cancelado se cuentan aparte de las que no entraron por cupo', () => {
+    expect(summaryText({ ...zero, applied: 2, full: 1, cancelled: 3 }, 'approved'))
+      .toBe('2 aprobadas · 1 sin cupo (sigue pendiente) · 3 de voluntariados cancelados (siguen igual)');
+    expect(summaryText({ ...zero, cancelled: 1 }, 'approved')).toBe('1 de un voluntariado cancelado (sigue igual)');
   });
   test('rechazar', () => {
     expect(summaryText({ ...zero, applied: 2, unchanged: 1 }, 'rejected')).toBe('2 rechazadas · 1 ya estaba rechazada');

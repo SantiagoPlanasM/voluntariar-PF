@@ -25,6 +25,11 @@ describe('notificationHref', () => {
     expect(notificationHref(n('enrollment_approved', { project_id: 'p1' }))).toBe('/participation');
     expect(notificationHref(n('enrollment_rejected', { project_id: 'p1' }))).toBe('/participation');
   });
+  it('un voluntariado cancelado lleva a Mis voluntariados; si vuelve, al voluntariado', () => {
+    expect(notificationHref(n('project_cancelled', { project_id: 'p1', ngo_id: 'n1' }))).toBe('/participation');
+    expect(notificationHref(n('project_reactivated', { project_id: 'p1', ngo_id: 'n1' }))).toBe('/project/p1');
+    expect(notificationHref(n('project_reactivated', {}))).toBeNull();
+  });
   it('un seguidor nuevo lleva a su perfil', () => {
     expect(notificationHref(n('new_follower', { follower_id: 'u9' }))).toBe('/volunteer/u9');
   });

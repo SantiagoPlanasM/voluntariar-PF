@@ -40,7 +40,7 @@ const page = (enrollments = LIST, extra: Partial<NgoEnrollmentsPage> = {}): NgoE
   ],
   enrollments, truncated: false, ...extra,
 });
-const zero = { applied: 0, unchanged: 0, full: 0, stale: 0, not_found: 0 };
+const zero = { applied: 0, unchanged: 0, full: 0, cancelled: 0, stale: 0, not_found: 0 };
 const loads = (p = page()) => vi.spyOn(api.enrollments, 'manage').mockResolvedValue(p);
 const mount = (path = '/ngo/postulaciones') => render(
   <MemoryRouter initialEntries={[path]}><UiProvider><Routes>
@@ -294,6 +294,42 @@ describe('<NGOApplications />: decidir', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('1 aprobada');
     expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument();
     expect(rows()).toEqual(['Ana Paz', 'Bruno Díaz']);
+  });
+
+  // Con el voluntariado cancelado no se acepta a nadie (el backend responde 409): la pantalla no lo ofrece y dice por qué.
+  test('las de un voluntariado cancelado: sin "Aprobar", ni rol, ni "Entrevista", con el motivo; sí "Rechazar"', async () => {
+    const conRoles = page();
+    conRoles.projects[0] = { ...conRoles.projects[0], status: 'cancelled', roles: [{ id: 'r1', name: 'Guía', slots: 5, filled: 5 }] };
+    conRoles.enrollments = [{ ...LIST[0], role_id: 'r1' }, LIST[1]];
+    loads(conRoles);
+    const bulk = vi.spyOn(api.enrollments, 'bulk').mockResolvedValue({ results: [{ id: 'a', outcome: 'applied' }], summary: { ...zero, applied: 1 } });
+    mount();
+    await loaded();
+    const ana = screen.getByRole('article', { name: 'Ana Paz' });
+    expect(ana).toHaveTextContent('Este voluntariado está cancelado. Para aceptar gente, hay que volver a activarlo.');
+    expect(within(ana).queryByRole('button', { name: 'Aprobar a Ana Paz' })).not.toBeInTheDocument();
+    expect(within(ana).queryByLabelText('Rol')).not.toBeInTheDocument();
+    expect(within(ana).queryByRole('button', { name: /Sumar un cupo/ })).not.toBeInTheDocument();
+    expect(within(ana).queryByRole('link', { name: 'Entrevista con Ana Paz' })).not.toBeInTheDocument();
+    // La de otro voluntariado, igual que siempre.
+    const bruno = screen.getByRole('article', { name: 'Bruno Díaz' });
+    expect(within(bruno).getByRole('button', { name: 'Aprobar a Bruno Díaz' })).toBeInTheDocument();
+    expect(within(bruno).getByRole('link', { name: 'Entrevista con Bruno Díaz' })).toBeInTheDocument();
+    expect(bruno).not.toHaveTextContent('cancelado');
+    fireEvent.click(within(ana).getByRole('button', { name: 'Rechazar a Ana Paz' }));
+    await waitFor(() => expect(bulk).toHaveBeenCalledWith(['a'], 'rejected'));
+  });
+
+  test('en el lote, el resumen dice cuántas eran de un voluntariado cancelado', async () => {
+    loads();
+    vi.spyOn(api.enrollments, 'bulk').mockResolvedValue({
+      results: [{ id: 'b', outcome: 'cancelled' }, { id: 'a', outcome: 'applied' }], summary: { ...zero, applied: 1, cancelled: 1 } });
+    mount();
+    await loaded();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Elegir las 2 que se ven con estos filtros' }));
+    fireEvent.click(within(screen.getByRole('region', { name: 'Elegidas' })).getByRole('button', { name: 'Aprobar 2' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Aprobar' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('1 aprobada · 1 de un voluntariado cancelado (sigue igual)');
   });
 
   test('las aprobadas no tienen "Aprobar" en la fila; sí "Rechazar"', async () => {

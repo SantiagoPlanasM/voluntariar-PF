@@ -3,7 +3,7 @@
 // (el voluntariado, el perfil) necesita que el backend la mande en `data`: hoy la lista solo trae título y texto.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useChatOptional } from '../../lib/ChatContext';
-import { Bell, Building2, CalendarClock, Check, Handshake, UserPlus, Users, X } from 'lucide-react';
+import { Bell, Building2, CalendarCheck, CalendarClock, CalendarX, Check, Handshake, UserPlus, Users, X } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
 import { api, AppNotification } from '../../lib/api';
 import { parseBackendDate, timeAgo, userMessage } from '../../lib/format';
@@ -20,6 +20,9 @@ export const KIND: Record<string, { icon: typeof Bell; badge: string }> = {
   new_enrollment:      { icon: UserPlus, badge: 'bg-ink text-on-ink' },
   new_follower:        { icon: UserPlus, badge: 'bg-ink text-on-ink' },
   new_project:         { icon: Bell,     badge: 'bg-ink text-on-ink' },
+  // Al inscripto: la ONG canceló el voluntariado, o lo volvió a activar.
+  project_cancelled:   { icon: CalendarX,     badge: 'bg-ink-muted text-on-ink' },
+  project_reactivated: { icon: CalendarCheck, badge: 'bg-ink text-on-ink' },
   // §271: entrevistas (§261) y acuerdo de patrocinio (§264). El acuerdo cerrado, el equipo y la ONG validada van en
   // el neutro (decisión del 14/11, §345): el verde es personas y queda solo para "te aceptaron".
   interview_scheduled:   { icon: CalendarClock, badge: 'bg-ink text-on-ink' },
@@ -70,6 +73,7 @@ export function notificationHref(n: Pick<AppNotification, 'type' | 'data'>, role
     case 'interview_scheduled':  // al voluntario: la entrevista se ve en sus postulaciones (§261)
     case 'interview_rescheduled':
     case 'interview_cancelled':
+    case 'project_cancelled':    // el voluntariado ya no está publicado: a sus postulaciones
       return '/participation';
     case 'sponsorship_message':  // a la otra parte del acuerdo de patrocinio (§264): al acuerdo
     case 'sponsorship_accepted_by_other':
@@ -82,6 +86,7 @@ export function notificationHref(n: Pick<AppNotification, 'type' | 'data'>, role
       return role === 'ngo' ? '/ngo/patrocinios' : '/company/profile';
     }
     case 'new_project':
+    case 'project_reactivated':
       return project ? `/project/${project}` : null;
     case 'team_invite':   // al voluntario: "Equipos" en su perfil, donde la acepta
       return '/profile#equipos';

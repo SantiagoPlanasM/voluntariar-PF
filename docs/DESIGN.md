@@ -1230,7 +1230,8 @@ izquierda del título (en el acuerdo y el historial, "Volver" es texto con flech
   - Una tarjeta por postulación: casilla, avatar de 40px, nombre (enlace al perfil) con el estado,
     voluntariado y hace cuánto, mensaje en dos renglones como máximo, teléfono y entrevista si la
     hay. Abajo, acciones chicas de 36px: "Aprobar" (primario), "Rechazar", "Ver CV" y "Entrevista"
-    (texto). La elegida lleva borde `ink`.
+    (texto). La elegida lleva borde `ink`. Si el voluntariado está cancelado, en lugar de "Aprobar",
+    el rol y "Entrevista" va una línea que dice por qué.
   - "Elegir todas" y "Mostrando N de M" encima de la lista; de a 50, con "Mostrar más".
   - Con alguna elegida aparece una barra flotante abajo (sobre la barra inferior en el celular,
     centrada de 640px en escritorio) con "N elegidas", "Aprobar N", "Rechazar N" (`danger`) y
@@ -1240,7 +1241,7 @@ izquierda del título (en el acuerdo y el historial, "Volver" es texto con flech
   bloque `surface-soft` con la fecha y la hora, los enlaces "Agregar a Google Calendar" y "Descargar
   .ics" (en `ink`, subrayados) y acciones chicas de 32px: "Reprogramar", "Cancelar entrevista" (texto
   `critical`) y "Marcar realizada". El formulario (fecha, hora, link de la videollamada o lugar, y
-  una nota) va en una grilla de dos columnas.
+  una nota) va en una grilla de dos columnas. Con el voluntariado cancelado no se agenda ni se reprograma.
 - **Acuerdo de patrocinio** (`/ngo/patrocinios/:empresaId/:projectId`, igual para la empresa):
   hasta 1100px. Desde 1024px, dos columnas: los puntos a la izquierda y una de 360px con la
   aceptación y la charla.

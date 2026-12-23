@@ -4,7 +4,7 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router';
-import { api, Project } from '../../lib/api';
+import { api, EnrollmentWithVolunteer, Project } from '../../lib/api';
 import { UiProvider } from '../ui/UiProvider';
 
 vi.mock('./MomentsFeed', () => ({ MomentsFeed: () => null }));
@@ -74,10 +74,43 @@ describe('Panel de la ONG: finalizar o cancelar el voluntariado', () => {
     mountWithUi();
     fireEvent.click(await screen.findByRole('button', { name: 'Cancelar voluntariado' }));
     const dialog = screen.getByRole('dialog', { name: '¿Cancelar este voluntariado?' });
+    expect(dialog).toHaveTextContent('Les avisamos a las personas que aceptaste y a las que esperan tu respuesta.');
     expect(dialog).toHaveTextContent('Deja de aparecer en Explorar');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar voluntariado' }));
     await waitFor(() => expect(within(estado()).getByText('Cancelado')).toBeInTheDocument());
     expect(update).toHaveBeenCalledWith('proj-1', { status: 'cancelled' });
+  });
+
+  // El backend cancela las entrevistas programadas y no deja aceptar a nadie: la pantalla queda igual sin recargar.
+  test('al cancelar: no se ofrece aprobar ni entrevistar, dice por qué, y la entrevista programada ya no está', async () => {
+    const pending = { id: 'e1', user_id: 'u1', project_id: 'proj-1', status: 'pending', volunteer_name: 'Ana', volunteer_email: 'a@x.com',
+      interview: { id: 'i1', enrollment_id: 'e1', date: '2030-03-10', time: '18:00', link: null, place: 'Sede', note: null, status: 'scheduled' } };
+    const approved = { id: 'e2', user_id: 'u2', project_id: 'proj-1', status: 'approved', volunteer_name: 'Beto', volunteer_email: 'b@x.com', interview: null };
+    vi.spyOn(api.enrollments, 'byProject').mockResolvedValue({ enrollments: [pending, approved] as unknown as EnrollmentWithVolunteer[] });
+    vi.spyOn(api.projects, 'update').mockResolvedValue({ project: { ...project, status: 'cancelled' } } as never);
+    mountWithUi();
+    const why = 'Este voluntariado está cancelado. Para aceptar gente o programar entrevistas, hay que volver a activarlo.';
+    expect(await screen.findByRole('button', { name: 'Aprobar' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reprogramar' })).toBeInTheDocument();
+    expect(screen.queryByText(why)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar voluntariado' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancelar voluntariado' }));
+    expect(await screen.findByText(why)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Aprobar' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/10 de mar/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Agendar entrevista' })).not.toBeInTheDocument();
+    // Lo que sigue andando: rechazar y cargar las horas de quien ya fue.
+    expect(screen.getByRole('button', { name: 'Rechazar' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Horas de Beto')).toBeInTheDocument();
+  });
+
+  test('finalizado: se puede seguir aprobando (sirve para certificar horas)', async () => {
+    vi.spyOn(api.enrollments, 'byProject').mockResolvedValue({ enrollments: [
+      { id: 'e1', user_id: 'u1', project_id: 'proj-1', status: 'pending', volunteer_name: 'Ana', volunteer_email: 'a@x.com', interview: null },
+    ] as unknown as EnrollmentWithVolunteer[] });
+    mountWithUi('completed');
+    expect(await screen.findByRole('button', { name: 'Aprobar' })).toBeInTheDocument();
+    expect(screen.queryByText(/está cancelado/)).not.toBeInTheDocument();
   });
 
   test('"Volver" en la confirmación no cambia nada', async () => {
