@@ -30,6 +30,7 @@ const RELEASE_SLOT_SQL = `UPDATE projects SET cupos_ocupados =
 // voluntariado está cancelado (un simple `return` haría COMMIT del cambio de estado de la inscripción).
 class NoCapacityError extends Error {}
 class ProjectCancelledError extends Error {}
+class ProjectFinishedError extends Error {}
 
 // Con el voluntariado cancelado no se acepta gente ni se programan entrevistas: a quienes estaban anotados les avisamos que
 // no iba (lib/projectNotices). Rechazar, cargar horas y cancelar una entrevista, sí.
@@ -63,6 +64,11 @@ function withInterview({ i_id, i_fecha, i_horario, i_link, i_lugar, i_nota, i_es
 // Tope de horas cargables a una inscripción: holgado (unas 40 h semanales durante 5 años), solo para
 // rechazar valores absurdos o mal tipeados.
 const MAX_HORAS = 10000;
+
+/** A quién le avisamos de una postulación nueva o de una baja: la dueña de la ONG del voluntariado. */
+const projectOwner = (projectId) => db.get(
+  `SELECT u.id, u.email, n.nombre AS ngo_name, p.titulo AS project_title
+     FROM projects p JOIN ngos n ON n.id = p.ngo_id JOIN users u ON u.id = n.user_id WHERE p.id = $1`, [projectId]);
 
 // ── POST /api/enrollments ─────────────────────────────────────────────────
 router.post('/', requireAuth, requireRole('volunteer'), async (req, res) => {
@@ -117,13 +123,7 @@ router.post('/', requireAuth, requireRole('volunteer'), async (req, res) => {
     );
 
     // Notificar a la ONG (in-app + email)
-    const ngo = await db.get(
-      `SELECT u.id, u.email, u.name AS user_name, n.nombre AS ngo_name
-       FROM projects p
-       JOIN ngos n ON n.id = p.ngo_id
-       JOIN users u ON u.id = n.user_id
-       WHERE p.id = $1`, [project_id]
-    );
+    const ngo = await projectOwner(project_id);
     if (ngo) {
       await notify(ngo.id, 'new_enrollment', 'Nueva solicitud de inscripción',
         `${req.user.name} quiere unirse a "${project.titulo}"`,
@@ -529,36 +529,55 @@ router.patch('/:id/role', requireAuth, requireRole('ngo', 'volunteer'), async (r
 });
 
 // ── DELETE /api/enrollments/:id ───────────────────────────────────────────
+/** El aviso a la ONG cuando alguien se baja. A una rechazada no la espera nadie: no avisa. */
+const WITHDRAW_NOTICE = {
+  approved: (name, title) => [`${name} se dio de baja`, `Ya no va a "${title}". Quedó un lugar libre.`],
+  pending: (name, title) => [`${name} canceló su postulación`, `Se había postulado a "${title}".`],
+};
+async function notifyWithdrawal(user, { status, project_id }) {
+  const ngo = WITHDRAW_NOTICE[status] && await projectOwner(project_id);
+  if (!ngo) return;
+  const [title, body] = WITHDRAW_NOTICE[status](user.name, ngo.project_title);
+  await notify(ngo.id, 'enrollment_cancelled', title, body, { project_id, user_id: user.id });
+}
+
+/** Borra la postulación y, si estaba aceptada, libera su cupo, en UNA transacción. Devuelve 'deleted' o el motivo
+ *  (una clave de WITHDRAW_ERROR). El DELETE exige el estado que se leyó: si cambió (la ONG la aprobó justo ahora) el cupo
+ *  quedaría mal, y si ya no existe (doble click) no se resta de nuevo. */
+const withdraw = ({ id, user_id, status, project_id }) => db.transaction(async (tx) => {
+  const del = await tx.run('DELETE FROM enrollments WHERE id=$1 AND user_id=$2 AND status=$3', [id, user_id, status]);
+  if (del.changes === 0) {
+    const still = await tx.get('SELECT 1 AS x FROM enrollments WHERE id=$1 AND user_id=$2', [id, user_id]);
+    return still ? 'stale' : 'gone';
+  }
+  if (status !== 'approved') return 'deleted';
+  // En uno finalizado su participación ya cuenta (horas, certificado): lo decide el mismo UPDATE que libera el cupo.
+  const freed = await tx.run(`${RELEASE_SLOT_SQL} AND status <> 'completed'`, [project_id]);
+  if (freed.changes === 0) throw new ProjectFinishedError();
+  return 'deleted';
+}).catch((err) => {
+  if (err instanceof ProjectFinishedError) return 'finished';
+  throw err;
+});
+const WITHDRAW_ERROR = {
+  gone: [404, 'Inscripción no encontrada'],
+  stale: [409, 'La inscripción cambió mientras la cancelabas. Actualizá la pantalla e intentá de nuevo.'],
+  finished: [409, 'Este voluntariado ya terminó y tu participación quedó registrada: no te podés dar de baja.'],
+};
+
 router.delete('/:id', requireAuth, async (req, res) => {
   try {
-    const enrollment = await db.get(
-      'SELECT * FROM enrollments WHERE id=$1 AND user_id=$2',
-      [req.params.id, req.user.id]
-    );
-    if (!enrollment) return res.status(404).json({ error: 'Inscripción no encontrada' });
+    const enrollment = await db.get('SELECT * FROM enrollments WHERE id=$1 AND user_id=$2', [req.params.id, req.user.id]);
+    const outcome = enrollment ? await withdraw(enrollment) : 'gone';
+    if (outcome !== 'deleted') {
+      const [status, error] = WITHDRAW_ERROR[outcome];
+      return res.status(status).json({ error });
+    }
 
-    // Borrar + liberar el cupo en UNA transacción. El DELETE exige que el estado siga
-    // siendo el leído arriba: si cambió (p. ej. la ONG la aprobó justo ahora) el
-    // decremento sería incorrecto; y si ya no existe (doble click), no se decrementa
-    // de nuevo — antes cada request repetido restaba un cupo de más.
-    const outcome = await db.transaction(async (tx) => {
-      const del = await tx.run(
-        'DELETE FROM enrollments WHERE id=$1 AND user_id=$2 AND status=$3',
-        [req.params.id, req.user.id, enrollment.status]
-      );
-      if (del.changes === 0) {
-        const still = await tx.get('SELECT 1 AS x FROM enrollments WHERE id=$1 AND user_id=$2', [req.params.id, req.user.id]);
-        return still ? 'stale' : 'gone';
-      }
-      if (enrollment.status === 'approved') await tx.run(RELEASE_SLOT_SQL, [enrollment.project_id]);
-      return 'deleted';
-    });
-
-    if (outcome === 'gone') return res.status(404).json({ error: 'Inscripción no encontrada' });
-    if (outcome === 'stale') return res.status(409).json({ error: 'La inscripción cambió mientras la cancelabas. Actualizá la pantalla e intentá de nuevo.' });
-
+    await notifyWithdrawal(req.user, enrollment).catch((err) => console.error('Aviso de baja error:', err));
     res.json({ message: 'Inscripción cancelada' });
   } catch (err) {
+    console.error('DELETE /enrollments/:id error:', err);
     res.status(500).json({ error: 'Error al cancelar' });
   }
 });

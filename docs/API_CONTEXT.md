@@ -332,6 +332,8 @@
 ### `DELETE /api/enrollments/:id` — el voluntario
 - Si estaba aprobada, devuelve el cupo. Es una transacción con compare-and-swap: entre varias cancelaciones a la vez, una da 200 y las demás 404.
 - Borra sus entrevistas en cascada.
+- Con el voluntariado finalizado, una aprobada no se puede dar de baja (409: su participación ya quedó registrada). Una pendiente, sí.
+- Si estaba aprobada o pendiente, le avisa a la dueña de la ONG (`enrollment_cancelled`, con `data: { project_id, user_id }` y un texto para cada caso). Sin mail.
 - **200:** `{ message: 'Inscripción cancelada' }` · 404 · 409.
 
 ### Entrevistas — ngo dueña o coordinación
