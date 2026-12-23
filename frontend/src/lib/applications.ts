@@ -20,6 +20,9 @@ export const DEFAULT_FILTERS: ApplicationFilters = { project: '', status: 'pendi
 /** El tope de POST /enrollments/bulk (BULK_MAX de routes/enrollments.js). */
 export const BULK_MAX = 500;
 
+/** En lugar de los botones, en la postulación de quien mira (`is_mine`). */
+export const OWN_APPLICATION = 'Es tu postulación: la resuelve otra persona de la ONG.';
+
 const time = (e: NgoEnrollment) => parseBackendDate(e.created_at);
 
 /** Las postulaciones que pasan los filtros, ordenadas. No cambia la lista original. */

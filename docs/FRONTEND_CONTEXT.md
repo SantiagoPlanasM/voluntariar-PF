@@ -162,6 +162,7 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
   - Filtros por estado con `aria-pressed`; cada inscripto con `Avatar`.
   - Botones "Editar" e "Impacto" (va a `NGOKPIs`), y "Estado del voluntariado": Finalizar y Cancelar con `useConfirm`; "Volver a activar" sin confirmación.
   - Cancelado: sin "Aprobar" ni agendar o reprogramar entrevistas (el backend responde 409), con una línea que dice por qué. Rechazar, cargar horas y cancelar una entrevista siguen.
+  - La postulación de quien mira (`is_mine`: coordina y además se postuló): sin acciones, con "Es tu postulación: la resuelve otra persona de la ONG." (`OWN_APPLICATION`). Lo mismo en `NGOApplications`, donde tampoco se puede elegir para el lote.
   - Con `?postulacion=<id>`, resalta esa fila, la lleva a la vista y abre el formulario de la entrevista.
 - **`InterviewPanel`:** agendar, reprogramar, cancelar o marcar realizada (`interviewPassed`, en UTC-3). Los mensajes del backend se muestran tal cual.
 - **`NGOOwnProfile`:** edita el perfil, con CUIT y "Link a balances y documentos". Incluye `MercadoPagoAccountSection` (de `MercadoPagoAccount.tsx`; ancla `#mercadopago`; vincular, volver a vincular o desvincular, con confirmación en la página).

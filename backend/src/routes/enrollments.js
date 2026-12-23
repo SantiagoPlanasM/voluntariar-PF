@@ -201,7 +201,7 @@ router.get('/project/:projectId', requireAuth, requireRole('ngo', 'volunteer'), 
     if (status) { sql += ' AND e.status = $2'; params.push(status); }
     sql += ' ORDER BY e.created_at DESC';
 
-    res.json({ enrollments: (await db.all(sql, params)).map(fmtManaged) });
+    res.json({ enrollments: (await db.all(sql, params)).map((e) => fmtManaged(e, req.user.id)) });
   } catch (err) {
     res.status(500).json({ error: 'Error al obtener inscripciones' });
   }
@@ -268,7 +268,7 @@ router.get('/ngo', requireAuth, requireRole('ngo', 'volunteer'), async (req, res
       ngo: { id: ngo.id, name: ngo.nombre },
       // Cada voluntariado con sus cupos, sus roles (lugares y aprobados) y el interruptor (§360).
       projects: await managedProjects(db, projects),
-      enrollments: rows.slice(0, limit).map(fmtManaged),
+      enrollments: rows.slice(0, limit).map((e) => fmtManaged(e, req.user.id)),
       truncated: rows.length > limit,
     });
   } catch (err) {
@@ -281,7 +281,7 @@ router.manageLimit = 2000;   // tope de filas de GET /ngo (una propiedad para po
 // ── POST /api/enrollments/bulk { ids, status } ────────────────────────────
 // §319: aprobar o rechazar varias, en el orden pedido. Cada una es la misma decisión que PATCH /:id (applyDecision:
 // compare-and-swap y cupo atómico, regla 20): al llenarse un voluntariado, las que siguen quedan pendientes ('full').
-// Las ajenas o inexistentes → 'not_found' (si no queda ninguna gestionable, 404). Avisos después de cada COMMIT; los
+// Las ajenas, la propia y las inexistentes → 'not_found' (si no queda ninguna gestionable, 404). Avisos después de cada COMMIT; los
 // mails, espaciados y sin esperar la respuesta (son muchos de una vez).
 const BULK_MAX = 500;
 router.post('/bulk', requireAuth, requireRole('ngo', 'volunteer'), async (req, res) => {
@@ -304,7 +304,8 @@ router.post('/bulk', requireAuth, requireRole('ngo', 'volunteer'), async (req, r
     for (const r of rows) {
       if (!allowed.has(r.ngo_id)) allowed.set(r.ngo_id, canManageEnrollments(await ngoAccess(req.user.id, r.ngo_id)));
     }
-    const managed = (id) => byId.has(id) && allowed.get(byId.get(id).ngo_id);
+    // La propia tampoco: igual que en managedNgoOfEnrollment.
+    const managed = (id) => byId.has(id) && byId.get(id).user_id !== req.user.id && allowed.get(byId.get(id).ngo_id);
     if (!unique.some(managed)) return res.status(404).json({ error: 'Postulaciones no encontradas o sin permiso' });
 
     const results = [];
@@ -346,11 +347,12 @@ async function sendSpaced(messages, send = sendEmail) {
 // ── La decisión sobre una postulación (PATCH /:id y POST /bulk) ───────────
 /** La postulación para la vista de la ONG. has_cv (§168): true solo si la ONG puede abrir el CV con
  *  GET /api/voluntarios/:userId/cv (pendiente o aprobada, §165); cv_url es el public_id de un PDF privado y no sale. El
- *  teléfono (§291), con el mismo criterio: rechazada o cancelada, null. */
-function fmtManaged(row) {
+ *  teléfono (§291), con el mismo criterio: rechazada o cancelada, null. `is_mine`: es de quien mira (coordina y además
+ *  se postuló), y la resuelve otra persona de la ONG. */
+function fmtManaged(row, viewerId) {
   const { cv_url, ...e } = withInterview(row);
   const open = e.status === 'pending' || e.status === 'approved';
-  return { ...e, phone: open ? e.phone : null, has_cv: Boolean(cv_url) && open };
+  return { ...e, phone: open ? e.phone : null, has_cv: Boolean(cv_url) && open, is_mine: e.user_id === viewerId };
 }
 
 /**

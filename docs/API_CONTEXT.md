@@ -272,7 +272,7 @@
 
 ## Enrollments (`routes/enrollments.js`)
 
-**Equipo:** las rutas de la ONG preguntan a `managedNgoOfEnrollment`, que responde por el dueño o la coordinación activa. Cualquier otro voluntario recibe 404; una empresa, 403 por rol.
+**Equipo:** las rutas de la ONG preguntan a `managedNgoOfEnrollment`, que responde por el dueño o la coordinación activa. Cualquier otro voluntario recibe 404; una empresa, 403 por rol. Quien coordina y además se postuló tampoco resuelve la suya (404; en el lote, `not_found`): la resuelve otra persona de la ONG.
 
 ### `POST /api/enrollments` — volunteer
 - **Body:** `{ project_id, message?, phone?, role_id? }`.
@@ -291,6 +291,7 @@
 - **200:** `{ enrollments }`, del más nuevo al más viejo, con estos datos del voluntario: `volunteer_name`, `_email`, `_avatar` y `_bio`.
   - `has_cv` y `phone`: solo si la postulación está `pending` o `approved`.
   - `interview`.
+  - `is_mine`: es de quien pregunta, así que la resuelve otra persona de la ONG. También en `/ngo`.
 - **Errores:** 403 "Sin permiso sobre este proyecto".
 
 ### `GET /api/enrollments/pending-count` — ngo
@@ -308,7 +309,7 @@
 ### `POST /api/enrollments/bulk` — ngo dueña o coordinación
 - **Body:** `{ ids: string[] (1 a 500, se ignoran los repetidos), status: 'approved'|'rejected' }` → 400 si no.
 - Las decide **en el orden recibido** (la pantalla manda de la más vieja a la más nueva), cada una con la misma transacción que `PATCH /:id` (`applyDecision`). Al llenarse un voluntariado, las que siguen quedan como estaban.
-- **200:** `{ results: [{ id, outcome }], summary }`. `outcome`: `applied` · `unchanged` (ya estaba así; sin aviso) · `full` (sin cupo, también sin lugar en su rol) · `cancelled` (el voluntariado está cancelado; solo al aprobar) · `stale` (cambió mientras tanto) · `not_found` (ajena o inexistente). `summary` cuenta cada uno.
+- **200:** `{ results: [{ id, outcome }], summary }`. `outcome`: `applied` · `unchanged` (ya estaba así; sin aviso) · `full` (sin cupo, también sin lugar en su rol) · `cancelled` (el voluntariado está cancelado; solo al aprobar) · `stale` (cambió mientras tanto) · `not_found` (ajena, propia o inexistente). `summary` cuenta cada uno.
 - Si ninguna es gestionable → 404, sin cambiar nada.
 - Después de cada COMMIT, el aviso en la app. Los mails salen después de responder, de a uno y separados por `router.bulkEmailGapMs` (500 ms).
 

@@ -5,7 +5,8 @@
 // llenar los cupos de cada voluntariado (regla 20) y el resumen dice qué pasó con cada una. La lógica, en lib/applications.ts.
 // Cupos por rol (§360): cada postulación muestra su rol y la ONG lo cambia; si el rol o el voluntariado están completos,
 // "Sumar un cupo" agrega un lugar (al rol y al total).
-// Con el voluntariado cancelado no se acepta a nadie: esas filas dicen por qué y solo dejan rechazar.
+// Con el voluntariado cancelado no se acepta a nadie: esas filas dicen por qué y solo dejan rechazar. La propia (quien
+// coordina también se puede postular) no tiene acciones ni se elige: la resuelve otra persona de la ONG.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { ArrowLeft, CalendarClock, Check, FileText, Loader2, Plus, X } from 'lucide-react';
@@ -13,7 +14,7 @@ import { api, BulkSummary, ManagedProject, NgoEnrollment, NgoEnrollmentsPage } f
 import { openCv } from '../../lib/cv';
 import { timeAgo, userMessage } from '../../lib/format';
 import {
-  ApplicationFilters, DEFAULT_FILTERS, InterviewFilter, SortKey, StatusFilter,
+  ApplicationFilters, DEFAULT_FILTERS, InterviewFilter, OWN_APPLICATION, SortKey, StatusFilter,
   bulkOrder, chunk, countByStatus, filterApplications, mergeSummaries, summaryText,
 } from '../../lib/applications';
 import { Avatar } from '../ui/Avatar';
@@ -68,10 +69,11 @@ export function NGOApplications({ team = false }: { team?: boolean }) {
   const filtered = useMemo(() => filterApplications(list, filters), [list, filters]);
   const counts = useMemo(() => countByStatus(list, filters.project), [list, filters.project]);
   const shown = filtered.slice(0, visible);
-  const allSelected = filtered.length > 0 && filtered.every((e) => selected.has(e.id));
+  const choosable = useMemo(() => filtered.filter((e) => !e.is_mine), [filtered]);
+  const allSelected = choosable.length > 0 && choosable.every((e) => selected.has(e.id));
 
   const toggle = (id: string) => setSelected((s) => { const next = new Set(s); if (next.has(id)) next.delete(id); else next.add(id); return next; });
-  const toggleAll = () => setSelected(allSelected ? new Set() : new Set(filtered.map((e) => e.id)));
+  const toggleAll = () => setSelected(allSelected ? new Set() : new Set(choosable.map((e) => e.id)));
 
   const decide = async (ids: string[], status: 'approved' | 'rejected') => {
     setBusy(true);
@@ -194,7 +196,7 @@ export function NGOApplications({ team = false }: { team?: boolean }) {
                 <div className="flex items-center justify-between gap-3 px-1">
                   <label className="flex items-center gap-2 text-[13px] font-semibold text-ink-soft">
                     <input type="checkbox" checked={allSelected} onChange={toggleAll} className="w-4 h-4"
-                      aria-label={`Elegir las ${filtered.length} que se ven con estos filtros`} />
+                      aria-label={`Elegir las ${choosable.length} que se ven con estos filtros`} />
                     Elegir todas
                   </label>
                   <p className="text-[13px] text-ink-muted">
@@ -245,14 +247,16 @@ function Row({ e, checked, onToggle, busy, showStatus, interviewHref, project, o
   onChanged: () => Promise<void>;
 }) {
   const name = e.volunteer_name;
-  const open = e.status === 'pending' || e.status === 'approved';
+  const live = e.status === 'pending' || e.status === 'approved';
+  const open = live && !e.is_mine;
+  const pending = open && e.status === 'pending';
   const cancelled = project?.status === 'cancelled';
   const viewCv = async () => {
     try { await openCv(e.user_id); } catch (err) { onError(userMessage(err, NETWORK_ERROR)); }
   };
   return (
     <article aria-label={name} className={`rounded-xl bg-surface border p-3 flex gap-3 ${checked ? 'border-ink' : 'border-hairline'}`}>
-      <input type="checkbox" checked={checked} onChange={onToggle} aria-label={`Elegir a ${name}`} className="w-4 h-4 mt-3 flex-shrink-0" />
+      <input type="checkbox" checked={checked} disabled={e.is_mine} onChange={onToggle} aria-label={`Elegir a ${name}`} className="w-4 h-4 mt-3 flex-shrink-0" />
       <Avatar src={e.volunteer_avatar} name={name} size={40} />
       <div className="flex-1 min-w-0 flex flex-col gap-0.5">
         <p className="text-[15px] font-semibold flex flex-wrap items-center gap-x-2">
@@ -263,14 +267,15 @@ function Row({ e, checked, onToggle, busy, showStatus, interviewHref, project, o
         {e.message && <p className="text-[13px] text-ink-soft line-clamp-2 break-words">{e.message}</p>}
         <EnrollmentPhone phone={e.phone} name={name} />
         {open && project && !cancelled && <RoleControls e={e} project={project} disabled={busy} onError={onError} onChanged={onChanged} />}
-        {e.status === 'pending' && cancelled && (
+        {live && e.is_mine && <p className="text-xs font-semibold text-ink-soft">{OWN_APPLICATION}</p>}
+        {pending && cancelled && (
           <p className="text-xs font-semibold text-ink-soft">Este voluntariado está cancelado. Para aceptar gente, hay que volver a activarlo.</p>
         )}
         {e.interview?.status === 'scheduled' && (
           <p className="text-xs font-semibold text-ink-soft">Entrevista: {interviewWhen(e.interview)}</p>
         )}
         <div className="flex flex-wrap gap-1.5 mt-1.5">
-          {e.status === 'pending' && !cancelled && (
+          {pending && !cancelled && (
             <Button variant="primary" disabled={busy} onClick={() => onDecide('approved')} aria-label={`Aprobar a ${name}`} className="!h-9 !px-3 !text-[13px]">
               <Check size={16} strokeWidth={2.25} aria-hidden="true" />Aprobar
             </Button>

@@ -493,6 +493,8 @@ export interface EnrollmentWithVolunteer extends Enrollment {
   volunteer_avatar?: string; volunteer_bio?: string;
   /** GET /enrollments/project/:id (§168): true si la ONG puede abrir el CV (inscripción pendiente o aprobada y hay CV). */
   has_cv?: boolean;
+  /** Es de quien mira (coordina la ONG y además se postuló): la resuelve otra persona de la ONG. */
+  is_mine?: boolean;
 }
 /** Encuadre de la foto del voluntariado (§297). */
 export type ImagePosition = 'top' | 'center' | 'bottom';

@@ -28,9 +28,8 @@ export function InterviewPanel({ enrollment, onChange, startOpen = false, projec
   projectCancelled?: boolean;
 }) {
   const confirm = useConfirm();
-  const [draft, setForm] = useState<typeof EMPTY | null>(() =>
+  const [form, setForm] = useState<typeof EMPTY | null>(() =>
     (startOpen && enrollment.status === 'pending' && enrollment.interview?.status !== 'scheduled' ? EMPTY : null));
-  const form = projectCancelled ? null : draft;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const iv = enrollment.interview;
@@ -126,7 +125,7 @@ export function InterviewPanel({ enrollment, onChange, startOpen = false, projec
         </button>
       )}
 
-      {form && (
+      {form && canSchedule && (
         <div className="p-3 rounded-xl bg-surface-soft grid grid-cols-2 gap-2">
           <input type="date" aria-label="Fecha de la entrevista" value={form.date} onChange={set('date')} className={field} />
           <input type="time" aria-label="Hora de la entrevista" value={form.time} onChange={set('time')} className={field} />

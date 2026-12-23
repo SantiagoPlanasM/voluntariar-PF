@@ -9,6 +9,7 @@
 //  - "Aprobar N"/"Rechazar N" preguntan; confirmado, mandan las elegidas de la más vieja a la más nueva, en tandas de 500,
 //    recargan y muestran el resumen ("12 aprobadas · 3 sin cupo…"); si falla, el mensaje y la selección sigue;
 //  - cada pendiente se puede aprobar o rechazar sola (sin preguntar); "Ver CV" solo con CV; "Entrevista" lleva al detalle;
+//  - la propia (`is_mine`: quien coordina también se postuló): sin acciones, y dice que la resuelve otra persona de la ONG;
 //  - error de carga: el mensaje y "Reintentar"; `truncated`: avisa que se ven las más nuevas.
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
@@ -330,6 +331,32 @@ describe('<NGOApplications />: decidir', () => {
     fireEvent.click(within(screen.getByRole('region', { name: 'Elegidas' })).getByRole('button', { name: 'Aprobar 2' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Aprobar' }));
     expect(await screen.findByRole('status')).toHaveTextContent('1 aprobada · 1 de un voluntariado cancelado (sigue igual)');
+  });
+
+  test('la propia: sin "Aprobar", "Rechazar", rol ni "Entrevista", dice quién la resuelve, y no entra en "Elegir todas"', async () => {
+    const yo = { user_id: 'yo', volunteer_name: 'Sofía Ruiz', is_mine: true };
+    const conRoles = page([...LIST, app({ ...yo, id: 'm' }), app({ ...yo, id: 'm2', volunteer_name: 'Sofía Rechazada', status: 'rejected' })]);
+    conRoles.projects[0] = { ...conRoles.projects[0], roles: [{ id: 'r1', name: 'Guía', slots: 5, filled: 5 }] };
+    loads(conRoles);
+    mount('/equipo/ngo-1/postulaciones');
+    await loaded();
+    const NOTE = 'Es tu postulación: la resuelve otra persona de la ONG.';
+    const mine = screen.getByRole('article', { name: 'Sofía Ruiz' });
+    expect(mine).toHaveTextContent(NOTE);
+    expect(within(mine).queryAllByRole('button')).toEqual([]);
+    expect(within(mine).queryByRole('combobox')).not.toBeInTheDocument();
+    expect(within(mine).queryByRole('link', { name: /Entrevista/ })).not.toBeInTheDocument();
+    expect(within(mine).getByRole('checkbox')).toBeDisabled();
+    const ana = screen.getByRole('article', { name: 'Ana Paz' });
+    expect(ana).not.toHaveTextContent(NOTE);
+    expect(within(ana).getByRole('combobox', { name: 'Rol' })).toBeInTheDocument();
+    const all = screen.getByRole('checkbox', { name: 'Elegir las 2 que se ven con estos filtros' });
+    fireEvent.click(all);
+    expect(all).toBeChecked();
+    expect(screen.getByRole('region', { name: 'Elegidas' })).toHaveTextContent('2 elegidas');
+    // Ya rechazada, no queda nada para resolver.
+    fireEvent.click(tab(/Rechazadas/));
+    expect(screen.getByRole('article', { name: 'Sofía Rechazada' })).not.toHaveTextContent(NOTE);
   });
 
   test('las aprobadas no tienen "Aprobar" en la fila; sí "Rechazar"', async () => {

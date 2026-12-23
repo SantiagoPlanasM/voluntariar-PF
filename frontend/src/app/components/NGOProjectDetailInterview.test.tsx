@@ -131,9 +131,10 @@ describe('Panel de la ONG: agendar una entrevista', () => {
 describe('Panel de la ONG: entrevistas de un voluntariado cancelado', () => {
   beforeEach(() => { vi.spyOn(api.projects, 'get').mockResolvedValue({ project: { ...project, status: 'cancelled' } } as never); });
 
-  test('no ofrece agendar, tampoco al llegar con la postulación marcada', async () => {
+  test.each([['sin entrevista', null], ['con una ya realizada', interview({ status: 'done' })]])(
+    'no ofrece agendar, tampoco al llegar con la postulación marcada: %s', async (_, iv) => {
     Element.prototype.scrollIntoView = vi.fn();
-    vi.spyOn(api.enrollments, 'byProject').mockResolvedValue({ enrollments: [enrollment()] });
+    vi.spyOn(api.enrollments, 'byProject').mockResolvedValue({ enrollments: [enrollment({ interview: iv })] });
     render(
       <UiProvider><MemoryRouter initialEntries={['/ngo/dashboard/project/proj-1?postulacion=enr-1']}><Routes>
         <Route path="/ngo/dashboard/project/:projectId" element={<NGOProjectDetail />} />
@@ -141,7 +142,7 @@ describe('Panel de la ONG: entrevistas de un voluntariado cancelado', () => {
     expect(await screen.findByText('Ana Gómez')).toBeInTheDocument();
     expect(screen.queryByLabelText('Fecha de la entrevista')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Agendar entrevista' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'Entrevista con Ana Gómez' })).not.toBeInTheDocument();
+    expect(screen.queryAllByRole('region', { name: 'Entrevista con Ana Gómez' })).toHaveLength(iv ? 1 : 0);   // la realizada se ve
   });
 
   test('una que quedó programada: se puede cancelar, no reprogramar', async () => {

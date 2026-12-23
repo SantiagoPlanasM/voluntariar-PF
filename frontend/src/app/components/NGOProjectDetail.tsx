@@ -2,6 +2,7 @@ import { useParams, useNavigate, useLocation, Link } from 'react-router';
 import { useEffect, useId, useState } from 'react';
 import { ArrowLeft, Check, FileText, MessageCircle, Pencil, X } from 'lucide-react';
 import { api, ApiError, Project, EnrollmentWithVolunteer } from '../../lib/api';
+import { OWN_APPLICATION } from '../../lib/applications';
 import { openCv } from '../../lib/cv';
 import { userMessage } from '../../lib/format';
 import { useLatestRequest } from '../../lib/useLatestRequest';
@@ -265,7 +266,8 @@ export function NGOProjectDetail({ team = false }: { team?: boolean } = {}) {
                       {cvError[e.id] && <p role="alert" className="text-[13px] text-critical mt-1">{cvError[e.id]}</p>}
                     </div>
                   </div>
-                  {e.status === 'pending' && (
+                  {e.is_mine && e.status !== 'rejected' && <p className="text-[13px] text-ink-soft mt-3 ml-13">{OWN_APPLICATION}</p>}
+                  {!e.is_mine && e.status === 'pending' && (
                     <div className="flex gap-2 mt-3 ml-13">
                       {!cancelled && (
                         <Button variant="primary" className="flex-1" busy={processing === e.id} onClick={() => handle(e.id, 'approved')}>
@@ -277,9 +279,11 @@ export function NGOProjectDetail({ team = false }: { team?: boolean } = {}) {
                       </Button>
                     </div>
                   )}
-                  <InterviewPanel enrollment={e} startOpen={e.id === marked} projectCancelled={cancelled}
-                    onChange={iv => setEnrollments(prev => prev.map(x => (x.id === e.id ? { ...x, interview: iv } : x)))} />
-                  {e.status === 'approved' && (
+                  {!e.is_mine && (
+                    <InterviewPanel enrollment={e} startOpen={e.id === marked} projectCancelled={cancelled}
+                      onChange={iv => setEnrollments(prev => prev.map(x => (x.id === e.id ? { ...x, interview: iv } : x)))} />
+                  )}
+                  {!e.is_mine && e.status === 'approved' && (
                     <div className="flex items-center gap-2 mt-3 ml-13">
                       <input
                         type="number" min="0" step="0.5"

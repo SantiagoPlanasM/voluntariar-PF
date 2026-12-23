@@ -9,6 +9,7 @@
 //   | Ver el CV de quien se postuló (pendiente/aprobada)  | Sí          | No          |
 //   | Publicar Momentos en los voluntariados de la ONG    | Sí          | Sí          |
 // Un invitado sin aceptar y un coordinador de OTRA ONG no pueden nada, y la base no cambia.
+// La postulación de alguien del equipo la resuelve otra persona de la ONG. La cuenta dueña no se postula: su rol es otro.
 // Seed: ngo-1 (Sustentando, admin@sustentando.org) con proj-1; ngo-4 (TechSocial, admin@techsocial.org).
 const { test, describe, before, after, beforeEach, mock } = require('node:test');
 const assert = require('node:assert/strict');
@@ -137,6 +138,73 @@ describe('Equipo de la ONG: permisos en postulaciones, CV y Momentos', () => {
     assert.ok(!notMine.some((p) => p.id === projectId));
     const notYet = (await call('GET', '/api/posts/eligible-projects', undefined, invited.token)).body.projects;
     assert.ok(!notYet.some((p) => p.id === projectId), 'un invitado sin aceptar todavía no');
+  });
+
+  describe('la postulación de alguien del equipo', () => {
+    let ownId;
+    const row = () => db.get(`SELECT status, rol_id, horas_realizadas::float AS horas,
+      (SELECT COUNT(*)::int FROM reuniones r WHERE r.enrollment_id = e.id AND r.estado='programada' AND r.horario='10:00') AS entrevistas
+      FROM enrollments e WHERE id=$1`, [ownId]);
+    const occupied = async () => (await db.get('SELECT cupos_ocupados FROM projects WHERE id=$1', [projectId])).cupos_ocupados;
+    beforeEach(async () => {
+      const r = await call('POST', '/api/enrollments', { project_id: projectId }, coord.token);
+      assert.equal(r.status, 201, JSON.stringify(r.body));
+      ownId = r.body.enrollment.id;
+    });
+
+    test('ella no la decide: ni aprobar, ni rechazar, ni rol, ni entrevista, ni horas (404), y la base no cambia', async () => {
+      const roleId = randomUUID();
+      await db.run('INSERT INTO roles (id, nombre) VALUES ($1,$2)', [roleId, `Rol ${roleId}`]);
+      await db.run('INSERT INTO project_roles (project_id, rol_id, cantidad) VALUES ($1,$2,3)', [projectId, roleId]);
+      const before = await row();
+      const path = `/api/enrollments/${ownId}`;
+      for (const [method, url, body] of [
+        ['PATCH', path, { status: 'approved' }], ['PATCH', path, { status: 'rejected' }], ['PATCH', `${path}/role`, { role_id: roleId }],
+        ['POST', `${path}/entrevista`, interview], ['PATCH', `${path}/entrevista`, { status: 'cancelled' }],
+      ]) assert.equal((await call(method, url, body, coord.token)).status, 404, `${method} ${url} ${JSON.stringify(body)}`);
+      assert.deepEqual([await row(), await occupied()], [before, 0]);
+
+      // Con la entrevista programada y después aceptada por la dueña, tampoco cambia la entrevista ni se carga horas.
+      assert.equal((await call('POST', `${path}/entrevista`, { ...interview, time: '10:00' }, owner.token)).status, 201);
+      assert.equal((await call('PATCH', `${path}/entrevista`, { ...interview, time: '19:00' }, coord.token)).status, 404);
+      assert.equal((await call('PATCH', `${path}/entrevista`, { status: 'cancelled' }, coord.token)).status, 404);
+      assert.equal((await row()).entrevistas, 1);
+      assert.equal((await call('PATCH', path, { status: 'approved' }, owner.token)).status, 200);
+      assert.equal((await call('PATCH', `${path}/horas`, { horas: 8 }, coord.token)).status, 404);
+      const after = await row();
+      assert.deepEqual([after.status, after.horas], ['approved', 0]);
+    });
+
+    test('en el lote, la suya cuenta como no encontrada y las demás siguen; sola, 404', async () => {
+      const r = await call('POST', '/api/enrollments/bulk', { ids: [ownId, enrollmentId], status: 'approved' }, coord.token);
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      assert.deepEqual(r.body.results, [{ id: ownId, outcome: 'not_found' }, { id: enrollmentId, outcome: 'applied' }]);
+      assert.deepEqual([(await row()).status, await status(), await occupied()], ['pending', 'approved', 1]);
+      assert.equal((await call('POST', '/api/enrollments/bulk', { ids: [ownId], status: 'approved' }, coord.token)).status, 404);
+      assert.equal((await row()).status, 'pending');
+    });
+
+    test('las listas le marcan cuál es la suya; a las demás personas de la ONG, ninguna', async () => {
+      for (const url of [`/api/enrollments/project/${projectId}`, '/api/enrollments/ngo?ngo_id=ngo-1']) {
+        const mine = async (who) => (await call('GET', url, undefined, who.token)).body.enrollments.filter((e) => e.is_mine).map((e) => e.id);
+        assert.ok((await mine(coord)).includes(ownId), url);
+        assert.ok(!(await mine(coord)).includes(enrollmentId), url);
+        assert.deepEqual(await mine(owner), [], url);
+      }
+    });
+
+    test('la resuelve la dueña u otra persona que coordina, y ella se puede dar de baja', async () => {
+      const second = await member('ngo-1', 'coordinador');
+      assert.equal((await call('PATCH', `/api/enrollments/${ownId}`, { status: 'approved' }, second.token)).status, 200);
+      assert.equal((await call('PATCH', `/api/enrollments/${ownId}/horas`, { horas: 2 }, owner.token)).status, 200);
+      assert.equal((await call('DELETE', `/api/enrollments/${ownId}`, undefined, coord.token)).status, 200);
+      assert.equal(await occupied(), 0);
+    });
+
+    test('la cuenta dueña no se postula: su rol no es de voluntario', async () => {
+      assert.equal((await call('POST', '/api/enrollments', { project_id: projectId }, owner.token)).status, 403);
+      assert.equal(await db.get('SELECT id FROM enrollments WHERE user_id=$1', [owner.id]), undefined);
+    });
   });
 
   test('el dueño sigue pudiendo todo', async () => {
