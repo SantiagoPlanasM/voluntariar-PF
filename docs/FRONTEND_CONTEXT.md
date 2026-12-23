@@ -240,7 +240,8 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
 - **`lib/api.ts`:** único cliente HTTP, con todos los tipos del dominio.
   - `req()` fuerza JSON.
   - `upload(form, método)` **no fija `Content-Type`** (multipart).
-  - `readJson`: si `!res.ok`, lanza `ApiError(data.error || fallback, status)`: "El servidor no está disponible…" para 502/503/504 y "Error del servidor" para el resto. Si la respuesta es OK pero no JSON, "Respuesta inesperada del servidor". Un fallo de red queda como `TypeError` (lo traduce `userMessage`).
+  - `readJson`: si `!res.ok`, lanza `ApiError(data.error || fallback, status)`: "El servidor no está disponible…" para 502/503/504 y "Error del servidor" para el resto. Si la respuesta es OK pero no JSON, "Respuesta inesperada del servidor".
+  - Un corte (la API dormida, sin internet) es `NetworkError`, que extiende `TypeError` y ya trae el texto en castellano; `userMessage` y `describeLoadError` lo reconocen por eso y ponen el de su pantalla. Un pedido abortado (`AbortError`) y un error del código pasan como están.
   - Namespaces: `auth`, `projects`, `enrollments`, `ngos` (con `mercadopago`, `patrocinios`, `validation`), `admin` (`validations`), `empresas`, `sponsorships`, `team`, `follows`, `messages`, `posts`, `donaciones`, `voluntarios` (`cv`, `habilidades`), `faqs`, `notifications`, `catalog`, `stats`; además `geocodeAddress`.
   - `lib/api.contract.test.ts` controla las URLs y los cuerpos.
 - **`lib/format.ts`:**

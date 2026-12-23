@@ -11,14 +11,34 @@ export const setUser = (u: User) => localStorage.setItem('v_user', JSON.stringif
 export const removeUser = () => localStorage.removeItem('v_user');
 
 /** Error de la API con el código HTTP. AuthContext lo usa para cerrar la sesión SOLO si el token no vale
- *  (401/404) y no ante un 502 de Render "dormido" o un 500 (REVISION F4). Un fallo de red no es ApiError:
- *  sigue siendo el TypeError de fetch (lo maneja userMessage en format.ts). */
+ *  (401/404) y no ante un 502 de Render "dormido" o un 500 (REVISION F4). Un fallo de red no es ApiError: es
+ *  NetworkError. */
 export class ApiError extends Error {
   status: number;
   constructor(message: string, status: number) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+  }
+}
+
+/** El servidor no contestó: la API dormida, un corte o sin internet. `fetch` lo avisa con un TypeError en inglés
+ *  ("Failed to fetch"); este trae el texto para la persona, porque varias pantallas muestran `e.message` tal cual.
+ *  Sigue siendo un TypeError: así lo reconocen `userMessage` y `describeLoadError`, que ponen el texto de su pantalla. */
+export class NetworkError extends TypeError {
+  constructor(cause: unknown) {
+    super('No pudimos conectarnos con el servidor. Revisá tu conexión y probá de nuevo.', { cause });
+    this.name = 'NetworkError';
+  }
+}
+
+/** Manda el pedido y convierte el corte de red en NetworkError. En el `try` va solo `fetch`: un TypeError de otro lado
+ *  es un error del código. Un pedido abortado a propósito rechaza con AbortError, que no es TypeError, y pasa como está. */
+async function send(path: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(`${BASE}${path}`, init);
+  } catch (err) {
+    throw err instanceof TypeError ? new NetworkError(err) : err;
   }
 }
 
@@ -39,7 +59,7 @@ async function readJson<T>(res: Response): Promise<T> {
 
 async function req<T>(path: string, opts: RequestInit = {}): Promise<T> {
   const token = getToken();
-  const res = await fetch(`${BASE}${path}`, {
+  const res = await send(path, {
     ...opts,
     headers: {
       'Content-Type': 'application/json',
@@ -54,7 +74,7 @@ async function req<T>(path: string, opts: RequestInit = {}): Promise<T> {
 // del multipart. `req()` fuerza application/json, y con eso el servidor nunca vería los archivos.
 async function upload<T>(path: string, form: FormData, method: 'POST' | 'PUT' = 'POST'): Promise<T> {
   const token = getToken();
-  const res = await fetch(`${BASE}${path}`, {
+  const res = await send(path, {
     method,
     headers: token ? { Authorization: `Bearer ${token}` } : {},
     body: form,
