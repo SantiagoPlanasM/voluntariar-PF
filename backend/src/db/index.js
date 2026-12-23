@@ -39,8 +39,11 @@ const outsideTx = (name, fn) => async (...args) => { assertNoActiveTx(name); ret
 
 // Con DATABASE_URL (producción) la conexión va cifrada. Sin ella, los valores por defecto son los de la base de
 // compose.yaml: en una PC alcanza con `docker compose up -d db`.
-const pool = new Pool(
-  process.env.DATABASE_URL
+const pool = new Pool({
+  // Cuánto se espera una conexión, nueva o libre. Sin límite, con la base colgada el pedido no vuelve nunca y la pantalla
+  // queda cargando; así falla con un error que se puede mostrar. Es holgado para que Neon tenga tiempo de despertarse.
+  connectionTimeoutMillis: 10_000,
+  ...(process.env.DATABASE_URL
     ? { connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } }
     : {
         host:     process.env.DB_HOST     || 'localhost',
@@ -48,8 +51,8 @@ const pool = new Pool(
         database: process.env.DB_NAME     || 'voluntariar',
         user:     process.env.DB_USER     || 'postgres',
         password: process.env.DB_PASSWORD,
-      }
-);
+      }),
+});
 
 // Postgres puede cortar una conexión (se reinicia, Neon se suspende). `pg` lo avisa con un evento 'error': sin nadie
 // escuchándolo, Node termina el proceso. El pool ya la descarta y abre otra.

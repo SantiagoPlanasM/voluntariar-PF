@@ -86,6 +86,7 @@ Un `pg.Pool` contra PostgreSQL 18: `query`, `run` (devuelve `changes`), `get`, `
 
 - **Conexión:** con `DATABASE_URL` (producción), cifrada (`ssl: { rejectUnauthorized: false }`). Sin ella, `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` y `DB_PASSWORD`, que por defecto son los de la base de `compose.yaml`. Importar el módulo no conecta: conecta la primera consulta.
 - `get()` agrega `LIMIT 1` si falta. Si la base corta una conexión, la consulta en curso falla y el pool abre otra: el proceso sigue.
+- Una conexión, nueva o libre, se espera hasta 10 s; después la consulta falla y la ruta contesta su 500. Una consulta en curso no tiene límite.
 
 ### Transacciones
 

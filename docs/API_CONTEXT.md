@@ -13,6 +13,7 @@
 - **Textos libres:** `checkText` (`lib/inputs.js`). Si no es texto → 400 "<Campo> tiene que ser un texto"; si se pasa del largo → 400 "<Campo> puede tener hasta N caracteres".
 - **Límites de frecuencia:** en memoria y por proceso (`lib/rateLimit.js`); responden **429** con `Retry-After`. Valen también para pedidos simultáneos: cada intento se cuenta antes de mirar la base y, donde solo cuentan los fallidos, se descuenta si salió bien. Los que son por IP usan `lib/clientIp.js`.
 - **Fotos:** JPEG, PNG o WebP de hasta 8.000.000 bytes, validadas por la cabecera real.
+- **CORS:** solo desde los orígenes de `CORS_ORIGINS` (fuera de producción, cualquiera). El permiso previo (`OPTIONS`) vale 2 horas (`maxAge`): el navegador lo pide una vez por dirección.
 - **Orden de rutas:** en `projects.js`, toda ruta sin parámetro (como `/recommended`) va antes de `/:id`.
 
 ## Índice
@@ -650,7 +651,7 @@ Solo cuentan los activos. Editar voluntariados, KPIs, Mercado Pago, patrocinios 
 
 - **`/api/categorias`** → `{ categorias }` · **`/api/roles`** → `{ roles }` · **`/api/habilidades`** → `{ habilidades }`.
 - **`/api/stats`** → `{ active_projects, volunteers, ngos }`, normalizados con `Number`.
-- **`GET /health`** → `{ status: 'ok', timestamp, commit }`. `commit` es `RENDER_GIT_COMMIT`, que el deploy espera ver; en la imagen de Docker queda fijo al armarla. No consulta la base.
+- **`GET /health`** → `{ status: 'ok', timestamp, commit }`. `commit` es `RENDER_GIT_COMMIT`, que el deploy espera ver; en la imagen de Docker queda fijo al armarla. No consulta la base: Render reinicia la API si esto falla. Con `?db=1` sí la prueba, y si no contesta da 503 `{ status: 'error', timestamp, commit, error }`.
 
 ---
 

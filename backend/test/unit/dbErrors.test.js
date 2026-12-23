@@ -20,5 +20,9 @@ test('connectionMessage: sin Postgres dice cómo levantarlo; si no, el mensaje d
   assert.match(connectionMessage({ code: 'ECONNREFUSED', message: '' }), /docker compose up -d db/);
   assert.equal(connectionMessage(new Error('password authentication failed')), 'password authentication failed');
   assert.equal(connectionMessage({ code: 'ETIMEDOUT', message: '' }), 'ETIMEDOUT');
+  // Los dos de `pg` al pasar el límite de espera: no llegó a conectar, o no se liberó ninguna conexión del grupo.
+  for (const m of ['Connection terminated due to connection timeout', 'timeout exceeded when trying to connect']) {
+    assert.equal(connectionMessage(new Error(m)), 'la base no contestó a tiempo');
+  }
   assert.equal(connectionMessage(undefined), 'error desconocido');
 });

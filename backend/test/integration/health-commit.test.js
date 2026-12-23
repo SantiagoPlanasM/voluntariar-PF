@@ -36,4 +36,10 @@ describe('/health con el commit desplegado', () => {
     const { body } = await health();
     assert.deepEqual(Object.keys(body).sort(), ['commit', 'status', 'timestamp']);
   });
+
+  test('?db=1 con la base andando: lo mismo (con la base caída, 503: test/unit/db-no-answer.test.js)', async () => {
+    const r = await fetch(`${baseUrl}/health?db=1`);
+    assert.equal(r.status, 200);
+    assert.equal((await r.json()).status, 'ok');
+  });
 });

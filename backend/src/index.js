@@ -3,6 +3,7 @@ require('dotenv').config();
 const express = require('express');
 const cors    = require('cors');
 const http    = require('http');
+const db      = require('./db');
 const { initWebSocket } = require('./ws');
 const { describeEmailConfig } = require('./lib/email');
 const { describeStorageConfig } = require('./lib/storage');
@@ -42,6 +43,7 @@ app.use(cors({
     }
   },
   credentials: true,
+  maxAge: 7200,   // el permiso (OPTIONS) vale 2 horas, el máximo de Chrome: sin esto se pide de nuevo casi en cada pedido
 }));
 
 // Todo lo que manda la app es JSON, y lo más grande (un lote de cambios de un acuerdo) ronda los 60 KB. Los archivos van aparte, con multer.
@@ -51,7 +53,18 @@ app.use(rejectNullChar);
 // ── Health check ──────────────────────────────────────────────────────────
 // `commit`: el que desplegó Render (RENDER_GIT_COMMIT; null en local). El pipeline de deploy espera a verlo antes
 // del smoke (PROJECT_ANALYSIS.md §193). El repo es público: el hash no expone nada.
-app.get('/health', (_, res) => res.json({ status: 'ok', timestamp: new Date(), commit: process.env.RENDER_GIT_COMMIT || null }));
+// Con `?db=1` prueba además la base: 503 si no contesta. Va aparte porque Render reinicia la API si /health falla: con la
+// base caída no arregla nada, y preguntarle a cada rato no dejaría dormir a Neon.
+const health = () => ({ status: 'ok', timestamp: new Date(), commit: process.env.RENDER_GIT_COMMIT || null });
+app.get('/health', async (req, res) => {
+  try {
+    if (req.query.db) await db.query('SELECT 1');
+    res.json(health());
+  } catch (err) {
+    console.error('GET /health?db=1 error:', connectionMessage(err));
+    res.status(503).json({ ...health(), status: 'error', error: 'La base de datos no responde' });
+  }
+});
 
 // ── Rutas principales ─────────────────────────────────────────────────────
 app.use('/api/auth',           require('./routes/auth'));
@@ -76,8 +89,6 @@ app.use('/api/equipo',         require('./routes/ngoTeam'));        // equipo de
 app.use('/api/empleados',      require('./routes/companyEmployees')); // empleados de la empresa (§355)
 
 // ── Rutas de catálogos (solo GET, datos base) ─────────────────────────────
-const db = require('./db');
-
 app.get('/api/categorias', async (_, res) => {
   try {
     const rows = await db.all('SELECT id, nombre, descripcion, icono FROM categorias ORDER BY nombre', []);
