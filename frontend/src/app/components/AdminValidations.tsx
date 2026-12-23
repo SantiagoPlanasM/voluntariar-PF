@@ -96,11 +96,22 @@ function ValidationRow({ v, onChange }: { v: AdminValidation; onChange: (v: Admi
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState('');
 
+  // La validación como está ahora. Si no se puede traer, la fila queda como estaba, con el mensaje del error.
+  const refresh = async () => {
+    try {
+      const now = (await api.admin.validations.list(true)).validations.find((x) => x.id === v.id);
+      if (now) onChange(now);
+    } catch { /* ya hay un mensaje */ }
+  };
   const run = async (kind: 'open' | 'decide', fn: () => Promise<void>) => {
     setError('');
     setBusy(kind);
     try { await fn(); }
-    catch (err) { setError(userMessage(err, NETWORK_ERROR)); }
+    catch (err) {
+      setError(userMessage(err, NETWORK_ERROR));
+      // 409: lo que muestra la fila ya no es lo que hay (la ONG volvió a enviar, u otro admin ya decidió).
+      if (err instanceof ApiError && err.status === 409) await refresh();
+    }
     finally { setBusy(null); }
   };
 
@@ -111,14 +122,14 @@ function ValidationRow({ v, onChange }: { v: AdminValidation; onChange: (v: Admi
       confirmLabel: 'Validar', cancelLabel: 'Volver',
     });
     if (!ok) return;
-    await run('decide', async () => { onChange((await api.admin.validations.approve(v.id)).validation); });
+    await run('decide', async () => { onChange((await api.admin.validations.approve(v)).validation); });
   };
 
   const reject = async () => {
     const problem = checkRejectReason(reason);
     if (problem) { setError(problem); return; }
     await run('decide', async () => {
-      const { validation } = await api.admin.validations.reject(v.id, reason.trim());
+      const { validation } = await api.admin.validations.reject(v, reason.trim());
       setRejecting(false);
       onChange(validation);
     });

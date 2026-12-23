@@ -6,7 +6,8 @@
 // - el detalle de la elegida: quién y cuándo, si cada parte la aceptó, y cada cambio con su tipo (Agregó, Editó o
 //   Quitó en texto, no solo en color), de qué parte es el punto, lo de antes y lo de ahora, con el monto;
 // - una versión sin cambios de puntos (la propuesta) lo dice y, si es la 1, muestra el mensaje al proponer;
-// - si el historial empieza después de la versión 1 (acuerdos de antes de §324), lo avisa;
+// - si el historial empieza después de la primera versión (acuerdos de antes de §324), lo avisa;
+// - la primera versión no siempre es la 1: si la empresa retiró una propuesta anterior, sigue esa numeración y lo dice;
 // - sin versiones lo dice; si no se puede cargar, el error con la salida; "Volver al acuerdo" lleva al acuerdo.
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
@@ -18,7 +19,7 @@ const agreement = (over: Partial<SponsorshipAgreement> = {}): SponsorshipAgreeme
   company_id: 'e1', project_id: 'p1', company_name: 'TechCorp', ngo_name: 'Sustentando', project_title: 'Censo de árboles',
   status: 'propuesto', version: 3, message: 'Queremos acompañar el censo', my_side: 'ngo',
   accepted: { company: true, ngo: false }, accepted_versions: { company: 3, ngo: 2 }, accepted_at: { company: '2026-11-11T18:52:00.000Z', ngo: null },
-  points: [], messages: [], ...over,
+  points: [], messages: [], first_version: 1, ...over,
 });
 const versions: SponsorshipVersion[] = [
   { version: 3, side: 'ngo', author_name: 'Ana Pérez', created_at: '2026-11-11T18:40:00.000Z',
@@ -143,6 +144,21 @@ describe('Historial de versiones del acuerdo', () => {
   test('si el historial empieza después de la versión 1, lo avisa', async () => {
     mount(agreement(), versions.slice(0, 2));
     expect(await screen.findByText(/El historial empieza en la versión 2/)).toBeInTheDocument();
+  });
+
+  test('si la empresa retiró una propuesta y volvió a proponer: la primera versión es otra, con su mensaje, y se dice por qué', async () => {
+    mount(agreement({ version: 5, first_version: 4 }), [{ ...versions[1], version: 5 }, { ...versions[2], version: 4 }]);
+    expect(await screen.findByText('Empieza en la versión 4: las anteriores son de una propuesta que TechCorp retiró.')).toBeInTheDocument();
+    expect(screen.queryByText(/no se guardaban/)).not.toBeInTheDocument();
+    expect(version(4)).toHaveTextContent('Propuesta de TechCorp');
+    fireEvent.click(version(4));
+    expect(within(detalle()).getByText('Queremos acompañar el censo')).toBeInTheDocument();
+  });
+
+  test('con el historial desde la versión 1 no avisa nada', async () => {
+    mount();
+    await screen.findByRole('navigation', { name: 'Versiones' });
+    expect(screen.queryByText(/mpieza en la versión/)).not.toBeInTheDocument();
   });
 
   test('sin versiones lo dice', async () => {

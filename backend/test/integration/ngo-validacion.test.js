@@ -9,7 +9,7 @@
 // Los PDF van PRIVADOS a Cloudinary (como el CV, regla 24): acá storage.* se reemplaza; nunca se sube nada.
 const { test, describe, before, after, beforeEach, mock } = require('node:test');
 const assert = require('node:assert/strict');
-const { setupTestServer } = require('./helpers');
+const { setupTestServer, waitUntil } = require('./helpers');
 
 const PDF = Buffer.from('%PDF-1.4\n% prueba\n');
 
@@ -210,6 +210,10 @@ describe('Validación de ONG', () => {
 
   describe('el admin revisa', () => {
     const list = (who = admin) => call(who, '/api/admin/validaciones');
+    /** Aprueba o rechaza lo que muestra la pantalla: `seen`, una validación de la lista (por defecto, la de ahora). */
+    const decide = async (id, action, body = {}, seen = undefined) => call(admin, `/api/admin/validaciones/${id}/${action}`, {
+      method: 'POST', body: { submitted_at: (seen ?? (await list()).body.validations.find((v) => v.id === id))?.submitted_at ?? '2026-12-01T10:00:00.000Z', ...body },
+    });
 
     test('solo los mails de ADMIN_EMAILS (sin importar mayúsculas ni espacios); el resto 403, sin sesión 401', async () => {
       await submit();
@@ -298,7 +302,7 @@ describe('Validación de ONG', () => {
       const id = (await rowOf()).id;
       const before = await call(null, `/api/ngos/${await ngoId()}`);
       assert.equal(before.body.ngo.verified, false);
-      const r = await call(admin, `/api/admin/validaciones/${id}/aprobar`, { method: 'POST' });
+      const r = await decide(id, 'aprobar');
       assert.equal(r.status, 200, JSON.stringify(r.body));
       assert.equal(r.body.validation.status, 'approved');
       const row = await rowOf();
@@ -319,11 +323,11 @@ describe('Validación de ONG', () => {
       await submit();
       const row = await rowOf();
       for (const reason of [undefined, '', 'corto', 'x'.repeat(501), 42]) {
-        const r = await call(admin, `/api/admin/validaciones/${row.id}/rechazar`, { method: 'POST', body: { reason } });
+        const r = await decide(row.id, 'rechazar', { reason });
         assert.equal(r.status, 400, String(reason));
         assert.equal(r.body.error, 'Escribí el motivo del rechazo (de 10 a 500 caracteres)');
       }
-      const r = await call(admin, `/api/admin/validaciones/${row.id}/rechazar`, { method: 'POST', body: { reason: '  El estatuto no está firmado  ' } });
+      const r = await decide(row.id, 'rechazar', { reason: '  El estatuto no está firmado  ' });
       assert.equal(r.status, 200);
       assert.equal(r.body.validation.status, 'rejected');
       const mine = (await call(ngo, '/api/ngos/me/validacion')).body.validation;
@@ -344,20 +348,78 @@ describe('Validación de ONG', () => {
     test('decidir una que ya no está en revisión → 409; inexistente → 404', async () => {
       await submit();
       const id = (await rowOf()).id;
-      assert.equal((await call(admin, `/api/admin/validaciones/${id}/aprobar`, { method: 'POST' })).status, 200);
-      const again = await call(admin, `/api/admin/validaciones/${id}/rechazar`, { method: 'POST', body: { reason: 'Me arrepentí de aprobar' } });
-      assert.equal(again.status, 409);
-      assert.equal(again.body.error, 'Esa validación ya no está en revisión');
+      const approved = await decide(id, 'aprobar');
+      assert.equal(approved.status, 200);
+      for (const seen of [undefined, approved.body.validation]) {   // con la hora de antes, y con la de la decisión
+        const again = await decide(id, 'rechazar', { reason: 'Me arrepentí de aprobar' }, seen);
+        assert.deepEqual([again.status, again.body.error], [409, 'Esa validación ya no está en revisión']);
+      }
       assert.equal((await rowOf()).estado, 'aprobada');
-      assert.equal((await call(admin, '/api/admin/validaciones/no-existe/aprobar', { method: 'POST' })).status, 404);
+      assert.equal((await decide('no-existe', 'aprobar')).status, 404);
+    });
+
+    const RESENT = 'La ONG volvió a enviar los documentos. Revisá los nuevos antes de decidir.';
+
+    test('la decisión es sobre el envío que mostraba la pantalla: si la ONG volvió a enviar, 409 y sigue en revisión', async () => {
+      await submit();
+      const [seen] = (await list()).body.validations;
+      // Otro admin la rechaza y la ONG manda documentos nuevos, con la pantalla del primero todavía abierta.
+      assert.equal((await decide(seen.id, 'rechazar', { reason: 'Falta la firma del estatuto' })).status, 200);
+      assert.equal((await submit(ngo, { legal_type: 'foundation' })).status, 201);
+      mails = [];
+      for (const [action, body] of [['aprobar', {}], ['rechazar', { reason: 'Falta la firma del estatuto' }]]) {
+        const r = await decide(seen.id, action, body, seen);
+        assert.deepEqual([r.status, r.body.error], [409, RESENT], action);
+      }
+      assert.equal((await rowOf()).estado, 'en_revision');
+      assert.equal(mails.length, 0);
+      const r = await decide(seen.id, 'aprobar');
+      assert.deepEqual([r.status, r.body.validation?.legal_type], [200, 'foundation'], 'con la lista al día, se decide');
+    });
+
+    test('también si la ONG vuelve a enviar en el mismo momento en que el admin decide', async () => {
+      await submit();
+      const [seen] = (await list()).body.validations;
+      const other = await db.pool.connect();
+      try {
+        await other.query('BEGIN');
+        await other.query('UPDATE ngo_validaciones SET updated_at = updated_at + INTERVAL \'1 minute\' WHERE id=$1', [seen.id]);
+        const answer = decide(seen.id, 'aprobar', {}, seen);
+        await waitUntil(async () => (await db.all('SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))', [other.processID])).length > 0);
+        await other.query('COMMIT');
+        const r = await answer;
+        assert.deepEqual([r.status, r.body.error], [409, RESENT]);
+      } finally { other.release(true); }   // true: si algo falló, la conexión no vuelve al pool con la transacción abierta
+      assert.equal((await rowOf()).estado, 'en_revision');
+    });
+
+    test('sin decir qué envío (una pantalla abierta desde antes) o con algo que no es una fecha: 400 con qué hacer', async () => {
+      await submit();
+      const { id } = await rowOf();
+      for (const submitted_at of [undefined, null, '', 'ayer', {}]) {
+        for (const [action, body] of [['aprobar', {}], ['rechazar', { reason: 'Falta la firma del estatuto' }]]) {
+          const r = await call(admin, `/api/admin/validaciones/${id}/${action}`, { method: 'POST', body: { ...body, submitted_at } });
+          assert.deepEqual([r.status, r.body.error], [400, 'Recargá la página para ver lo último que envió la ONG y volvé a decidir'], `${action} ${submitted_at}`);
+        }
+      }
+      assert.equal((await rowOf()).estado, 'en_revision');
+    });
+
+    test('la base guarda la hora del envío con más detalle que la lista, y se decide igual', async () => {
+      await submit();
+      const { id } = await rowOf();
+      for (const [at, action, body] of [['10:00:00.123456', 'rechazar', { reason: 'Falta la firma del estatuto' }], ['10:00:00.999999', 'aprobar', {}]]) {
+        await db.run(`UPDATE ngo_validaciones SET estado='en_revision', updated_at=$1 WHERE id=$2`, [`2026-12-01 ${at}+00`, id]);
+        assert.equal((await decide(id, action, body)).status, 200, at);
+      }
     });
 
     test('aprobar y rechazar a la vez (regla 21) → uno gana y el otro 409; un solo aviso', async () => {
       await submit();
-      const id = (await rowOf()).id;
+      const [seen] = (await list()).body.validations;
+      const { id } = seen;
       const rs = await Promise.all([
-        call(admin, `/api/admin/validaciones/${id}/aprobar`, { method: 'POST' }),
-        call(admin, `/api/admin/validaciones/${id}/rechazar`, { method: 'POST', body: { reason: 'Falta la firma del estatuto' } }),
+        decide(id, 'aprobar', {}, seen), decide(id, 'rechazar', { reason: 'Falta la firma del estatuto' }, seen),
       ]);
       assert.deepEqual(rs.map((r) => r.status).sort(), [200, 409]);
       assert.equal(mails.length, 1);

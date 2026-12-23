@@ -2,13 +2,13 @@
 const express = require('express');
 const db = require('../db');
 const { requireAuth, requireRole } = require('../middleware/auth');
-const { checkText, firstError } = require('../lib/inputs');
+const { checkText, firstError, orKeep } = require('../lib/inputs');
 const { sendEmail } = require('../lib/email');
 const { sponsorDecisionEmail } = require('../lib/emailTemplates');
 // Mismo formateador que /api/projects, para no devolver filas crudas
 // (titulo/foto_perfil/etc.) en el listado de proyectos de la propia ONG.
 const { fmt: fmtProject } = require('./projects');
-const { acceptVersion } = require('./patrocinios'); // aceptar por versión (§264)
+const { acceptVersion, isVersion, STALE, AgreementError } = require('./patrocinios'); // aceptar por versión (§264)
 const { INTERVIEW_COLS, INTERVIEW_JOIN, withInterview } = require('./enrollments'); // la entrevista de cada postulación (§279)
 const { attachAssoc } = require('../lib/projectAssoc');
 const { verifiedSql } = require('../lib/ngoValidation');   // §317: la insignia
@@ -228,6 +228,41 @@ router.get('/:id', async (req, res) => {
 });
 
 // ── PUT /api/ngos/me ──────────────────────────────────────────────────────
+/** Guarda el perfil y la categoría juntos. Toma la fila al leerla: dos guardados a la vez van uno después del otro, y ninguno
+ *  pisa lo del otro con lo que había leído antes. Devuelve false si la cuenta no tiene ONG. */
+async function saveProfile(tx, userId, changes) {
+  const ngo = await tx.get('SELECT * FROM ngos WHERE user_id=$1 FOR UPDATE', [userId]);
+  if (!ngo) return false;
+  await tx.run(
+    `UPDATE ngos SET
+       nombre=$1, descripcion=$2, mision=$3, ubicacion=$4,
+       foto_perfil=$5, banner=$6, alias=$7, founded=$8,
+       cuit=$9, transparencia_url=$10,
+       updated_at=CURRENT_TIMESTAMP
+     WHERE id=$11`,
+    [
+      orKeep(changes.name?.trim(), ngo.nombre),
+      orKeep(changes.description, ngo.descripcion),
+      orKeep(changes.mission, ngo.mision),
+      orKeep(changes.location, ngo.ubicacion),
+      orKeep(changes.logo, ngo.foto_perfil),
+      orKeep(changes.cover_image, ngo.banner),
+      orKeep(changes.alias, ngo.alias),
+      orKeep(changes.founded, ngo.founded),
+      orKeep(changes.cuit, ngo.cuit),
+      orKeep(changes.transparency_url, ngo.transparencia_url),
+      ngo.id,
+    ]
+  );
+  // La categoría viene como nombre (p. ej. "Educación"). Si no es una de las que hay, queda la que tenía.
+  const categoria = changes.category && await tx.get('SELECT id FROM categorias WHERE nombre=$1', [changes.category]);
+  if (categoria) {
+    await tx.run('DELETE FROM ngo_categorias WHERE ngo_id=$1', [ngo.id]);
+    await tx.run('INSERT INTO ngo_categorias (ngo_id, categoria_id) VALUES ($1,$2)', [ngo.id, categoria.id]);
+  }
+  return true;
+}
+
 router.put('/me', requireAuth, requireRole('ngo'), async (req, res) => {
   try {
     const { name, description, mission, location, logo, cover_image, alias, founded, category, cuit, transparency_url } = req.body;
@@ -245,7 +280,7 @@ router.put('/me', requireAuth, requireRole('ngo'), async (req, res) => {
       checkText(category, { label: 'La categoría', max: 60 }),
     );
     if (textErr) return res.status(400).json({ error: textErr });
-    // §285: si vienen, se validan; si no vienen, se conservan (abajo).
+    // §285: si vienen, se validan y se guardan normalizados; si no vienen, se conservan.
     const cuitIn = cuit !== undefined ? parseCuit(cuit) : null;
     if (cuitIn?.error) return res.status(400).json({ error: cuitIn.error });
     const urlIn = transparency_url !== undefined ? parseTransparencyUrl(transparency_url) : null;
@@ -260,48 +295,9 @@ router.put('/me', requireAuth, requireRole('ngo'), async (req, res) => {
       if (existing) return res.status(409).json({ error: 'El alias ya está en uso' });
     }
 
-    const ngoRow = await db.get('SELECT * FROM ngos WHERE user_id=$1', [req.user.id]);
-    if (!ngoRow) return res.status(404).json({ error: 'Perfil ONG no encontrado' });
-
-    // Actualización parcial real: un campo no enviado (undefined) conserva
-    // su valor anterior en vez de pisarse con null — mismo bug y mismo fix
-    // que tuvo PUT /api/auth/me (ver docs/PROJECT_ANALYSIS.md §13, bug B8).
-    // Acá pasaba en la práctica incluso desde el formulario real de la app:
-    // NGOOwnProfile.tsx nunca manda `logo`/`cover_image`/`alias`/`founded`
-    // en su estado, así que cualquier edición de perfil los perdía.
-    await db.run(
-      `UPDATE ngos SET
-         nombre=$1, descripcion=$2, mision=$3, ubicacion=$4,
-         foto_perfil=$5, banner=$6, alias=$7, founded=$8,
-         cuit=$10, transparencia_url=$11,
-         updated_at=CURRENT_TIMESTAMP
-       WHERE user_id=$9`,
-      [
-        name !== undefined ? name.trim() : ngoRow.nombre,
-        description !== undefined ? description : ngoRow.descripcion,
-        mission !== undefined ? mission : ngoRow.mision,
-        location !== undefined ? location : ngoRow.ubicacion,
-        logo !== undefined ? logo : ngoRow.foto_perfil,
-        cover_image !== undefined ? cover_image : ngoRow.banner,
-        alias !== undefined ? alias : ngoRow.alias,
-        founded !== undefined ? founded : ngoRow.founded,
-        req.user.id,
-        cuitIn ? cuitIn.value : (ngoRow.cuit ?? null),
-        urlIn ? urlIn.value : (ngoRow.transparencia_url ?? null),
-      ]
-    );
-
-    // Persistir la categoría (viene como nombre, ej. "Educación") en la tabla N:M
-    if (category) {
-      const categoria = await db.get('SELECT id FROM categorias WHERE nombre=$1', [category]);
-      if (categoria) {
-        await db.run('DELETE FROM ngo_categorias WHERE ngo_id=$1', [ngoRow.id]);
-        await db.run(
-          'INSERT INTO ngo_categorias (ngo_id, categoria_id) VALUES ($1,$2)',
-          [ngoRow.id, categoria.id]
-        );
-      }
-    }
+    const changes = { ...req.body, cuit: cuitIn?.value, transparency_url: urlIn?.value };
+    const saved = await db.transaction((tx) => saveProfile(tx, req.user.id, changes));
+    if (!saved) return res.status(404).json({ error: 'Perfil ONG no encontrado' });
 
     const updated = await db.get(
       `SELECT n.*, COALESCE(c.nombre, '') AS categoria_nombre
@@ -399,6 +395,7 @@ function fmtPatrocinioParaNgo(p) {
     empresa_id: p.empresa_id,
     project_id: p.project_id,
     estado: p.estado,
+    version: p.version,   // la que se está mostrando: "Aceptar" la manda de vuelta
     mensaje: p.mensaje,
     aporte: p.aporte,
     created_at: p.created_at,
@@ -442,9 +439,13 @@ router.get('/me/patrocinios', requireAuth, requireRole('ngo'), async (req, res) 
 // (mismo criterio que el resto de los endpoints de escritura de este archivo).
 router.patch('/me/patrocinios/:empresaId/:projectId', requireAuth, requireRole('ngo'), async (req, res) => {
   try {
-    const { estado } = req.body;
+    const { estado, version } = req.body;
     if (!['aceptado', 'rechazado'].includes(estado))
       return res.status(400).json({ error: 'Estado debe ser: aceptado o rechazado' });
+    // Se acepta la versión que la lista mostró, no la del momento. Una pantalla abierta desde antes de que la app la
+    // mandara no la dice: no se adivina, se le pide que recargue.
+    if (estado === 'aceptado' && !isVersion(version))
+      return res.status(400).json({ error: 'Recargá la página para ver el acuerdo como está ahora y volvé a aceptarlo' });
 
     const ngo = await db.get('SELECT id FROM ngos WHERE user_id=$1', [req.user.id]);
     if (!ngo) return res.status(404).json({ error: 'Perfil ONG no encontrado' });
@@ -466,12 +467,12 @@ router.patch('/me/patrocinios/:empresaId/:projectId', requireAuth, requireRole('
     const ngoRow = await db.get('SELECT nombre FROM ngos WHERE id=$1', [ngo.id]);
 
     if (estado === 'aceptado') {
-      // Desde §264, "aceptar" es aceptar la versión vigente del acuerdo: se cierra si la empresa también la aceptó
+      // Desde §264, "aceptar" es aceptar una versión del acuerdo: se cierra si la empresa también la aceptó
       // (proponer cuenta como aceptar; si nadie cambió puntos, se cierra como siempre). Si no, queda esperando.
       // acceptVersion es compare-and-swap: de dos aceptaciones simultáneas, una cierra y la otra ve el cierre (409).
-      const result = await acceptVersion(req.params.empresaId, req.params.projectId, 'ong', Number(patrocinio.version) || 1, req.user.id);
+      const result = await acceptVersion(req.params.empresaId, req.params.projectId, 'ong', version, req.user.id);
       if (result === 'already_closed') return res.status(409).json({ error: 'Esta propuesta ya fue decidida' });
-      if (result === 'stale') return res.status(409).json({ error: 'El acuerdo cambió: revisalo de nuevo' });
+      if (result === 'stale') return res.status(409).json({ error: STALE });
       if (result === 'accepted') {
         await notify(patrocinio.empresa_user_id, 'sponsorship_accepted_by_other', `Acuerdo de "${patrocinio.titulo}"`,
           `${ngoRow.nombre} aceptó esta versión. Falta que la aceptes vos.`,
@@ -510,6 +511,7 @@ router.patch('/me/patrocinios/:empresaId/:projectId', requireAuth, requireRole('
     // "Propuesta" es femenino; `estado` es el valor de la DB (masculino), no el texto (§151).
     res.json({ message: estado === 'aceptado' ? 'Propuesta aceptada' : 'Propuesta rechazada' });
   } catch (err) {
+    if (err instanceof AgreementError) return res.status(err.status).json({ error: err.message });
     console.error('PATCH /ngos/me/patrocinios/:empresaId/:projectId error:', err);
     res.status(500).json({ error: 'Error al actualizar propuesta' });
   }

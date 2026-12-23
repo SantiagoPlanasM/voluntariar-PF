@@ -151,6 +151,15 @@ describe('POST /api/projects: validación de roles/requisitos y alta atómica', 
         await rejectedWith({ cost_per_person }, /^El costo por persona tiene que ser un número mayor o igual a 0$/, `costo ${JSON.stringify(cost_per_person)}`);
     });
 
+    test('montos que la base no puede guardar: menos de un centavo o más de mil millones', async () => {
+      for (const [field, label] of [['funding_goal', 'La meta de financiamiento'], ['cost_per_person', 'El costo por persona']]) {
+        for (const value of [1e39, '1e39', 1e9 + 1])
+          await rejectedWith({ [field]: value }, new RegExp(`^${label} puede ser hasta 1\\.000\\.000\\.000$`), `${field} ${value}`);
+        for (const value of [1e-50, '1e-50', 0.009])
+          await rejectedWith({ [field]: value }, new RegExp(`^${label} tiene que ser un número mayor o igual a 0$`), `${field} ${value}`);
+      }
+    });
+
     test('sin type ni duration: es un fugaz (el default) y le falta la duración (antes se creaba sin duración)', async () => {
       await rejectedWith({ type: undefined, duration: undefined }, /^La duración es obligatoria para proyectos fugaces$/, 'sin type ni duration');
     });
@@ -163,6 +172,15 @@ describe('POST /api/projects: validación de roles/requisitos y alta atómica', 
         assert.equal(r.status, 201, `type ${type}`);
         assert.equal(r.body.project.type, 'fugaz');
         assert.equal(r.body.project.duration, '1 día');
+      }
+    });
+
+    test('montos en los extremos: 0, un centavo y mil millones', async () => {
+      for (const [funding_goal, cost_per_person] of [[0, 1e9], [0.01, 0], [1e9, 0.01]]) {
+        const r = await create({ funding_goal, cost_per_person });
+        assert.equal(r.status, 201, JSON.stringify(r.body));
+        const saved = await db.get('SELECT meta_financiera, costo FROM projects WHERE id=$1', [r.body.project.id]);
+        assert.deepEqual([saved.meta_financiera, saved.costo], [funding_goal, cost_per_person]);
       }
     });
 

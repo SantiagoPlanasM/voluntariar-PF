@@ -1,7 +1,7 @@
 // test/unit/inputs.test.js
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
-const { checkText, firstError } = require('../../src/lib/inputs');
+const { checkText, firstError, moneyError } = require('../../src/lib/inputs');
 
 describe('checkText()', () => {
   const opt = { label: 'La bio', max: 5 };                                   // opcional, se puede borrar
@@ -38,6 +38,28 @@ describe('checkText()', () => {
   test('máximo inclusivo', () => {
     assert.equal(checkText('x'.repeat(5), opt), null);
     assert.equal(checkText('x'.repeat(6), opt), 'La bio puede tener hasta 5 caracteres');
+  });
+});
+
+describe('moneyError()', () => {
+  const field = { label: 'El monto', invalid: 'Poné un monto' };
+
+  test('entra desde un centavo hasta mil millones, incluidos los dos', () => {
+    for (const n of [0.01, 1, 1500.5, 1e9]) assert.equal(moneyError(n, field), null, String(n));
+  });
+
+  test('el 0 vale solo donde se pide', () => {
+    assert.equal(moneyError(0, field), 'Poné un monto');
+    assert.equal(moneyError(0, { ...field, zero: true }), null);
+  });
+
+  test('menos de un centavo, negativo o que no es un número: el texto del campo, también donde vale el 0', () => {
+    for (const n of [1e-50, 0.009, -0.01, -5, Number.NaN, Infinity, -Infinity, undefined, null, '500', true])
+      for (const zero of [false, true]) assert.equal(moneyError(n, { ...field, zero }), 'Poné un monto', `${n} ${zero}`);
+  });
+
+  test('más de mil millones: el tope', () => {
+    for (const n of [1e9 + 1, 1e39]) assert.equal(moneyError(n, field), 'El monto puede ser hasta 1.000.000.000', String(n));
   });
 });
 

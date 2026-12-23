@@ -99,7 +99,7 @@ describe('Emails de los flujos reales con EMAIL_REDIRECT_TO', () => {
     assert.equal(sent[2].to, REDIRECT);
     assert.match(sent[2].subject, /^\[para: admin@sustentando\.org\] /);
 
-    const dec = await call(`/api/ngos/me/patrocinios/${ngoEmpresaId}/proj-1`, { token: ngo1, method: 'PATCH', body: { estado: 'aceptado' } });
+    const dec = await call(`/api/ngos/me/patrocinios/${ngoEmpresaId}/proj-1`, { token: ngo1, method: 'PATCH', body: { estado: 'aceptado', version: 1 } });
     assert.equal(dec.status, 200);
     await waitForEmails(4);
     assert.equal(sent[3].to, REDIRECT);

@@ -10,13 +10,14 @@
 const express = require('express');
 const db = require('../db');
 const { requireAuth, requireRole } = require('../middleware/auth');
-const { checkText, firstError } = require('../lib/inputs');
+const { checkText, firstError, orKeep } = require('../lib/inputs');
 const { isUniqueViolation } = require('../lib/dbErrors');
 const { sendEmail } = require('../lib/email');
 const { sponsorProposalEmail } = require('../lib/emailTemplates');
 const { notify } = require('../lib/notify');
+const { createLimiter } = require('../lib/rateLimit');
 // §324: proponer queda registrado como aceptación. §329: y puede llevar puntos.
-const { recordAcceptance, proposalPointsError, addProposalPoints, AgreementError } = require('./patrocinios');
+const { recordAcceptance, proposalPointsError, addProposalPoints, requireActiveProject, AgreementError } = require('./patrocinios');
 
 const APP_URL = process.env.APP_URL || 'http://localhost:5173';
 
@@ -121,6 +122,37 @@ router.get('/:id', async (req, res) => {
 });
 
 // ── PUT /api/empresas/me ───────────────────────────────────────────────────
+/** Guarda el perfil y la categoría juntos. Toma la fila al leerla: dos guardados a la vez van uno después del otro, y ninguno
+ *  pisa lo del otro con lo que había leído antes. Devuelve false si la cuenta no tiene empresa. */
+async function saveProfile(tx, userId, changes) {
+  const empresa = await tx.get('SELECT * FROM empresas WHERE user_id=$1 FOR UPDATE', [userId]);
+  if (!empresa) return false;
+  await tx.run(
+    `UPDATE empresas SET
+       nombre=$1, descripcion=$2, mision=$3, ubicacion=$4,
+       foto_perfil=$5, banner=$6, industria=$7,
+       updated_at=CURRENT_TIMESTAMP
+     WHERE id=$8`,
+    [
+      orKeep(changes.name?.trim(), empresa.nombre),
+      orKeep(changes.description, empresa.descripcion),
+      orKeep(changes.mission, empresa.mision),
+      orKeep(changes.location, empresa.ubicacion),
+      orKeep(changes.logo, empresa.foto_perfil),
+      orKeep(changes.cover_image, empresa.banner),
+      orKeep(changes.industry, empresa.industria),
+      empresa.id,
+    ]
+  );
+  // La categoría viene como nombre (p. ej. "Educación"). Si no es una de las que hay, queda la que tenía.
+  const categoria = changes.category && await tx.get('SELECT id FROM categorias WHERE nombre=$1', [changes.category]);
+  if (categoria) {
+    await tx.run('DELETE FROM empresa_categorias WHERE empresa_id=$1', [empresa.id]);
+    await tx.run('INSERT INTO empresa_categorias (empresa_id, categoria_id) VALUES ($1,$2)', [empresa.id, categoria.id]);
+  }
+  return true;
+}
+
 router.put('/me', requireAuth, requireRole('company'), async (req, res) => {
   try {
     const { name, description, mission, location, logo, cover_image, industry, category } = req.body;
@@ -138,44 +170,8 @@ router.put('/me', requireAuth, requireRole('company'), async (req, res) => {
     );
     if (textErr) return res.status(400).json({ error: textErr });
 
-    const empresaRow = await db.get('SELECT * FROM empresas WHERE user_id=$1', [req.user.id]);
-    if (!empresaRow) return res.status(404).json({ error: 'Perfil de empresa no encontrado' });
-
-    // Actualización parcial real — mismo bug y mismo fix que B8/PUT /ngos/me:
-    // un campo no enviado (undefined) conserva su valor anterior en vez de
-    // pisarse con null.
-    await db.run(
-      `UPDATE empresas SET
-         nombre=$1, descripcion=$2, mision=$3, ubicacion=$4,
-         foto_perfil=$5, banner=$6, industria=$7,
-         updated_at=CURRENT_TIMESTAMP
-       WHERE user_id=$8`,
-      [
-        name !== undefined ? name.trim() : empresaRow.nombre,
-        description !== undefined ? description : empresaRow.descripcion,
-        mission !== undefined ? mission : empresaRow.mision,
-        location !== undefined ? location : empresaRow.ubicacion,
-        logo !== undefined ? logo : empresaRow.foto_perfil,
-        cover_image !== undefined ? cover_image : empresaRow.banner,
-        industry !== undefined ? industry : empresaRow.industria,
-        req.user.id,
-      ]
-    );
-
-    // Persistir la categoría (viene como nombre, ej. "Educación") en la
-    // tabla N:M — mismo patrón "borrar e insertar de nuevo" que ngo_categorias.
-    // Si el nombre no matchea ninguna categoría existente, no falla: el
-    // resto del perfil se guarda igual y la categoría simplemente no cambia.
-    if (category) {
-      const categoria = await db.get('SELECT id FROM categorias WHERE nombre=$1', [category]);
-      if (categoria) {
-        await db.run('DELETE FROM empresa_categorias WHERE empresa_id=$1', [empresaRow.id]);
-        await db.run(
-          'INSERT INTO empresa_categorias (empresa_id, categoria_id) VALUES ($1,$2)',
-          [empresaRow.id, categoria.id]
-        );
-      }
-    }
+    const saved = await db.transaction((tx) => saveProfile(tx, req.user.id, req.body));
+    if (!saved) return res.status(404).json({ error: 'Perfil de empresa no encontrado' });
 
     const updated = await db.get(
       `SELECT e.*, COALESCE(c.nombre, '') AS categoria_nombre
@@ -204,6 +200,7 @@ function fmtPatrocinio(p) {
     empresa_id: p.empresa_id,
     project_id: p.project_id,
     estado: p.estado,
+    version: p.version,
     mensaje: p.mensaje,
     aporte: p.aporte,
     created_at: p.created_at,
@@ -241,21 +238,66 @@ router.get('/me/patrocinios', requireAuth, requireRole('company'), async (req, r
   }
 });
 
+const DUPLICATE = 'Ya existe una propuesta de patrocinio con este proyecto';
+const PROPOSALS_PER_USER = createLimiter({ max: 20, windowMs: 60 * 60 * 1000 });   // cada una le manda un mail a la ONG
+
+/** Valida lo que manda la empresa sin mirar la base (REVISION A6; los puntos, como en …/cambios, §329). `{ status, error }` o null. */
+function proposalError({ project_id, mensaje, points }) {
+  if (!project_id) return { status: 400, error: 'project_id requerido' };
+  if (typeof project_id !== 'string') return { status: 400, error: 'project_id inválido' };
+  const mensajeErr = checkText(mensaje, { label: 'El mensaje', max: 1000 });
+  if (mensajeErr) return { status: 400, error: mensajeErr };
+  return proposalPointsError(points);
+}
+
+/**
+ * Propuesta nueva. Devuelve su versión: la que sigue a la última que la empresa retiró de ese voluntariado (1 si nunca
+ * retiró). La fila va primero: si hay un retiro en curso, el INSERT lo espera, y la consulta de después ya lo ve.
+ */
+async function createProposal(tx, empresaId, projectId, mensaje) {
+  await tx.run(
+    `INSERT INTO empresa_voluntariados (empresa_id, project_id, estado, mensaje) VALUES ($1,$2,'propuesto',$3)`,
+    [empresaId, projectId, mensaje || null]
+  );
+  const withdrawn = await tx.get(
+    'SELECT version FROM patrocinio_retiros WHERE empresa_id=$1 AND project_id=$2', [empresaId, projectId]
+  );
+  const version = (Number(withdrawn?.version) || 0) + 1;
+  await tx.run( // proponer es aceptar esa versión (§264)
+    'UPDATE empresa_voluntariados SET version=$1, acepta_empresa_version=$1 WHERE empresa_id=$2 AND project_id=$3',
+    [version, empresaId, projectId]
+  );
+  return version;
+}
+
+/** Vuelve a proponer una rechazada. Devuelve la versión nueva, aceptada por la empresa (proponer es aceptar) y no por la ONG (§264). */
+async function reopenProposal(tx, empresaId, projectId, mensaje) {
+  const [row] = await tx.all(
+    `UPDATE empresa_voluntariados SET estado='propuesto', mensaje=$1, updated_at=CURRENT_TIMESTAMP,
+            version = version + 1, acepta_empresa_version = version + 1, acepta_ong_version = NULL
+     WHERE empresa_id=$2 AND project_id=$3 AND estado='rechazado' RETURNING version`,
+    [mensaje || null, empresaId, projectId]
+  );
+  if (!row) throw new AgreementError(409, DUPLICATE);
+  return Number(row.version);
+}
+
 // ── POST /api/empresas/me/patrocinios ──────────────────────────────────────
 // La empresa propone patrocinar un proyecto activo. Queda en estado
 // "propuesto" hasta que la ONG dueña del proyecto lo acepte o rechace
 // (ver PATCH /api/ngos/me/patrocinios/:empresaId/:projectId).
 router.post('/me/patrocinios', requireAuth, requireRole('company'), async (req, res) => {
   try {
+    const wait = PROPOSALS_PER_USER.blocked(req.user.id);
+    if (wait) {
+      res.set('Retry-After', String(wait));
+      return res.status(429).json({ error: 'Enviaste muchas propuestas seguidas. Esperá un rato e intentá de nuevo.' });
+    }
     const { project_id, mensaje, points } = req.body;
-    if (!project_id) return res.status(400).json({ error: 'project_id requerido' });
-    // Tipo y largo antes de tocar la base (REVISION A6).
-    if (typeof project_id !== 'string') return res.status(400).json({ error: 'project_id inválido' });
-    const mensajeErr = checkText(mensaje, { label: 'El mensaje', max: 1000 });
-    if (mensajeErr) return res.status(400).json({ error: mensajeErr });
-    // §329: los puntos de la propuesta, validados como en POST /api/patrocinios/…/cambios.
-    const pointsErr = proposalPointsError(points);
-    if (pointsErr) return res.status(pointsErr.status).json({ error: pointsErr.error });
+    const invalid = proposalError(req.body);
+    if (invalid) return res.status(invalid.status).json({ error: invalid.error });
+    // Antes de esperar nada: contado después, varios pedidos juntos pasarían todos.
+    PROPOSALS_PER_USER.hit(req.user.id);
 
     const empresa = await db.get(
       'SELECT id, nombre FROM empresas WHERE user_id=$1', [req.user.id]
@@ -267,10 +309,10 @@ router.post('/me/patrocinios', requireAuth, requireRole('company'), async (req, 
        FROM projects p
        JOIN ngos n ON n.id = p.ngo_id
        JOIN users u ON u.id = n.user_id
-       WHERE p.id=$1 AND p.status='active'`,
+       WHERE p.id=$1`,
       [project_id]
     );
-    if (!project) return res.status(404).json({ error: 'Proyecto no encontrado o inactivo' });
+    if (!project) return res.status(404).json({ error: 'Proyecto no encontrado' });
 
     // Ya existe una fila para este par (empresa, project) — la PK compuesta
     // de empresa_voluntariados no permite dos propuestas independientes al
@@ -280,44 +322,23 @@ router.post('/me/patrocinios', requireAuth, requireRole('company'), async (req, 
       'SELECT estado FROM empresa_voluntariados WHERE empresa_id=$1 AND project_id=$2',
       [empresa.id, project_id]
     );
-    if (existing && existing.estado !== 'rechazado') {
-      return res.status(409).json({ error: 'Ya existe una propuesta de patrocinio con este proyecto' });
-    }
+    if (existing && existing.estado !== 'rechazado') return res.status(409).json({ error: DUPLICATE });
 
     // Dos propuestas simultáneas pasan las dos el SELECT de arriba (REVISION A6, regla 21). Al re-proponer,
     // compare-and-swap: solo una pasa la fila de 'rechazado' a 'propuesto' (antes las dos respondían 201 y la
     // ONG recibía dos avisos). Al proponer por primera vez, la PK (empresa_id, project_id) deja entrar a una
     // y la otra es un 409, no un 500.
-    const duplicate = () => res.status(409).json({ error: 'Ya existe una propuesta de patrocinio con este proyecto' });
     // §324: la propuesta y la aceptación de la empresa (proponer es aceptar) se registran juntas, en una transacción.
-    const DUPLICATE = new Error('duplicada');
     try {
       await db.transaction(async (tx) => {
-        if (existing) {
-          const { changes } = await tx.run(
-            // Versión nueva, aceptada por la empresa (proponer es aceptar) y no por la ONG (§264).
-            `UPDATE empresa_voluntariados SET estado='propuesto', mensaje=$1, updated_at=CURRENT_TIMESTAMP,
-                    version = version + 1, acepta_empresa_version = version + 1, acepta_ong_version = NULL
-             WHERE empresa_id=$2 AND project_id=$3 AND estado='rechazado'`,
-            [mensaje || null, empresa.id, project_id]
-          );
-          if (changes !== 1) throw DUPLICATE;
-          const row = await tx.get('SELECT version FROM empresa_voluntariados WHERE empresa_id=$1 AND project_id=$2', [empresa.id, project_id]);
-          // §329: los puntos van en esa misma versión nueva (una sola), que es la que la empresa acepta.
-          await addProposalPoints(tx, empresa.id, project_id, Number(row.version), points, req.user.id);
-          await recordAcceptance(tx, empresa.id, project_id, 'empresa', Number(row.version), req.user.id);
-        } else {
-          await tx.run(
-            `INSERT INTO empresa_voluntariados (empresa_id, project_id, estado, mensaje, acepta_empresa_version)
-             VALUES ($1,$2,'propuesto',$3,1)`, // proponer es aceptar la versión 1 (§264)
-            [empresa.id, project_id, mensaje || null]
-          );
-          await addProposalPoints(tx, empresa.id, project_id, 1, points, req.user.id);   // §329: van en la versión 1
-          await recordAcceptance(tx, empresa.id, project_id, 'empresa', 1, req.user.id);
-        }
+        await requireActiveProject(tx, project_id);
+        const version = await (existing ? reopenProposal : createProposal)(tx, empresa.id, project_id, mensaje);
+        // §329: los puntos van en esa misma versión (una sola), que es la que la empresa acepta.
+        await addProposalPoints(tx, empresa.id, project_id, version, points, req.user.id);
+        await recordAcceptance(tx, empresa.id, project_id, 'empresa', version, req.user.id);
       });
     } catch (err) {
-      if (err === DUPLICATE || isUniqueViolation(err)) return duplicate();
+      if (isUniqueViolation(err)) return res.status(409).json({ error: DUPLICATE });
       if (err instanceof AgreementError) return res.status(err.status).json({ error: err.message });
       throw err;
     }
@@ -347,8 +368,14 @@ router.post('/me/patrocinios', requireAuth, requireRole('company'), async (req, 
 router.delete('/me/patrocinios/:projectId', requireAuth, requireRole('company'), async (req, res) => {
   try {
     const empresa = await db.get('SELECT id FROM empresas WHERE user_id=$1', [req.user.id]);
+    // En una sola sentencia: se borra el acuerdo y queda hasta qué versión llegó (lo usa createProposal), o ninguna de las dos.
     const result = await db.run(
-      `DELETE FROM empresa_voluntariados WHERE empresa_id=$1 AND project_id=$2 AND estado='propuesto'`,
+      `WITH retirada AS (
+         DELETE FROM empresa_voluntariados WHERE empresa_id=$1 AND project_id=$2 AND estado='propuesto'
+         RETURNING empresa_id, project_id, version)
+       INSERT INTO patrocinio_retiros (empresa_id, project_id, version)
+       SELECT empresa_id, project_id, version FROM retirada
+       ON CONFLICT (empresa_id, project_id) DO UPDATE SET version = EXCLUDED.version`,
       [empresa.id, req.params.projectId]
     );
     if (result.changes === 0) return res.status(404).json({ error: 'Propuesta no encontrada o ya decidida' });
@@ -463,3 +490,4 @@ router.get('/me/dashboard', requireAuth, requireRole('company'), async (req, res
 });
 
 module.exports = router;
+module.exports.proposalLimiter = PROPOSALS_PER_USER;   // los tests proponen más de 20 veces con la misma empresa

@@ -125,7 +125,7 @@ describe('Concurrencia en follows y en la decisión de patrocinio', () => {
       assert.equal(await estado(projectId), 'propuesto');
     };
     const decide = (projectId, e) =>
-      call(`/api/ngos/me/patrocinios/${empresaId}/${projectId}`, { token: ngo1, method: 'PATCH', body: { estado: e } });
+      call(`/api/ngos/me/patrocinios/${empresaId}/${projectId}`, { token: ngo1, method: 'PATCH', body: { estado: e, version: 1 } });
 
     test('aceptar y rechazar a la vez: gana una sola decisión (200), el resto 409, y una sola notificación', async () => {
       await propose('proj-1');

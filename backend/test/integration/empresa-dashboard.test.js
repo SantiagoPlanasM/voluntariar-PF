@@ -121,7 +121,7 @@ describe('Dashboard de Empresa (KPIs de patrocinio)', () => {
 
     for (const project_id of ['proj-1', 'proj-7']) {
       const d = await call(`/api/ngos/me/patrocinios/${empresaId}/${project_id}`, {
-        token: ngo1, method: 'PATCH', body: { estado: 'aceptado' },
+        token: ngo1, method: 'PATCH', body: { estado: 'aceptado', version: 1 },
       });
       assert.equal(d.status, 200, `aceptar ${project_id}`);
       // "Propuesta" es femenino: antes decía "Propuesta aceptado" (§151).

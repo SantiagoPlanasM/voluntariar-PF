@@ -3,10 +3,11 @@
 //
 //   GET  /validaciones?status=pending|all       → { validations: [{ id, ngo_id, ngo_name, status, cuit, legal_type, reason, submitted_at, reviewed_at }] }
 //   GET  /validaciones/:id/documento/:tipo      → { url, expires_at }   (link firmado al PDF privado)
-//   POST /validaciones/:id/aprobar              → { validation }
-//   POST /validaciones/:id/rechazar { reason }  → { validation }   (motivo de 10 a 500 caracteres)
+//   POST /validaciones/:id/aprobar  { submitted_at }          → { validation }
+//   POST /validaciones/:id/rechazar { submitted_at, reason }  → { validation }   (motivo de 10 a 500 caracteres)
 //
-// Decidir es un compare-and-swap sobre 'en_revision' (regla 21): dos decisiones a la vez → una gana y la otra 409.
+// Decidir es un compare-and-swap (regla 21) sobre 'en_revision' y sobre el envío que mostraba la pantalla (`submitted_at`,
+// como vino en la lista): dos decisiones a la vez → una gana y la otra 409, y nadie decide sobre documentos que no vio.
 // La notificación y el mail a la ONG van después (regla 21).
 
 const express = require('express');
@@ -59,25 +60,35 @@ router.get('/validaciones/:id/documento/:tipo', async (req, res) => {
   }
 });
 
+/** Lo que manda la pantalla: el motivo, si rechaza, y cuándo se envió lo que está decidiendo. `{ reason, seen }` o `{ error }`. */
+function readDecision({ reason, submitted_at: submittedAt }, approved) {
+  if (!approved && (typeof reason !== 'string' || checkText(reason, { label: 'El motivo', min: 10, max: 500, required: true })))
+    return { error: 'Escribí el motivo del rechazo (de 10 a 500 caracteres)' };
+  const seen = typeof submittedAt === 'string' ? Date.parse(submittedAt) : Number.NaN;
+  if (Number.isNaN(seen)) return { error: 'Recargá la página para ver lo último que envió la ONG y volvé a decidir' };
+  return { reason: approved ? null : reason.trim(), seen };
+}
+
+async function whyNot(id) {
+  const now = await load(id);
+  return now?.estado === 'en_revision'
+    ? 'La ONG volvió a enviar los documentos. Revisá los nuevos antes de decidir.' : 'Esa validación ya no está en revisión';
+}
+
 // Aprobar o rechazar: compare-and-swap, y después del cambio, el aviso.
 async function decide(req, res, approved) {
   const where = `POST /admin/validaciones/${approved ? 'aprobar' : 'rechazar'}`;
   try {
-    let reason = null;
-    if (!approved) {
-      const r = req.body?.reason;
-      if (typeof r !== 'string' || checkText(r, { label: 'El motivo', min: 10, max: 500, required: true })) {
-        return res.status(400).json({ error: 'Escribí el motivo del rechazo (de 10 a 500 caracteres)' });
-      }
-      reason = r.trim();
-    }
+    const { reason, seen, error } = readDecision(req.body, approved);
+    if (error) return res.status(400).json({ error });
     const v = await load(req.params.id);
     if (!v) return res.status(404).json({ error: 'Validación no encontrada' });
+    // La base guarda microsegundos; la lista, milisegundos.
     const upd = await db.run(
       `UPDATE ngo_validaciones SET estado=$1, motivo=$2, revisado_por=$3, revisado_at=$4, updated_at=CURRENT_TIMESTAMP
-       WHERE id=$5 AND estado='en_revision'`,
-      [approved ? 'aprobada' : 'rechazada', reason, req.user.id, new Date().toISOString(), v.id]);
-    if (upd.changes !== 1) return res.status(409).json({ error: 'Esa validación ya no está en revisión' });
+       WHERE id=$5 AND estado='en_revision' AND floor(extract(epoch FROM updated_at) * 1000) = $6`,
+      [approved ? 'aprobada' : 'rechazada', reason, req.user.id, new Date().toISOString(), v.id, seen]);
+    if (upd.changes !== 1) return res.status(409).json({ error: await whyNot(v.id) });
 
     // Después del cambio (regla 21): notificación y mail. Si fallan, la decisión ya quedó.
     try {

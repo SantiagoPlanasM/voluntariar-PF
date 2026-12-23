@@ -194,8 +194,9 @@ export const api = {
     },
     patrocinios: {
       list: () => req<{ patrocinios: Patrocinio[] }>('/ngos/me/patrocinios'),
-      decide: (empresaId: string, projectId: string, estado: 'aceptado' | 'rechazado') =>
-        req<{ message: string }>(`/ngos/me/patrocinios/${empresaId}/${projectId}`, { method: 'PATCH', body: JSON.stringify({ estado }) }),
+      // `version`: la que mostraba la lista. Se acepta esa y ninguna otra: si el acuerdo cambió, 409.
+      decide: (empresaId: string, projectId: string, estado: 'aceptado' | 'rechazado', version: number) =>
+        req<{ message: string }>(`/ngos/me/patrocinios/${empresaId}/${projectId}`, { method: 'PATCH', body: JSON.stringify({ estado, version }) }),
     },
     // Validación de la ONG (§317): `submit` es multipart (cuit, legal_type, statute y registration en PDF). `document`
     // devuelve un link firmado que vence: pedirlo cada vez.
@@ -211,10 +212,11 @@ export const api = {
       list: (all = false) => req<{ validations: AdminValidation[] }>(`/admin/validaciones${all ? '?status=all' : ''}`),
       document: (id: string, doc: ValidationDoc) =>
         req<SignedLink>(`/admin/validaciones/${encodeURIComponent(id)}/documento/${doc}`),
-      approve: (id: string) =>
-        req<{ validation: AdminValidation }>(`/admin/validaciones/${encodeURIComponent(id)}/aprobar`, { method: 'POST' }),
-      reject: (id: string, reason: string) =>
-        req<{ validation: AdminValidation }>(`/admin/validaciones/${encodeURIComponent(id)}/rechazar`, { method: 'POST', body: JSON.stringify({ reason }) }),
+      /** Aprobar y rechazar van con el envío que se vio (`submitted_at`): si la ONG volvió a enviar, 409. */
+      approve: ({ id, submitted_at }: SeenValidation) =>
+        req<{ validation: AdminValidation }>(`/admin/validaciones/${encodeURIComponent(id)}/aprobar`, { method: 'POST', body: JSON.stringify({ submitted_at }) }),
+      reject: ({ id, submitted_at }: SeenValidation, reason: string) =>
+        req<{ validation: AdminValidation }>(`/admin/validaciones/${encodeURIComponent(id)}/rechazar`, { method: 'POST', body: JSON.stringify({ reason, submitted_at }) }),
     },
   },
   empresas: {
@@ -598,6 +600,7 @@ export type NgoValidation =
       submitted_at: string; reviewed_at: string | null };
 /** GET /admin/validaciones: la validación con la ONG. */
 export type AdminValidation = Extract<NgoValidation, { cuit: string }> & { id: string; ngo_id: string; ngo_name: string };
+type SeenValidation = Pick<AdminValidation, 'id' | 'submitted_at'>;
 /** Un link firmado a un PDF privado (CV, documentos de la validación): vence en minutos. */
 export interface SignedLink { url: string; expires_at: string }
 export interface Empresa {
@@ -651,12 +654,16 @@ export interface SponsorshipAgreement {
   /** §324: la última versión que aceptó cada parte, y cuándo aceptó la VIGENTE (null si no la aceptó). */
   accepted_versions: { company: number | null; ngo: number | null };
   accepted_at: { company: string | null; ngo: string | null };
+  /** En qué versión arrancó esta propuesta: 1, o la que sigue a la última que la empresa retiró. */
+  first_version: number;
   messages: SponsorshipMessage[];
 }
 export interface SponsorshipMessage { id: string; side: 'company' | 'ngo'; author_name: string; body: string; created_at: string }
 export interface Patrocinio {
   empresa_id: string; project_id: string;
   estado: 'propuesto' | 'aceptado' | 'rechazado';
+  /** La versión del acuerdo que muestra la lista. */
+  version: number;
   mensaje?: string; aporte: number; created_at: string; updated_at: string;
   project_title: string; project_image?: string; project_status?: string;
   // Presentes cuando lo devuelve GET /api/empresas/me/patrocinios (vista empresa)

@@ -385,7 +385,7 @@ nada. Detalle de cada tabla y columna: [`docs/DATABASE_CONTEXT.md`](docs/DATABAS
 | Catálogos | `categorias`, `habilidades`, `roles`, `faqs` |
 | Voluntariados | `projects`, `requisitos`, `kpis`, `project_destinos`, `enrollments`, `comments`, `ratings`, `reuniones` |
 | Plata | `donaciones`, `ngo_cuentas_mp`, `mp_oauth_states` |
-| Patrocinio | `empresa_voluntariados`, `patrocinio_puntos`, `patrocinio_mensajes`, `patrocinio_cambios`, `patrocinio_aceptaciones` |
+| Patrocinio | `empresa_voluntariados`, `patrocinio_puntos`, `patrocinio_mensajes`, `patrocinio_cambios`, `patrocinio_aceptaciones`, `patrocinio_retiros` |
 | Social | `posts`, `post_media`, `post_likes`, `messages`, `notifications`, `push_subscriptions` |
 | Relaciones N:M | `ngo_categorias`, `empresa_categorias`, `project_categorias`, `project_roles`, `voluntario_habilidades`, `ngo_follows`, `project_follows`, `volunteer_follows` |
 

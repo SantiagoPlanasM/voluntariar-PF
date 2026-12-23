@@ -76,8 +76,9 @@ export function PrivacyPage() {
         </Section>
 
         <Section id="priv-tiempo" title="Cuánto tiempo los guardamos">
-          <p>Mientras tengas la cuenta. Cuando la borrás, se borran tu cuenta y todo lo que cuelga de ella. Como es una demo, la base de datos
-             también puede borrarse entera cuando termine el proyecto.</p>
+          <p>Mientras tengas la cuenta. Cuando la borrás, se borran tu cuenta y todo lo que cuelga de ella. De tus donaciones queda el
+             registro del pago (monto, fecha, proyecto y número de operación), ya sin tu cuenta, para que los números de cada proyecto
+             cierren. Como es una demo, la base de datos también puede borrarse entera cuando termine el proyecto.</p>
         </Section>
 
         <Section id="priv-derechos" title="Tus derechos">
@@ -86,7 +87,7 @@ export function PrivacyPage() {
           <ul className="list-disc pl-5 space-y-1">
             <li>Ves y corregís tus datos desde tu perfil.</li>
             <li>Borrás tu cuenta desde tu perfil, con <strong>"Borrar mi cuenta"</strong>: te llega un email con un link que vence en una hora y,
-                al confirmarlo, se borra todo. Si sos una ONG, se borran también tus proyectos y sus inscripciones.</li>
+                al confirmarlo, se borra todo menos el registro de tus donaciones. Si sos una ONG, se borran también tus proyectos y sus inscripciones.</li>
           </ul>
         </Section>
 

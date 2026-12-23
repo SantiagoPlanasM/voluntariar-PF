@@ -170,8 +170,8 @@ describe('Aviso de Mercado Pago y conciliación', () => {
     test('firmado, con un user_id que no es texto ni número → el pago se acredita igual', async () => {
       const id = await newDonation();
       payment = approved(id);
-      const r = await notify('type=payment&data.id=120', {
-        headers: { 'x-signature': sign('120', 'req-1'), 'x-request-id': 'req-1' }, body: { user_id: { toString: 1 } },
+      const r = await notify('type=payment&data.id=127', {
+        headers: { 'x-signature': sign('127', 'req-1'), 'x-request-id': 'req-1' }, body: { user_id: { toString: 1 } },
       });
       assert.equal(r.status, 200);
       assert.equal((await row(id)).estado, 'completada');

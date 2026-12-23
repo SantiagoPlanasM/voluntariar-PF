@@ -7,7 +7,9 @@
 // no se validaba.
 //
 // Como en follows-sponsorship-concurrency.test.js, se verifican invariantes, no quién gana la carrera.
-const { test, describe, before, after } = require('node:test');
+//
+// Cada propuesta le manda un mail a la ONG: hasta 20 por hora por cuenta, contando también las que llegan juntas.
+const { test, describe, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const { setupTestServer } = require('./helpers');
 
@@ -19,7 +21,7 @@ describe('Propuesta de patrocinio: concurrencia y validación', () => {
       method,
       headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: body ? JSON.stringify(body) : undefined,
-    }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => ({})) }));
+    }).then(async (r) => ({ status: r.status, retryAfter: r.headers.get('retry-after'), body: await r.json().catch(() => ({})) }));
 
   const propose = (body) => call('/api/empresas/me/patrocinios', { token: company, method: 'POST', body });
   const burst = (n, fn) => Promise.all(Array.from({ length: n }, (_, i) => fn(i)));
@@ -40,12 +42,46 @@ describe('Propuesta de patrocinio: concurrencia y validación', () => {
     empresaId = (await db.get(`SELECT id FROM empresas WHERE user_id='user-comp-1'`)).id;
   });
   after(async () => { if (server) await server.close(); });
+  beforeEach(() => { require('../../src/routes/empresas').proposalLimiter.reset('user-comp-1'); });
+
+  describe('tope por cuenta', () => {
+    const LIMIT = 'Enviaste muchas propuestas seguidas. Esperá un rato e intentá de nuevo.';
+    const withdraw = (projectId) => call(`/api/empresas/me/patrocinios/${projectId}`, { token: company, method: 'DELETE' });
+
+    test('proponer y retirar en ciclo: la propuesta 21 de la hora es 429 y no crea nada ni le avisa a la ONG', async () => {
+      for (let i = 0; i < 20; i++) {
+        assert.equal((await propose({ project_id: 'proj-3', mensaje: `vuelta ${i}` })).status, 201, `propuesta ${i + 1}`);
+        assert.equal((await withdraw('proj-3')).status, 200);
+      }
+      const r = await propose({ project_id: 'proj-3' });
+      assert.deepEqual([r.status, r.body.error], [429, LIMIT]);
+      assert.ok(Number(r.retryAfter) > 0);
+      assert.equal((await rows('proj-3')).length, 0);
+      assert.equal(await proposalNotifs('proj-3'), 20);
+    });
+
+    test('30 pedidos juntos: pasan 20, y los demás son 429', async () => {
+      const rs = await burst(30, () => propose({ project_id: 'no-existe' }));
+      const n = (status) => rs.filter((r) => r.status === status).length;
+      assert.deepEqual([n(404), n(429)], [20, 10], statuses(rs));
+    });
+
+    test('un pedido mal armado no gasta el tope, y el tope es de cada cuenta', async () => {
+      for (let i = 0; i < 25; i++) assert.equal((await propose({ project_id: 'proj-3', mensaje: 5 })).status, 400);
+      await db.run(`INSERT INTO users (id, name, email, password, role) VALUES ('user-comp-t','Otra','otra-empresa-t@example.com','x','company')`);
+      const limiter = require('../../src/routes/empresas').proposalLimiter;
+      for (let i = 0; i < 20; i++) limiter.hit('user-comp-t');
+      assert.equal((await propose({ project_id: 'proj-3' })).status, 201);
+      assert.equal((await withdraw('proj-3')).status, 200);
+    });
+  });
 
   describe('concurrencia', () => {
     // Cuatro proyectos, una ráfaga por proyecto: la carrera no sale en todas las corridas (en Postgres, antes del
     // arreglo, una ráfaga sola dio 500 en 4 de 5); con cuatro es muy difícil que el bug pase sin verse.
     test('8 propuestas simultáneas al mismo proyecto: una 201 y siete 409 (ningún 500), una fila y una notificación', async () => {
       for (const projectId of ['proj-2', 'proj-10', 'proj-11', 'proj-12']) {
+        require('../../src/routes/empresas').proposalLimiter.reset('user-comp-1');
         const rs = await burst(8, (i) => propose({ project_id: projectId, mensaje: `propuesta ${i}` }));
 
         assert.equal(rs.filter((r) => r.status === 201).length, 1, `${projectId}: ${statuses(rs)}`);

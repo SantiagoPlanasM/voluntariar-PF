@@ -3,7 +3,7 @@ import { MemoryRouter } from 'react-router';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { NGOPatrocinios } from './NGOPatrocinios';
-import type { Patrocinio } from '../../lib/api';
+import { ApiError, type Patrocinio } from '../../lib/api';
 
 vi.mock('../../lib/api', async () => {
   const actual = await vi.importActual<typeof import('../../lib/api')>('../../lib/api');
@@ -19,7 +19,7 @@ vi.mock('../../lib/api', async () => {
 import { api } from '../../lib/api';
 
 const pendiente: Patrocinio = {
-  empresa_id: 'emp-1', project_id: 'proj-1', estado: 'propuesto', mensaje: 'Queremos sumarnos',
+  empresa_id: 'emp-1', project_id: 'proj-1', estado: 'propuesto', version: 1, mensaje: 'Queremos sumarnos',
   aporte: 0, created_at: '', updated_at: '', project_title: 'Reforestación Urbana',
   empresa_name: 'TechCorp',
 };
@@ -39,9 +39,9 @@ describe('<NGOPatrocinios />', () => {
     expect(screen.getByText(/Reforestación Urbana/)).toBeInTheDocument();
   });
 
-  test('aceptar llama a decide con estado "aceptado" y refresca', async () => {
+  test('aceptar llama a decide con estado "aceptado" y la versión que muestra la lista, y refresca', async () => {
     vi.mocked(api.ngos.patrocinios.list)
-      .mockResolvedValueOnce({ patrocinios: [pendiente] })
+      .mockResolvedValueOnce({ patrocinios: [{ ...pendiente, version: 3 }] })
       .mockResolvedValueOnce({ patrocinios: [{ ...pendiente, estado: 'aceptado' }] });
     vi.mocked(api.ngos.patrocinios.decide).mockResolvedValue({ message: 'ok' });
 
@@ -49,7 +49,7 @@ describe('<NGOPatrocinios />', () => {
     await waitFor(() => expect(screen.getByText('TechCorp')).toBeInTheDocument());
 
     fireEvent.click(screen.getByText('Aceptar'));
-    await waitFor(() => expect(api.ngos.patrocinios.decide).toHaveBeenCalledWith('emp-1', 'proj-1', 'aceptado'));
+    await waitFor(() => expect(api.ngos.patrocinios.decide).toHaveBeenCalledWith('emp-1', 'proj-1', 'aceptado', 3));
     await waitFor(() => expect(api.ngos.patrocinios.list).toHaveBeenCalledTimes(2));
   });
 
@@ -61,7 +61,7 @@ describe('<NGOPatrocinios />', () => {
     await waitFor(() => expect(screen.getByText('TechCorp')).toBeInTheDocument());
 
     fireEvent.click(screen.getByText('Rechazar'));
-    await waitFor(() => expect(api.ngos.patrocinios.decide).toHaveBeenCalledWith('emp-1', 'proj-1', 'rechazado'));
+    await waitFor(() => expect(api.ngos.patrocinios.decide).toHaveBeenCalledWith('emp-1', 'proj-1', 'rechazado', 1));
   });
 
   test('sin propuestas, muestra el estado vacío', async () => {
@@ -195,6 +195,36 @@ describe('<NGOPatrocinios />: el acuerdo', () => {
   test('"Ver acuerdo" lleva a la pantalla del acuerdo', async () => {
     render(<MemoryRouter><NGOPatrocinios /></MemoryRouter>);
     expect(await screen.findByRole('link', { name: 'Ver acuerdo: puntos y charla' })).toHaveAttribute('href', '/ngo/patrocinios/emp-1/proj-1');
+  });
+
+  // Se acepta lo que se vio: si la empresa cambió algo con la lista abierta, el backend no acepta y la lista se actualiza.
+  test('si el acuerdo cambió (409): lo dice, trae la lista de nuevo y el próximo "Aceptar" manda la versión nueva', async () => {
+    vi.mocked(api.ngos.patrocinios.list).mockReset()
+      .mockResolvedValueOnce({ patrocinios: [pendiente] })
+      .mockResolvedValue({ patrocinios: [{ ...pendiente, version: 2, mensaje: 'Cambiamos el monto' }] });
+    vi.mocked(api.ngos.patrocinios.decide)
+      .mockRejectedValueOnce(new ApiError('El acuerdo cambió: revisalo de nuevo', 409))
+      .mockResolvedValue({ message: 'Propuesta aceptada' });
+    render(<MemoryRouter><NGOPatrocinios /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Aceptar' }));
+    expect(await screen.findByText('Cambiamos el monto')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('El acuerdo cambió: revisalo de nuevo');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Aceptar' }));
+    await waitFor(() => expect(api.ngos.patrocinios.decide).toHaveBeenLastCalledWith('emp-1', 'proj-1', 'aceptado', 2));
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+  });
+
+  test('si el acuerdo cambió y la lista no se puede actualizar: queda el mensaje del acuerdo y los botones activos', async () => {
+    vi.mocked(api.ngos.patrocinios.list).mockReset()
+      .mockResolvedValueOnce({ patrocinios: [pendiente] })
+      .mockRejectedValue(new TypeError('Failed to fetch'));
+    vi.mocked(api.ngos.patrocinios.decide).mockRejectedValue(new ApiError('El acuerdo cambió: revisalo de nuevo', 409));
+    render(<MemoryRouter><NGOPatrocinios /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Aceptar' }));
+    await waitFor(() => expect(api.ngos.patrocinios.list).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Aceptar' })).toBeEnabled());
+    expect(screen.getByRole('alert')).toHaveTextContent('El acuerdo cambió: revisalo de nuevo');
   });
 
   test('aceptar sin la empresa al día: avisa que falta la empresa', async () => {

@@ -184,7 +184,7 @@ describe('Autorización por dueño entre ONGs', () => {
       assert.ok(!JSON.stringify(list.body).includes('proj-1'), 'no ve patrocinios de proyectos ajenos');
 
       const r = await api(`/api/ngos/me/patrocinios/${empresaId}/proj-1`, {
-        token: other, method: 'PATCH', body: { estado: 'aceptado' },
+        token: other, method: 'PATCH', body: { estado: 'aceptado', version: 1 },
       });
       assert.equal(r.status, 404);
       assert.equal((await patrocinio()).estado, 'propuesto');
@@ -426,7 +426,7 @@ describe('Autorización por dueño entre ONGs', () => {
       assert.equal(h.status, 200);
       assert.deepEqual(h.body.versions.map((v) => v.version), [1]);
       const r = await api(`/api/ngos/me/patrocinios/${empresaId}/proj-1`, {
-        token: owner, method: 'PATCH', body: { estado: 'aceptado' },
+        token: owner, method: 'PATCH', body: { estado: 'aceptado', version: 1 },
       });
       assert.equal(r.status, 200);
       assert.equal((await patrocinio()).estado, 'aceptado');

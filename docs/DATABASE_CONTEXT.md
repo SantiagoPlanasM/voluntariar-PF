@@ -1,7 +1,8 @@
 # DATABASE_CONTEXT.md — Esquema de la base
 
 > La única fuente del esquema es `backend/scripts/migrate.js`, que es idempotente (`CREATE TABLE IF NOT EXISTS` y
-> `addColumnIfNotExists`, regla 12). PostgreSQL 18 en desarrollo, en los tests y en producción. Describe el estado actual;
+> `addColumnIfNotExists`, regla 12; la única restricción que cambia es la de `donaciones.user_id`, sección 3). PostgreSQL 18
+> en desarrollo, en los tests y en producción. Describe el estado actual;
 > la versión larga del 30/10/2026, con la historia de cada columna, está en `archivo/contexto-2026-10-30/`.
 
 ## 0. Tipos
@@ -26,7 +27,7 @@
 | Participación | `enrollments`, `reuniones` (entrevistas), `comments`, `ratings` |
 | Social | `ngo_follows`, `project_follows`, `volunteer_follows`, `messages`, `notifications`, `push_subscriptions`, `posts`, `post_media`, `post_likes` |
 | Dinero | `donaciones`, `ngo_cuentas_mp`, `mp_oauth_states` |
-| Patrocinio | `empresa_voluntariados`, `patrocinio_puntos`, `patrocinio_mensajes`, `patrocinio_cambios` (historial), `patrocinio_aceptaciones` |
+| Patrocinio | `empresa_voluntariados`, `patrocinio_puntos`, `patrocinio_mensajes`, `patrocinio_cambios` (historial), `patrocinio_aceptaciones`, `patrocinio_retiros` |
 | Perfil N:M | `ngo_categorias`, `empresa_categorias`, `voluntario_habilidades` |
 | Seguridad | `account_deletion_tokens`, `password_reset_tokens` |
 
@@ -93,13 +94,14 @@ Notación: `FK→tabla` con su `ON DELETE` (CASCADE si no se dice otra cosa). To
 - **`post_likes`**: PK (post_id, user_id); la API usa `ON CONFLICT DO NOTHING`.
 
 ### Dinero
-- **`donaciones`**: id · user_id FK→users · project_id FK SET NULL · ngo_id FK SET NULL · monto (> 0, REAL: pesos enteros) · fecha · estado (`pendiente`/`completada`/`fallida`/`reembolsada`; `reembolsada` = devolución o contracargo perdido del pago que la acreditó, y ya no suma a `projects.recaudado`).
+- **`donaciones`**: id · user_id FK→users SET NULL (NULL = quien donó borró su cuenta) · project_id FK SET NULL · ngo_id FK SET NULL · monto (> 0, REAL: pesos enteros) · fecha · estado (`pendiente`/`completada`/`fallida`/`reembolsada`; `reembolsada` = devolución o contracargo perdido del pago que la acreditó, y ya no suma a `projects.recaudado`).
   - **Columnas de Mercado Pago:**
     - `external_id`: la preferencia.
-    - `external_payment_id`: el pago que la acreditó.
+    - `external_payment_id`: el pago que la acreditó. Único: un pago acredita una sola fila.
+    - `donacion_original_id` FK→donaciones SET NULL: solo en la fila de un pago de más de la misma donación (la persona pagó dos veces); dice de cuál. NULL en las demás.
     - `external_status` y `moneda` (`ARS`).
     - `cobrador_mp_user_id`: la cuenta de la ONG con la que se cobró; NULL es la cuenta de la app.
-  - **El default `completada` no se usa:** todo `INSERT` pone `pendiente`, y solo `applyPayment` la completa (compare-and-swap + `recaudado`, en una transacción). La conciliación y el aviso solo aceptan un pago leído con la misma cuenta que cobró.
+  - **El default `completada` no se usa:** la donación nace `pendiente`, y solo `applyPayment` acredita un pago (compare-and-swap, o la fila de un pago de más, + `recaudado`, en una transacción). La conciliación y el aviso solo aceptan un pago leído con la misma cuenta que cobró.
 - **`ngo_cuentas_mp`** (upd): ngo_id PK FK→ngos · mp_user_id UNIQUE · access_token_cifrado · refresh_token_cifrado (NULL si es manual) · expires_at (ISO) · estado (`activa`/`requiere_reconexion`) · origen (`oauth`/`manual`) · version.
   - Tokens cifrados con AES-256-GCM. Solo la toca `lib/sellerAccounts.js` y ningún endpoint la devuelve.
 - **`mp_oauth_states`**: state_hash PK · ngo_id FK · expires_at (10 minutos). De un solo uso, a lo sumo uno por ONG.
@@ -111,6 +113,7 @@ Notación: `FK→tabla` con su `ON DELETE` (CASCADE si no se dice otra cosa). To
 - **`patrocinio_mensajes`**: id · (empresa_id, project_id) FK compuesta · lado · autor_id FK SET NULL · cuerpo (≤ 1000) · created_at, que pone el código con milisegundos para ordenar la charla.
 - **`patrocinio_cambios`** (§324): id · (empresa_id, project_id) FK compuesta CASCADE · version · accion (`agrega`/`edita`/`quita`) · punto_id (sin FK: el registro de un punto borrado se queda) · lado · tipo/detalle/monto `_antes` y `_despues` (null del lado que no aplica) · autor_id FK SET NULL · created_at (con milisegundos, del código) · orden (posición en su lote, §328). Se escribe en la misma transacción que el cambio del punto.
 - **`patrocinio_aceptaciones`** (§324): id · (empresa_id, project_id) FK compuesta CASCADE · lado · version · autor_id FK SET NULL · created_at. Una por lado y versión (`INSERT … WHERE NOT EXISTS`, dentro de la transacción que acepta). Los acuerdos de antes de §324 no tienen historial previo.
+- **`patrocinio_retiros`**: PK (empresa_id, project_id), los dos FK CASCADE · version. Hasta qué versión llegó la última propuesta que la empresa retiró de ese voluntariado: retirar borra la fila de `empresa_voluntariados` con todo lo suyo, y la propuesta siguiente arranca en esa versión + 1.
 
 ### Perfil N:M y seguridad
 - **`ngo_categorias`**, **`empresa_categorias`**: (dueño, categoria_id). **`voluntario_habilidades`**: (user_id, habilidad_id) · nivel (`basico`/`intermedio`/`avanzado`).
@@ -120,16 +123,18 @@ Notación: `FK→tabla` con su `ON DELETE` (CASCADE si no se dice otra cosa). To
 ## 3. Borrado
 
 - **Todo es borrado físico en cascada,** sin soft-delete. Borrar un `user` elimina su perfil, sus proyectos (si es ONG, con sus postulaciones, comentarios, KPIs, etc.), sus postulaciones, mensajes, avisos, seguimientos y Momentos.
-- **Excepciones con `SET NULL`:** `donaciones.project_id` y `.ngo_id`, `reuniones.empleado_id`, `ngo_validaciones.revisado_por`, y los `autor_id` / `invitado_por`.
+- **Excepciones con `SET NULL`:** `donaciones.user_id`, `.project_id` y `.ngo_id`, `reuniones.empleado_id`, `ngo_validaciones.revisado_por`, y los `autor_id` / `invitado_por`.
+  - **Una donación no se borra con la cuenta de quien donó:** queda sin la persona, así `recaudado` se explica y una devolución posterior resta. Una base de antes de 2026-12-23 la borraba en cascada: `migrate.js` le cambia esa restricción una sola vez.
 - **Archivos de Cloudinary:** la base no los borra. Lo hacen las rutas: borrar un voluntariado borra su foto y las de sus Momentos; borrar la cuenta borra el CV, su foto de perfil, los Momentos y, si es ONG, las fotos de sus voluntariados y los PDF de su validación; cambiar la foto de perfil borra la anterior. Las de perfil subidas antes de `avatar_provider_id` quedan.
 
-## 4. Índices (43)
+## 4. Índices
 
 - **projects:** `ngo_id`, `status`, `tipo`, `ubicacion`.
 - **enrollments:** `user_id`, `project_id`, `status`.
 - **Del contenido de un proyecto:** `comments`, `ratings`, `requisitos`, `kpis`, `project_destinos`, `reuniones` (`project_id`, `user_id` y el único parcial `idx_reuniones_una_programada`).
 - **Avisos y chat:** `notifications` (`user_id`, `read`); `push_subscriptions(user_id)`; `messages` (`sender_id`, `receiver_id`, `created_at`).
-- **Dinero:** `donaciones` (`user_id`, `project_id`, `external_id`); `mp_oauth_states(ngo_id)`.
+- **Dinero:** `donaciones` (`user_id`, `project_id`, `external_id`, `donacion_original_id` y el único `idx_donaciones_pago` sobre `external_payment_id`); `mp_oauth_states(ngo_id)`.
+  - Si `migrate.js` encuentra un pago en más de una fila, no puede crear `idx_donaciones_pago`: lo avisa con los ids y sigue. Se crea en la próxima corrida sin repetidos.
 - **Momentos:** `posts` (`created_at`, `project_id`, `user_id`); `post_media(post_id)`; `post_likes(user_id)`.
 - **Patrocinio:** `empresa_voluntariados(estado)`; `patrocinio_puntos` y `patrocinio_mensajes` sobre `(empresa_id, project_id)`; `patrocinio_cambios` y `patrocinio_aceptaciones` sobre `(empresa_id, project_id, version)`.
 - **Resto:** `volunteer_follows` (`follower_id`, `following_id`); `faqs` (`activo`, `categoria`); `empleados(ngo_id)`; los dos de tokens (`user_id`).

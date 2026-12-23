@@ -44,7 +44,9 @@ export function DeleteAccountSection() {
           <p className="text-[15px] leading-[1.45] text-ink-soft">
             Te vamos a mandar un email con un link para confirmar. Al confirmar se borran tu cuenta y todo lo tuyo
             (perfil, inscripciones, mensajes, Momentos{user?.role === 'volunteer' ? ', CV' : ''})
-            {user?.role === 'ngo' ? <>, <strong>tus proyectos y, con ellos, las inscripciones de los voluntarios</strong></> : null}.
+            {user?.role === 'ngo'
+              ? <>, <strong>tus proyectos y, con ellos, las inscripciones de los voluntarios</strong>.</>
+              : '. De tus donaciones queda el registro del pago, sin tu cuenta.'}{' '}
             No se puede deshacer.
           </p>
           <div className="flex flex-wrap gap-2">

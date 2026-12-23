@@ -54,7 +54,8 @@ export function DeleteAccountPage() {
       <p>Al confirmar se borran tu cuenta y todo lo que cuelga de ella: tu perfil, inscripciones, mensajes, notificaciones,
          Momentos, seguimientos y, si sos voluntario, tu CV.</p>
       <p><strong>Si sos una ONG</strong>, se borran también tus proyectos y, con ellos, las inscripciones de los voluntarios.</p>
-      <p>Las donaciones que hiciste dejan de verse, pero lo que ya recaudó cada proyecto queda. <strong>No se puede deshacer.</strong></p>
+      <p>De las donaciones que hiciste queda el registro del pago, sin tu cuenta, para que los números de cada proyecto cierren.{' '}
+         <strong>No se puede deshacer.</strong></p>
       {error && <p role="alert" className="text-critical">{error}</p>}
       <div className="flex flex-wrap justify-center gap-2 pt-1">
         <Button onClick={confirm} busy={deleting} busyLabel="Borrando…" className="!bg-critical">Sí, borrar mi cuenta</Button>

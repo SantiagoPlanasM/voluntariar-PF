@@ -11,7 +11,7 @@ const express = require('express');
 const crypto = require('node:crypto');
 const db = require('../db');
 const { requireAuth } = require('../middleware/auth');
-const { checkText } = require('../lib/inputs');
+const { checkText, moneyError } = require('../lib/inputs');
 const { notify } = require('../lib/notify');
 
 const router = express.Router();
@@ -22,7 +22,7 @@ const ACTION = { agrega: 'add', edita: 'edit', quita: 'remove' };
 const TYPE = { dinero: 'money', insumos: 'supplies', voluntarios: 'volunteers', difusion: 'outreach', otro: 'other' };
 const TYPE_DB = Object.fromEntries(Object.entries(TYPE).map(([es, en]) => [en, es]));
 const MAX_POINTS = 20;
-const MAX_AMOUNT = 1e9;
+const POINT_AMOUNT = { label: 'El monto', invalid: 'Un punto de dinero necesita un monto mayor a 0' };
 
 class AgreementError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -32,6 +32,22 @@ const STALE = 'El acuerdo cambió: revisalo de nuevo';
 const TOO_MANY = `Hasta ${MAX_POINTS} puntos por lado`;
 // Columna de la aceptación de cada lado (nombre fijo: nunca sale del request).
 const ACCEPT_COL = { empresa: 'acepta_empresa_version', ong: 'acepta_ong_version' };
+/** Un número de versión como lo manda una pantalla (hasta lo que entra en la columna INTEGER). */
+const isVersion = (v) => Number.isInteger(v) && v >= 1 && v <= 2147483647;
+
+const INACTIVE = { cancelled: 'cancelado', completed: 'finalizado' };
+
+/**
+ * Un patrocinio se propone y se acepta solo con el voluntariado activo; si no, AgreementError. Toma la fila hasta el final
+ * de la transacción: si lo están cancelando o finalizando en ese momento, espera y decide con el estado que quedó.
+ */
+async function requireActiveProject(tx, projectId) {
+  const p = await tx.get('SELECT status FROM projects WHERE id = $1 FOR SHARE', [projectId]);
+  if (!p) throw new AgreementError(404, 'Proyecto no encontrado');
+  if (p.status !== 'active') {
+    throw new AgreementError(409, `El voluntariado está ${INACTIVE[p.status]}: no se puede acordar un patrocinio`);
+  }
+}
 
 /** El acuerdo con las dos partes y de qué lado está el usuario (`side` null si no es parte). */
 async function loadAgreement(q, empresaId, projectId, userId) {
@@ -39,7 +55,9 @@ async function loadAgreement(q, empresaId, projectId, userId) {
     `SELECT ev.empresa_id, ev.project_id, ev.estado, ev.version, ev.mensaje,
             ev.acepta_empresa_version, ev.acepta_ong_version,
             e.user_id AS empresa_user_id, e.nombre AS empresa_name,
-            n.user_id AS ngo_user_id, n.nombre AS ngo_name, p.titulo
+            n.user_id AS ngo_user_id, n.nombre AS ngo_name, p.titulo,
+            COALESCE((SELECT r.version FROM patrocinio_retiros r
+                      WHERE r.empresa_id = ev.empresa_id AND r.project_id = ev.project_id), 0) + 1 AS first_version
      FROM empresa_voluntariados ev
      JOIN empresas e ON e.id = ev.empresa_id
      JOIN projects p ON p.id = ev.project_id
@@ -82,6 +100,8 @@ async function formatAgreement(a) {
   return {
     company_id: a.empresa_id, project_id: a.project_id, company_name: a.empresa_name, ngo_name: a.ngo_name,
     project_title: a.titulo, status: a.estado, version, message: a.mensaje,
+    // En qué versión arrancó esta propuesta: 1, o la que sigue a la última que la empresa retiró.
+    first_version: Number(a.first_version),
     my_side: SIDE[a.side],
     // Quién aceptó la versión VIGENTE: una aceptación de una versión anterior ya no vale.
     accepted: {
@@ -109,13 +129,8 @@ function pointError({ type, detail, amount }) {
   if (typeof type !== 'string' || !Object.hasOwn(TYPE_DB, type)) return 'Tipo de punto inválido';
   const detailErr = checkText(detail, { label: 'El detalle', max: 300, required: true });
   if (detailErr) return detailErr;
-  if (type === 'money') {
-    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) return 'Un punto de dinero necesita un monto mayor a 0';
-    if (amount > MAX_AMOUNT) return 'El monto puede ser hasta 1.000.000.000';
-  } else if (amount !== undefined && amount !== null) {
-    return 'Solo un punto de dinero lleva monto';
-  }
-  return null;
+  if (type === 'money') return moneyError(amount, POINT_AMOUNT);
+  return amount === undefined || amount === null ? null : 'Solo un punto de dinero lleva monto';
 }
 
 /** Middleware: carga el acuerdo y exige que el usuario sea parte (si no, 404: no se revela que existe). */
@@ -251,10 +266,12 @@ const who = (a) => (a.side === 'empresa' ? a.empresa_name : a.ngo_name);
  * `side` acepta la versión `version`. En una transacción: guarda la aceptación solo si esa sigue siendo la vigente y
  * el acuerdo sigue `propuesto`; después lo cierra si las dos partes aceptaron la vigente (compare-and-swap: con dos
  * aceptaciones a la vez se cierra una sola vez). Devuelve 'closed' (lo cerró este pedido), 'accepted' (falta la otra
- * parte), 'stale' (versión vieja) o 'already_closed'. Lo usa también el PATCH de siempre de la ONG (routes/ngos.js).
+ * parte), 'stale' (versión vieja) o 'already_closed'. Lo usa también "Aceptar" de la lista de la ONG (routes/ngos.js).
+ * Si el voluntariado no está activo, lanza AgreementError.
  */
 async function acceptVersion(empresaId, projectId, side, version, userId = null) {
   return db.transaction(async (tx) => {
+    await requireActiveProject(tx, projectId);
     const set = await tx.run(
       `UPDATE empresa_voluntariados SET ${ACCEPT_COL[side]} = $1, updated_at = CURRENT_TIMESTAMP
        WHERE empresa_id = $2 AND project_id = $3 AND estado = 'propuesto' AND version = $1`,
@@ -284,7 +301,7 @@ const respond = async (req, res, status = 200) => {
 router.post('/:empresaId/:projectId/aceptar', requireAuth, agreementParty, async (req, res) => {
   try {
     const { version } = req.body || {};
-    if (!Number.isInteger(version) || version < 1) return res.status(400).json({ error: 'version inválida' });
+    if (!isVersion(version)) return res.status(400).json({ error: 'version inválida' });
     const a = req.agreement;
     const result = await acceptVersion(a.empresa_id, a.project_id, a.side, version, req.user.id);
     if (result === 'already_closed') return res.status(409).json({ error: CLOSED });
@@ -296,6 +313,7 @@ router.post('/:empresaId/:projectId/aceptar', requireAuth, agreementParty, async
     }
     await respond(req, res);
   } catch (err) {
+    if (err instanceof AgreementError) return res.status(err.status).json({ error: err.message });
     console.error('POST /patrocinios/aceptar error:', err);
     res.status(500).json({ error: 'Error al aceptar el acuerdo' });
   }
@@ -356,7 +374,7 @@ const samePoint = (p, q) => p.tipo === q.tipo && p.detalle === q.detalle
 /** Valida el lote sin mirar la base. Devuelve el error o null. Lo que depende de los puntos se valida en la transacción. */
 function batchError(version, changes) {
   if (!Array.isArray(changes) || changes.length === 0) return NO_CHANGES;
-  if (!Number.isInteger(version) || version < 1) return 'version inválida';
+  if (!isVersion(version)) return 'version inválida';
   if (changes.length > MAX_CHANGES) return `Hasta ${MAX_CHANGES} cambios por vez`;
   const seen = new Set();
   for (const c of changes) {
@@ -481,6 +499,9 @@ router.get('/:empresaId/:projectId/historial', requireAuth, agreementParty, asyn
 
 module.exports = router;
 module.exports.acceptVersion = acceptVersion;
+module.exports.isVersion = isVersion;
+module.exports.requireActiveProject = requireActiveProject;
+module.exports.STALE = STALE;
 module.exports.recordAcceptance = recordAcceptance;
 module.exports.proposalPointsError = proposalPointsError;
 module.exports.addProposalPoints = addProposalPoints;
