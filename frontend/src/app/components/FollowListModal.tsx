@@ -4,7 +4,7 @@ import { useEffect, useId, useState } from 'react';
 import { Link } from 'react-router';
 import { Users } from 'lucide-react';
 import { VolunteerPublic } from '../../lib/api';
-import { userMessage } from '../../lib/format';
+import { followersText, userMessage } from '../../lib/format';
 import { Sheet } from '../ui/Sheet';
 import { Avatar } from '../ui/Avatar';
 import { InlineError } from './LoadError';
@@ -21,8 +21,6 @@ interface Props {
   meId?: string;
   onClose: () => void;
 }
-
-const followersText = (n: number) => (n === 1 ? '1 seguidor' : `${n} seguidores`);
 
 export function FollowListModal({ mode, load, emptyText, meId, onClose }: Props) {
   const titleId = useId();

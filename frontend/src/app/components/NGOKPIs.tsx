@@ -120,19 +120,19 @@ export function NGOKPIs() {
           </button>
           <div className="min-w-0 flex-1">
             <h1 className="text-[22px] font-bold tracking-[-0.3px]">Impacto</h1>
-            {projectTitle && <p className="text-[13px] text-ink-muted truncate">{projectTitle}</p>}
+            {projectTitle && <p className="text-[13px] text-ink-muted line-clamp-2 break-words">{projectTitle}</p>}
           </div>
-          <Button variant="primary" className="flex-shrink-0" onClick={() => { cancelForm(); setShowForm(true); }}>
-            <Plus size={18} strokeWidth={2} aria-hidden="true" />Agregar indicador
+          <Button variant="primary" aria-label="Agregar indicador" className="flex-shrink-0" onClick={() => { cancelForm(); setShowForm(true); }}>
+            <Plus size={18} strokeWidth={2} aria-hidden="true" /><span className="hidden sm:inline">Agregar indicador</span><span className="sm:hidden">Agregar</span>
           </Button>
         </header>
 
         {numericKPIs.length > 0 && (
           <dl className={`${BLOCK} grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-3 p-4`}>
             {numericKPIs.map(k => (
-              <div key={k.id} className="min-w-0 flex flex-col-reverse">
-                <dt className="text-[13px] text-ink-soft truncate">{k.nombre}</dt>
-                <dd className="text-2xl font-extrabold tracking-[-0.4px] truncate">{kpiValue(k)}</dd>
+              <div key={k.id} className="min-w-0 flex flex-col-reverse justify-end">
+                <dt className="text-[13px] text-ink-soft break-words">{k.nombre}</dt>
+                <dd className="text-xl lg:text-2xl font-extrabold tracking-[-0.4px] leading-tight break-words">{kpiValue(k)}</dd>
               </div>
             ))}
           </dl>

@@ -51,13 +51,22 @@ describe('NGODashboard: encabezado en el celular', () => {
     expect(campana.className).toContain('md:hidden');
   });
 
-  test('el nombre de la ONG se trunca y los botones no se achican', async () => {
+  test('el nombre de la ONG entra en dos renglones y los botones no se achican', async () => {
     render(<MemoryRouter><NGODashboard /></MemoryRouter>);
     const h1 = await screen.findByRole('heading', { level: 1, name: 'Sustentando' });
-    expect(h1.className).toContain('truncate');
+    // A 375 px "Sustentando" quedaba en "Sustentan…": le faltaban 5 px.
+    expect(h1).toHaveClass('text-xl', 'sm:text-[22px]', 'line-clamp-2', 'break-words');
     expect(h1.parentElement!.className).toContain('min-w-0');
     expect(h1.parentElement!.parentElement!.className).toContain('min-w-0');
     expect(screen.getByRole('link', { name: 'Notificaciones' }).parentElement!.className).toContain('flex-shrink-0');
+  });
+
+  // En Chrome, con 28 px de letra $ 1.234.567 se cortaba a 360, 375, 768 y 1024 px; y $ 203.500, a 320.
+  test('los importes de la franja se achican hasta 1280 px, para que entren enteros', async () => {
+    render(<MemoryRouter><NGODashboard /></MemoryRouter>);
+    const amount = (await screen.findByText('Recaudado', { selector: 'dt' })).nextElementSibling!;
+    expect(amount).toHaveClass('text-[22px]', 'xl:text-[28px]');
+    expect(amount.parentElement).toHaveClass('px-4', 'xl:px-5');
   });
 });
 
@@ -86,7 +95,11 @@ describe('NGODashboard: solicitudes pendientes', () => {
   test('"Ver todas" lleva a la pantalla de postulaciones (§319)', async () => {
     render(<MemoryRouter><NGODashboard /></MemoryRouter>);
     const box = (await screen.findByRole('heading', { name: /Postulaciones sin responder/ })).closest('section')!;
-    expect(within(box).getByRole('link', { name: 'Ver todas las postulaciones' })).toHaveAttribute('href', '/ngo/postulaciones');
+    const link = within(box).getByRole('link', { name: 'Ver todas las postulaciones' });
+    expect(link).toHaveAttribute('href', '/ngo/postulaciones');
+    // Con el texto entero, en la columna de 380 px (desde 1280) el título quedaba en dos renglones y en el celular, en tres.
+    expect(link).toHaveTextContent(/^Ver todas$/);
+    expect(link.parentElement).toHaveClass('flex-wrap');
   });
 
   test('la misma persona en dos proyectos: los botones dicen cuál aprueban o rechazan', async () => {
@@ -95,6 +108,15 @@ describe('NGODashboard: solicitudes pendientes', () => {
     expect(screen.getByRole('button', { name: 'Rechazar a Juan Pérez en Reforestación Urbana' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Aprobar a Juan Pérez en Huerta Comunitaria' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Rechazar a Juan Pérez en Huerta Comunitaria' })).toBeInTheDocument();
+  });
+
+  // Quien maneja la app por voz dice lo que lee: decía "Aceptar" y el botón se llamaba "Aprobar a …".
+  test('lo que se lee en cada botón es como empieza su nombre', async () => {
+    render(<MemoryRouter><NGODashboard /></MemoryRouter>);
+    const row = (await screen.findByText('Reforestación Urbana')).closest('li')!;
+    const names = [...within(row).getAllByRole('button'), ...within(row).getAllByRole('link')]
+      .map(b => [b.textContent, b.getAttribute('aria-label')!.split(' ')[0]]);
+    expect(names).toEqual([['Aprobar', 'Aprobar'], ['Rechazar', 'Rechazar'], ['Entrevista', 'Entrevista']]);
   });
 });
 
@@ -111,8 +133,8 @@ describe('NGODashboard: el estado de cada voluntariado', () => {
     } as never);
     render(<MemoryRouter><NGODashboard /></MemoryRouter>);
     const row = async (title: string) => (await screen.findByText(title)).closest('a') as HTMLElement;
-    expect((await row('Jornada que ya pasó')).textContent).toContain('· Finalizado');
-    expect((await row('Jornada suspendida')).textContent).toContain('· Cancelado');
+    expect(within(await row('Jornada que ya pasó')).getByText('Finalizado')).toBeInTheDocument();
+    expect(within(await row('Jornada suspendida')).getByText('Cancelado')).toBeInTheDocument();
     expect((await row('Huerta en marcha')).textContent).not.toMatch(/Finalizado|Cancelado|Completado/);
     expect(screen.queryByText(/Completado/)).not.toBeInTheDocument();
   });

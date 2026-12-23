@@ -7,7 +7,7 @@ import { Bell, Plus, Search, Check, X, CalendarClock } from 'lucide-react';
 import { interviewWhen } from './InterviewPanel';
 import { api, ApiError, Project, PendingEnrollment, NGO, NGOStats, type NGOFunnelCounts } from '../../lib/api';
 import { NGOFunnel } from './NGOFunnel';
-import { formatMoney, SAVED_NOT_REFRESHED, userMessage } from '../../lib/format';
+import { formatMoney, formatNumber, SAVED_NOT_REFRESHED, userMessage } from '../../lib/format';
 import { useLatestRequest } from '../../lib/useLatestRequest';
 import { useLiveRefresh } from '../../lib/useLiveRefresh';
 import { InlineError } from './LoadError';
@@ -100,10 +100,10 @@ export function NGODashboard() {
 
   const pendingSection = pending.length > 0 && (
     <section aria-labelledby="pend" className="rounded-xl bg-surface border border-hairline overflow-hidden">
-      <div className="px-4 pt-4 pb-2 flex items-baseline justify-between gap-2">
+      <div className="px-4 pt-4 pb-2 flex flex-wrap items-baseline justify-between gap-x-2">
         <h2 id="pend" className="text-lg font-bold tracking-[-0.2px]">Postulaciones sin responder ({pending.length})</h2>
         {/* §319: todas, con filtros y decisión en lote */}
-        <Link to="/ngo/postulaciones" className="text-[13px] font-semibold text-ink hover:underline flex-shrink-0">Ver todas las postulaciones</Link>
+        <Link to="/ngo/postulaciones" aria-label="Ver todas las postulaciones" className="text-[13px] font-semibold text-ink hover:underline flex-shrink-0">Ver todas</Link>
       </div>
       <ul className="max-h-[28rem] overflow-y-auto">
         {pending.map(e => (
@@ -122,7 +122,7 @@ export function NGODashboard() {
             <div className="flex items-center gap-1.5 flex-shrink-0 ml-auto">
               <Button variant="primary" onClick={() => handleEnrollment(e, 'approved')} disabled={processing === e.id}
                 aria-label={`Aprobar a ${e.volunteer_name} en ${e.project_title}`} className="!h-9 !px-3 !text-[13px]">
-                <Check size={16} strokeWidth={2.25} aria-hidden="true" />Aceptar
+                <Check size={16} strokeWidth={2.25} aria-hidden="true" />Aprobar
               </Button>
               <Button variant="text" onClick={() => handleEnrollment(e, 'rejected')} disabled={processing === e.id}
                 aria-label={`Rechazar a ${e.volunteer_name} en ${e.project_title}`} className="!h-11 sm:!h-9 !text-[13px]">
@@ -143,8 +143,8 @@ export function NGODashboard() {
   const projectsSection = (
     <section aria-labelledby="vols" className="rounded-xl bg-surface border border-hairline overflow-hidden">
       <div className="px-4 pt-4 pb-2 flex items-center justify-between gap-3">
-        <h2 id="vols" className="text-lg font-bold tracking-[-0.2px]">Voluntariados ({filtered.length}{search ? ` de ${projects.length}` : ''})</h2>
-        <label className="h-9 w-44 sm:w-56 px-3 rounded-[10px] bg-surface-soft flex items-center gap-2 text-ink-muted focus-within:bg-surface focus-within:ring-[1.5px] focus-within:ring-ink">
+        <h2 id="vols" className="text-lg font-bold tracking-[-0.2px] flex-shrink-0">Voluntariados ({filtered.length}{search ? ` de ${projects.length}` : ''})</h2>
+        <label className="h-9 w-44 sm:w-56 min-w-0 px-3 rounded-[10px] bg-surface-soft flex items-center gap-2 text-ink-muted focus-within:bg-surface focus-within:ring-[1.5px] focus-within:ring-ink">
           <Search size={16} strokeWidth={1.75} aria-hidden="true" />
           <input type="search" aria-label="Buscar proyectos" placeholder="Buscar" value={search} onChange={e => setSearch(e.target.value)}
             className="flex-1 min-w-0 bg-transparent text-[13px] text-ink outline-none placeholder:text-ink-muted" />
@@ -156,10 +156,10 @@ export function NGODashboard() {
           {!search && <Link to="/ngo/create" className="text-[15px] font-semibold">Crear el primero →</Link>}
         </div>
       ) : (
-        // table-fixed (§321): un título largo estiraba la tabla y en el celular "Recaudado" quedaba cortado; así se trunca.
+        // table-fixed (§321): un título largo estiraba la tabla y en el celular "Recaudado" quedaba cortado.
         <table className="w-full text-[15px] table-fixed">
           <thead>
-            <tr><th className={th}>Voluntariado</th><th className={`${th} w-40 hidden sm:table-cell`}>Voluntarios</th><th className={`${th} w-32 text-right`}>Recaudado</th></tr>
+            <tr><th className={th}>Voluntariado</th><th className={`${th} w-36 hidden sm:table-cell`}>Voluntarios</th><th className={`${th} w-28 sm:w-32 max-sm:pl-0 text-right`}>Recaudado</th></tr>
           </thead>
           <tbody>
             {filtered.map(p => (
@@ -167,10 +167,15 @@ export function NGODashboard() {
                 <td className={td}>
                   <Link to={`/ngo/dashboard/project/${p.id}`} className="flex items-center gap-3 min-w-0">
                     <Photo src={p.image} className="w-10 h-10 rounded-md flex-shrink-0" logo={20} />
-                    <span className="min-w-0 flex flex-col">
-                      <span className="font-semibold truncate">{p.title}</span>
-                      <span className="text-[13px] text-ink-muted truncate">
-                        {p.category ? `${p.category} · ` : ''}<TypeBadge type={p.type} variant="text" className="!text-[13px]" />{PROJECT_STATUS_LABEL[p.status] ? ` · ${PROJECT_STATUS_LABEL[p.status]}` : ''}
+                    <span className="min-w-0 flex flex-col gap-0.5">
+                      <span className="font-semibold leading-snug line-clamp-3 sm:line-clamp-2 break-words">{p.title}</span>
+                      {/* Lo que no entra baja de renglón: cortado, no se sabía cuál estaba cancelado. */}
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] text-ink-muted">
+                        {p.category && <span>{p.category}</span>}
+                        <TypeBadge type={p.type} variant="text" className="!text-[13px]" />
+                        {PROJECT_STATUS_LABEL[p.status] && (
+                          <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-surface-soft text-ink-soft">{PROJECT_STATUS_LABEL[p.status]}</span>
+                        )}
                       </span>
                     </span>
                   </Link>
@@ -181,7 +186,7 @@ export function NGODashboard() {
                     <Meter value={pct(p.current_volunteers, p.volunteers_needed)} tone="people" thin label="Voluntarios" />
                   </span>
                 </td>
-                <td className={`${td} text-right font-bold`}>{formatMoney(safeNum(p.current_funding))}</td>
+                <td className={`${td} max-sm:pl-0 text-right font-bold`}>{formatMoney(safeNum(p.current_funding))}</td>
               </tr>
             ))}
           </tbody>
@@ -193,11 +198,11 @@ export function NGODashboard() {
   return (
     <div className="min-h-screen">
       <div className="max-w-[1400px] mx-auto px-4 md:px-10 py-6 md:py-8 flex flex-col gap-5">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-center justify-between gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             {ngo && <Avatar src={ngo.logo} name={ngo.name} kind="org" size={44} />}
             <div className="min-w-0">
-              <h1 className="text-[22px] font-bold tracking-[-0.3px] truncate">{ngo?.name ?? 'Panel'}</h1>
+              <h1 className="text-xl sm:text-[22px] font-bold leading-tight tracking-[-0.3px] line-clamp-2 break-words">{ngo?.name ?? 'Panel'}</h1>
               <p className="text-[13px] text-ink-muted">Panel de la ONG</p>
             </div>
           </div>
@@ -223,14 +228,14 @@ export function NGODashboard() {
         {stats && (
           <dl className="grid grid-cols-2 md:grid-cols-4 rounded-xl bg-surface border border-hairline overflow-hidden">
             {[
-              { label: 'Voluntariados activos', val: String(safeNum(stats.active_projects)) },
-              { label: 'Voluntarios', val: String(safeNum(stats.total_volunteers)) },
-              { label: 'Postulaciones sin responder', val: String(safeNum(stats.pending_enrollments)) },
+              { label: 'Voluntariados activos', val: formatNumber(safeNum(stats.active_projects)) },
+              { label: 'Voluntarios', val: formatNumber(safeNum(stats.total_volunteers)) },
+              { label: 'Postulaciones sin responder', val: formatNumber(safeNum(stats.pending_enrollments)) },
               { label: 'Recaudado', val: formatMoney(safeNum(stats.total_funding)) },
             ].map(({ label, val }, i) => (
-              <div key={label} className={`px-5 py-4 flex flex-col gap-1 border-hairline ${i % 2 === 0 ? 'border-r' : ''} ${i < 2 ? 'border-b md:border-b-0' : ''} md:border-r md:last:border-r-0`}>
+              <div key={label} className={`px-4 xl:px-5 py-4 flex flex-col gap-1 border-hairline ${i % 2 === 0 ? 'border-r' : ''} ${i < 2 ? 'border-b md:border-b-0' : ''} md:border-r md:last:border-r-0`}>
                 <dt className="text-xs font-semibold text-ink-soft order-2">{label}</dt>
-                <dd className="text-[28px] font-extrabold tracking-[-0.5px] leading-tight order-1">{val}</dd>
+                <dd className="text-[22px] xl:text-[28px] font-extrabold tracking-[-0.5px] leading-tight order-1">{val}</dd>
               </div>
             ))}
           </dl>

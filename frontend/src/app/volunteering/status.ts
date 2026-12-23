@@ -4,7 +4,7 @@ export const PROJECT_STATUS_LABEL: Record<string, string> = { completed: 'Finali
 
 /** El aviso cuando la ONG decide sobre una postulación, igual en el panel y en el detalle del voluntariado. */
 export const decisionText = (status: 'approved' | 'rejected', name: string): string =>
-  `${status === 'approved' ? 'Aceptaste' : 'Rechazaste'} a ${name}`;
+  `${status === 'approved' ? 'Aprobaste' : 'Rechazaste'} a ${name}`;
 
 const REJECT = { confirmLabel: 'Rechazar', cancelLabel: 'Volver', danger: true };
 /** La pregunta antes de rechazar a una persona, la misma en todas las pantallas: el aviso y el mail salen en el momento. */

@@ -12,7 +12,7 @@ import { TeamInvites } from './TeamInvites';
 import { useAuth } from '../../lib/AuthContext';
 import { Link } from 'react-router';
 import { InlineError } from './LoadError';
-import { userMessage, FOLLOW_ERROR, parseBackendDate } from '../../lib/format';
+import { followersText, userMessage, FOLLOW_ERROR, parseBackendDate } from '../../lib/format';
 import { Avatar } from '../ui/Avatar';
 import { VerifiedBadge } from '../ui/VerifiedBadge';
 import { Button, ButtonLink } from '../ui/Button';
@@ -173,7 +173,7 @@ export function MainFeed() {
                           <Avatar src={ngo.logo} name={ngo.name} kind="org" size={44} />
                           <span className="min-w-0 flex flex-col">
                             <span className="min-w-0 flex items-center gap-1"><span className="text-[15px] font-semibold truncate">{ngo.name}</span>{ngo.verified && <VerifiedBadge />}</span>
-                            <span className="text-[13px] text-ink-muted">{ngo.followers || 0} seguidores</span>
+                            <span className="text-[13px] text-ink-muted">{followersText(ngo.followers || 0)}</span>
                           </span>
                         </Link>
                         <Button variant="primary" onClick={() => handleFollowSuggestedNgo(ngo.id)} disabled={sendingNgoIds.has(ngo.id)} className="!h-8 !px-3.5 !text-[13px]">
