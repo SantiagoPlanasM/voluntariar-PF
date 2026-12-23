@@ -3,7 +3,7 @@
 // revisa en /admin/validaciones. "Validada" es solo la insignia azul: sin validar puede publicar y recibir postulaciones.
 // Estados: sin pedido, rechazada o desactualizada (cambió el nombre o el CUIT ya validados) → el formulario, con el porqué
 // si no es la primera vez; en revisión o validada → los datos enviados.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { ArrowLeft, BadgeCheck, FileText, Loader2 } from 'lucide-react';
 import { api, LegalType, NgoValidation, ValidationDoc } from '../../lib/api';
@@ -18,16 +18,16 @@ import { ShortcutCard } from './ShortcutCard';
 
 const NETWORK_ERROR = 'No pudimos conectarnos. Revisá tu conexión y probá de nuevo.';
 const REVIEW_TIME = 'Tarda hasta 5 días hábiles. Te avisamos por notificación y por email.';
-const DOCS: { key: ValidationDoc; label: string; view: string }[] = [
-  { key: 'statute', label: 'Estatuto (PDF)', view: 'Ver estatuto' },
-  { key: 'registration', label: 'Constancia de inscripción (PDF)', view: 'Ver constancia' },
+const DOCS: { key: ValidationDoc; label: string; name: string }[] = [
+  { key: 'statute', label: 'Estatuto (PDF)', name: 'estatuto' },
+  { key: 'registration', label: 'Constancia de inscripción (PDF)', name: 'constancia' },
 ];
 
 /** El estado como chip (DESIGN.md): validada en azul con la insignia; el resto, gris. */
 export function ValidationChip({ status }: { status: NgoValidation['status'] }) {
   const approved = status === 'approved';
   return (
-    <span className={`h-7 px-2.5 rounded-full text-xs font-semibold inline-flex items-center gap-1 ${approved ? 'bg-brand-soft text-brand-text' : 'bg-surface-soft text-ink-soft'}`}>
+    <span className={`h-7 px-2.5 rounded-full text-xs font-semibold inline-flex items-center gap-1 flex-shrink-0 whitespace-nowrap ${approved ? 'bg-brand-soft text-brand-text' : 'bg-surface-soft text-ink-soft'}`}>
       {approved && <VerifiedBadge size={14} />}{STATUS_LABEL[status]}
     </span>
   );
@@ -104,7 +104,7 @@ function ValidationSummary({ validation, sentNow }: { validation: Extract<NgoVal
       <div className="flex flex-wrap gap-2">
         {DOCS.map((d) => (
           <Button key={d.key} variant="secondary" onClick={() => void view(d.key)} disabled={opening !== null}>
-            <FileText size={16} strokeWidth={1.75} aria-hidden="true" />{d.view}
+            <FileText size={16} strokeWidth={1.75} aria-hidden="true" />Ver {d.name}
           </Button>
         ))}
       </div>
@@ -122,6 +122,42 @@ const RESEND: Partial<Record<NgoValidation['status'], { label: string; title: st
   },
 };
 
+type Field = 'cuit' | 'legal_type' | ValidationDoc;
+type FieldErrors = Partial<Record<Field, string | null>>;
+const LABEL = 'text-[13px] font-semibold text-ink-soft';
+
+/** El mensaje de un campo, abajo; el campo lo nombra con `aria-describedby`. */
+function FieldError({ field, message }: { field: Field; message?: string | null }) {
+  return message ? <p id={`val-${field}-error`} role="alert" className="text-[13px] font-medium text-critical">{message}</p> : null;
+}
+
+/** Un PDF: el botón que abre el selector (el control del navegador queda escondido, como en "Mi CV") y el nombre del elegido. */
+function PdfField({ doc, file, error, onPick }:
+  { doc: typeof DOCS[number]; file: File | null; error?: string | null; onPick: (file: File) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const id = `val-${doc.key}`;
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor={`${id}-file`} className={LABEL}>{doc.label}</label>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <Button id={id} variant="secondary" onClick={() => input.current?.click()}
+          className={`!h-11 ${error ? 'border-[1.5px] border-critical' : ''}`}
+          aria-describedby={[file && `${id}-name`, error && `${id}-error`].filter(Boolean).join(' ') || undefined}>
+          {file ? 'Cambiar' : 'Elegir'} {doc.name}
+        </Button>
+        {file && <span id={`${id}-name`} className="min-w-0 max-w-full break-words text-[13px]">{file.name}</span>}
+      </div>
+      <input ref={input} id={`${id}-file`} type="file" accept="application/pdf" className="hidden"
+        onChange={(e) => {
+          const picked = e.target.files?.[0];
+          e.target.value = '';   // que elegir el mismo archivo otra vez vuelva a disparar el cambio
+          if (picked) onPick(picked);
+        }} />
+      <FieldError field={doc.key} message={error} />
+    </div>
+  );
+}
+
 /** El formulario: la primera vez, o para mandarla de nuevo (con el porqué y los datos de antes). El CUIT tiene que ser el del
  *  perfil: si tiene, viene escrito. */
 function ValidationForm({ previous, profileCuit, onSent }:
@@ -131,17 +167,23 @@ function ValidationForm({ previous, profileCuit, onSent }:
   const [cuit, setCuit] = useState(profileCuit ?? before?.cuit ?? '');
   const [legalType, setLegalType] = useState<LegalType | ''>(before?.legal_type ?? '');
   const [files, setFiles] = useState<Record<ValidationDoc, File | null>>({ statute: null, registration: null });
-  const [error, setError] = useState('');
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const [error, setError] = useState('');   // lo que respondió el servidor
   const [sending, setSending] = useState(false);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (sending) return;
-    const problem = !cuit.trim() ? 'Escribí el CUIT de la ONG'
-      : !legalType ? 'Elegí el tipo de personería'
-      : checkValidationDoc('statute', files.statute) ?? checkValidationDoc('registration', files.registration);
-    if (problem) { setError(problem); return; }
+    const found: Record<Field, string | null> = {   // en el orden de la pantalla
+      cuit: cuit.trim() ? null : 'Escribí el CUIT de la ONG',
+      legal_type: legalType ? null : 'Elegí el tipo de personería',
+      statute: checkValidationDoc('statute', files.statute),
+      registration: checkValidationDoc('registration', files.registration),
+    };
+    setErrors(found);
     setError('');
+    const first = Object.entries(found).find(([, message]) => message);
+    if (first) { document.getElementById(`val-${first[0]}`)?.focus(); return; }
     setSending(true);
     try {
       const form = new FormData();
@@ -157,7 +199,14 @@ function ValidationForm({ previous, profileCuit, onSent }:
     }
   };
 
-  const lbl = 'text-[13px] font-semibold text-ink-soft';
+  const changed = (field: Field) => { setErrors((s) => ({ ...s, [field]: null })); setError(''); };
+  /** El CUIT y la personería: con un error, el borde y el mensaje de abajo como descripción. */
+  const marked = (field: 'cuit' | 'legal_type') => ({
+    id: `val-${field}`,
+    className: `${PROFILE_FIELD} ${errors[field] ? '!border-critical' : ''}`,
+    'aria-invalid': Boolean(errors[field]),
+    'aria-describedby': errors[field] ? `val-${field}-error` : undefined,
+  });
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-4">
       {resend && (
@@ -171,29 +220,27 @@ function ValidationForm({ previous, profileCuit, onSent }:
         <li className="rounded-xl bg-surface border border-hairline p-4 flex flex-col gap-3">
           <h2 className="text-[15px] font-bold">Datos de la organización</h2>
           <div className="flex flex-col gap-1">
-            <label htmlFor="val-cuit" className={lbl}>CUIT</label>
-            <input id="val-cuit" className={PROFILE_FIELD} inputMode="numeric" placeholder="30-12345678-9" value={cuit}
-              onChange={(e) => { setCuit(e.target.value); setError(''); }} />
+            <label htmlFor="val-cuit" className={LABEL}>CUIT</label>
+            <input {...marked('cuit')} inputMode="numeric" placeholder="30-12345678-9" value={cuit}
+              onChange={(e) => { setCuit(e.target.value); changed('cuit'); }} />
+            <FieldError field="cuit" message={errors.cuit} />
           </div>
           <div className="flex flex-col gap-1">
-            <label htmlFor="val-legal" className={lbl}>Tipo de personería</label>
-            <select id="val-legal" className={PROFILE_FIELD} value={legalType}
-              onChange={(e) => { setLegalType(e.target.value as LegalType | ''); setError(''); }}>
+            <label htmlFor="val-legal_type" className={LABEL}>Tipo de personería</label>
+            <select {...marked('legal_type')} value={legalType}
+              onChange={(e) => { setLegalType(e.target.value as LegalType | ''); changed('legal_type'); }}>
               <option value="">Elegí una</option>
               {LEGAL_TYPE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
+            <FieldError field="legal_type" message={errors.legal_type} />
           </div>
         </li>
         <li className="rounded-xl bg-surface border border-hairline p-4 flex flex-col gap-3">
           <h2 className="text-[15px] font-bold">Documentación</h2>
           <p className="text-[13px] text-ink-muted">PDF de hasta 5 MB cada uno. Solo los ve el equipo de Sumate.</p>
           {DOCS.map((d) => (
-            <div key={d.key} className="flex flex-col gap-1">
-              <label htmlFor={`val-${d.key}`} className={lbl}>{d.label}</label>
-              <input id={`val-${d.key}`} type="file" accept="application/pdf" className="text-[13px]"
-                onChange={(e) => { const f = e.target.files?.[0] ?? null; setFiles((s) => ({ ...s, [d.key]: f })); setError(''); }} />
-              {files[d.key] && <span className="text-[13px] text-ink-soft">{files[d.key]!.name}</span>}
-            </div>
+            <PdfField key={d.key} doc={d} file={files[d.key]} error={errors[d.key]}
+              onPick={(file) => { setFiles((s) => ({ ...s, [d.key]: file })); changed(d.key); }} />
           ))}
         </li>
         <li className="rounded-xl bg-surface border border-hairline p-4 flex flex-col gap-1">

@@ -8,12 +8,16 @@
 //   - la persona invitada recibe una notificación ('team_invite') y no ve nada hasta aceptar;
 //   - hasta que acepta, el dueño ve solo el mail que escribió: ni quién es, ni su nombre, ni su foto;
 //   - aceptar es idempotente y avisa al dueño; rechazar o salir borra la membresía;
+//   - avisan, en la app y una sola vez: sacar a alguien o cambiarle el rol, a esa persona; rechazar o salir, al dueño (quien
+//     rechaza, con el mail que escribió el dueño: su nombre se ve recién al aceptar). Cancelar una invitación, a nadie;
 //   - el panel lo ven los miembros activos: el coordinador con las postulaciones pendientes, el comunicador sin ellas.
 // Seed: ngo-1 (Sustentando, admin@sustentando.org); ngo-4 (TechSocial, admin@techsocial.org); maria@example.com es
 // voluntaria; proj-1 es de ngo-1.
-const { test, describe, before, after } = require('node:test');
+const { test, describe, before, after, beforeEach, afterEach, mock } = require('node:test');
 const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
 const { setupTestServer } = require('./helpers');
+const { crossedRequests } = require('./crossed-requests');
 
 describe('Equipo de la ONG', () => {
   let server, baseUrl, db, owner, otherOwner, company, n = 0;
@@ -188,5 +192,103 @@ describe('Equipo de la ONG', () => {
     assert.equal(pm.body.pending_enrollments, undefined, 'el comunicador no ve postulaciones');
     assert.equal((await call('GET', '/api/equipo/ngo-1/panel', undefined, inv.token)).status, 403);
     assert.equal((await call('GET', '/api/equipo/ngo-4/panel', undefined, coord.token)).status, 403);
+  });
+
+  describe('los avisos de los cambios', () => {
+    const TYPES = ['team_removed', 'team_role_changed', 'team_declined', 'team_left'];
+    let v, id;   // la persona del test y su fila en el equipo de Sustentando
+
+    /** Directo en la base: invitar tiene un tope de 20 por hora. */
+    const inTeam = async (estado) => {
+      v = await volunteer();
+      id = randomUUID();
+      await db.run(`INSERT INTO ngo_miembros (id, ngo_id, user_id, rol, estado) VALUES ($1,'ngo-1',$2,'coordinador',$3)`, [id, v.id, estado]);
+    };
+    /** Todos los avisos de cambios que hay, con a quién le llegó cada uno. */
+    const notices = () => db.all('SELECT user_id, type, title, body, data FROM notifications WHERE type = ANY($1)', [TYPES]);
+    const notice = (user_id, type, title, body) => ({ user_id, type, title, body, data: { ngo_id: 'ngo-1' } });
+    const remove = (who = owner) => call('DELETE', `/api/equipo/miembros/${id}`, undefined, who.token);
+    const setRole = (role, who = owner) => call('PATCH', `/api/equipo/miembros/${id}`, { role }, who.token);
+    const leave = () => call('DELETE', '/api/equipo/mias/ngo-1', undefined, v.token);
+
+    beforeEach(() => db.run('DELETE FROM notifications WHERE type = ANY($1)', [TYPES]));
+
+    test('sacar a alguien le avisa a esa persona', async () => {
+      await inTeam('activo');
+      assert.equal((await remove()).status, 200);
+      assert.deepEqual(await notices(), [notice(v.id, 'team_removed', 'Sustentando te sacó de su equipo', 'Ya no podés entrar a su panel.')]);
+    });
+
+    test('cambiar el rol le avisa a esa persona; elegir el que ya tenía, no', async () => {
+      await inTeam('activo');
+      for (let i = 0; i < 2; i++) {
+        const r = await setRole('communicator');
+        assert.deepEqual([r.status, r.body.member?.role], [200, 'communicator']);
+        assert.deepEqual(await notices(), [notice(v.id, 'team_role_changed', 'Sustentando cambió tu rol en el equipo', 'Ahora tu rol es Comunicación.')]);
+      }
+    });
+
+    test('con la invitación sin aceptar, ni cambiarle el rol ni cancelarla avisa', async () => {
+      await inTeam('invitado');
+      assert.equal((await setRole('communicator')).status, 200);
+      assert.deepEqual(await row(v.id), { rol: 'comunicador', estado: 'invitado' });
+      assert.equal((await remove()).status, 200);
+      assert.deepEqual(await notices(), []);
+    });
+
+    test('rechazar la invitación le avisa al dueño, con el mail que escribió y sin decir quién es', async () => {
+      await inTeam('invitado');
+      assert.equal((await leave()).status, 200);
+      assert.deepEqual(await notices(), [notice(owner.id, 'team_declined', `${v.email} rechazó la invitación a tu equipo`, 'Rol: Coordinación.')]);
+    });
+
+    test('salir del equipo le avisa al dueño, con su nombre', async () => {
+      await inTeam('activo');
+      assert.equal((await leave()).status, 200);
+      assert.deepEqual(await notices(), [notice(owner.id, 'team_left', `Miembro ${n} salió de tu equipo`, 'Rol: Coordinación.')]);
+    });
+
+    test('lo que no se hizo no avisa: otra ONG que la quiere sacar o cambiarle el rol', async () => {
+      await inTeam('activo');
+      assert.deepEqual([(await remove(otherOwner)).status, (await setRole('communicator', otherOwner)).status], [404, 404]);
+      assert.deepEqual(await notices(), []);
+    });
+
+    test('si el aviso no se puede guardar, el cambio queda hecho igual', async () => {
+      await inTeam('activo');
+      const run = db.run;
+      const failing = mock.method(db, 'run', async (sql, params) => {
+        if (sql.includes('INSERT INTO notifications')) throw new Error('la base no guardó el aviso');
+        return run.call(db, sql, params);
+      });
+      try {
+        assert.equal((await setRole('communicator')).status, 200);
+        assert.equal((await leave()).status, 200);
+      } finally { failing.mock.restore(); }
+      assert.deepEqual([await row(v.id), await notices()], [undefined, []]);
+    });
+
+    describe('dos pedidos juntos avisan una sola vez', () => {
+      let cross;
+      beforeEach(async () => { cross = crossedRequests(db); await cross.open(); });
+      afterEach(() => cross.close());
+
+      for (const [name, estado, request, statuses, type] of [
+        ['sacar', 'activo', () => remove(), [200, 404], 'team_removed'],
+        ['cambiar el rol', 'activo', () => setRole('communicator'), [200, 200], 'team_role_changed'],
+        ['rechazar', 'invitado', () => leave(), [200, 404], 'team_declined'],
+        ['salir', 'activo', () => leave(), [200, 404], 'team_left'],
+      ]) {
+        test(name, async () => {
+          await inTeam(estado);
+          await cross.hold('SELECT 1 FROM ngo_miembros WHERE id=$1 FOR UPDATE', [id]);
+          const answers = [request(), request()];
+          await cross.untilWaiting(2);
+          await cross.release();
+          assert.deepEqual((await Promise.all(answers)).map((r) => r.status).sort((a, b) => a - b), statuses);
+          assert.deepEqual((await notices()).map((x) => x.type), [type]);
+        });
+      }
+    });
   });
 });

@@ -1137,6 +1137,7 @@ Al construir una pantalla con este archivo:
 - Pantalla sobre `canvas-soft`, con grupos `surface` de radio 12px y títulos de grupo en `label`.
 - **Cuenta:** Datos personales, Contraseña, Mi CV (solo voluntario; con la explicación "Solo lo ven
   las ONG donde te postulás"), Cuenta de Mercado Pago (solo ONG), Validación (solo ONG).
+- **Administradores:** "Validaciones de ONG · 2 en revisión", al panel; sin ninguna, solo el nombre.
 - **Apariencia:** control segmentado "Como el teléfono / Claro / Oscuro" (se guarda en el
   navegador).
 - **Avisos:** interruptores (`switch`, negro encendido) para Respuestas de las ONG, Novedades de lo
@@ -1155,9 +1156,12 @@ Al construir una pantalla con este archivo:
   del Panel), columna de 560px con los tres pasos como lista numerada (`ol`) de bloques `surface`:
   1. Datos de la organización: CUIT y tipo de personería.
   2. Documentación: estatuto y constancia de inscripción (PDF, misma validación de cabecera que el
-     CV).
+     CV). Cada uno se elige con un botón secundario de 44px ("Elegir estatuto") y, elegido, dice
+     "Cambiar estatuto" con el nombre del archivo al lado.
   3. Revisión del equipo de Sumate: "Tarda hasta 5 días hábiles. Te avisamos por notificación
      y por email."
+  - Al enviar sin completar, cada campo que falta lleva su mensaje (todos juntos) y el foco va al
+    primero.
 - **Estados** como chip junto al nombre: "Sin validar" (no se muestra a otros), "En revisión"
   (gris), "Validada" (insignia azul), "Rechazada" (gris, con el motivo y "Volver a enviar"),
   "Desactualizada" (gris, con qué cambió y "Volver a enviar").
@@ -1171,10 +1175,12 @@ Al construir una pantalla con este archivo:
 - **Revisión** ("Validaciones de ONG", `/admin/validaciones`): columna de 720px, un selector de dos
   opciones ("En revisión" / "Todas") y una tarjeta por solicitud con la ONG, los datos, un botón
   secundario por PDF, "Aprobar" (primario) y "Rechazar" (texto). Si el CUIT del perfil no es el que
-  mandó, la tarjeta muestra los dos y "Aprobar" queda deshabilitado. Rechazar abre en la misma tarjeta
+  mandó, la tarjeta muestra los dos y "Aprobar" queda deshabilitado. Si otra ONG ya validada tiene el
+  mismo CUIT, lo dice ("Mismo CUIT que …", con link) y se puede aprobar igual. Rechazar abre en la misma tarjeta
   el campo "Motivo del rechazo" y "Confirmar rechazo" (`danger`). Tarjetas y no tabla: en el
   celular se leen mejor. La entra cualquier cuenta; la API solo responde a los mails de
   `ADMIN_EMAILS` con sesión iniciada con Google (con contraseña: "cerrá sesión y entrá con Google").
+  Cada pedido que llega les deja una notificación que lleva acá.
 
 ### Reportes de impacto
 

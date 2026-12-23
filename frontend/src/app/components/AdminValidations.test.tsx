@@ -10,7 +10,8 @@
 //    "Rechazada" con el motivo;
 //  - la decisión va con el envío que muestra la fila. Con un 409 (la ONG volvió a enviar o cambió sus datos, u otro admin ya
 //    decidió), el mensaje queda en la fila y la fila pasa a mostrar lo que hay ahora; con otro error, sigue igual;
-//  - si el CUIT del perfil no es el que mandó, la fila muestra los dos y no deja aprobar (sí rechazar).
+//  - si el CUIT del perfil no es el que mandó, la fila muestra los dos y no deja aprobar (sí rechazar);
+//  - si otra ONG ya validada tiene el mismo CUIT, lo dice con link a su perfil, y se puede aprobar igual.
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
@@ -30,7 +31,7 @@ import { AdminValidations } from './AdminValidations';
 
 const item = (over: Partial<AdminValidation> = {}): AdminValidation => ({
   id: 'v1', ngo_id: 'n1', ngo_name: 'Manos Unidas', status: 'pending', cuit: '30-71234567-1',
-  legal_type: 'civil_association', reason: null, submitted_at: '2026-11-10 12:00:00', reviewed_at: null, profile_cuit: null, ...over,
+  legal_type: 'civil_association', reason: null, submitted_at: '2026-11-10 12:00:00', reviewed_at: null, profile_cuit: null, same_cuit: [], ...over,
 });
 const lists = (validations: AdminValidation[]) => vi.spyOn(api.admin.validations, 'list').mockResolvedValue({ validations });
 const mount = () => render(<MemoryRouter><UiProvider><AdminValidations /></UiProvider></MemoryRouter>);
@@ -147,6 +148,25 @@ describe('<AdminValidations />: la lista', () => {
     lists([item({ status: 'rejected', reason: 'Falta la firma del estatuto', profile_cuit: '20-12345678-6' })]);
     mount();
     expect(await screen.findByRole('article', { name: 'Manos Unidas' })).not.toHaveTextContent('En el perfil');
+  });
+
+  test('si otra ONG validada tiene el mismo CUIT: lo dice, con link a su perfil, y se puede aprobar igual', async () => {
+    lists([item({ same_cuit: [{ id: 'n7', name: 'Sustentando' }, { id: 'n8', name: 'Techo Verde' }] }), item({ id: 'v2', ngo_id: 'n2', ngo_name: 'Otra' })]);
+    mount();
+    const r = await screen.findByRole('article', { name: 'Manos Unidas' });
+    expect(r).toHaveTextContent('Mismo CUIT que Sustentando, que ya está validada.');
+    expect(r).toHaveTextContent('Mismo CUIT que Techo Verde, que ya está validada.');
+    expect(within(r).getByRole('link', { name: 'Sustentando' })).toHaveAttribute('href', '/ngo/n7');
+    expect(within(r).getByRole('button', { name: 'Aprobar' })).toBeEnabled();
+    expect(row('Otra')).not.toHaveTextContent('Mismo CUIT');
+  });
+
+  test('en el celular, el estado queda en un renglón y el CUIT no se corta por el guion', async () => {
+    lists([item({ profile_cuit: '20-12345678-6' })]);
+    mount();
+    const r = await screen.findByRole('article', { name: 'Manos Unidas' });
+    expect(within(r).getByText('En revisión')).toHaveClass('flex-shrink-0', 'whitespace-nowrap');
+    expect(within(r).getByText('20-12345678-6')).toHaveClass('whitespace-nowrap');
   });
 
   test('los PDF se abren con el link firmado del admin', async () => {

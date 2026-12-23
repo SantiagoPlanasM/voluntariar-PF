@@ -8,6 +8,7 @@
 // Los PDF van PRIVADOS a Cloudinary, como el CV (regla 24): sesión y rol → límite → validar todo, con la cabecera real
 // → subir → guardar → si algo falla, borrar lo subido. Se puede enviar sin pedido, después de un rechazo o si perdió la
 // insignia por cambiar un dato; en revisión o aprobada → 409. Al reenviar, los PDF viejos se borran después del COMMIT.
+// Cada envío guardado les avisa en la app a los administradores (sin mail).
 
 const express = require('express');
 const multer = require('multer');
@@ -19,7 +20,8 @@ const { createLimiter, take } = require('../lib/rateLimit');
 const { tooMany } = require('../lib/authCommon');
 const { isUniqueViolation } = require('../lib/dbErrors');
 const { forLog } = require('../lib/logSafe');
-const { LEGAL_TYPES, fmtValidation } = require('../lib/ngoValidation');
+const { LEGAL_TYPES, adminAccounts, fmtValidation } = require('../lib/ngoValidation');
+const { notify } = require('../lib/notify');
 const { parseCuit } = require('./ngos');
 
 const router = express.Router();
@@ -49,8 +51,18 @@ function parseDocs(req, res, next) {
 const dropPdf = (publicId, where) => storage.deletePdf(publicId)
   .catch((e) => console.error(`${where}: no se pudo borrar el PDF de Cloudinary:`, forLog(e.message)));
 
-const myNgo = (userId) => db.get('SELECT id, cuit FROM ngos WHERE user_id=$1', [userId]);
+const myNgo = (userId) => db.get('SELECT id, nombre, cuit FROM ngos WHERE user_id=$1', [userId]);
 const COLS = 'id, ngo_id, cuit, personeria, estatuto_id, constancia_id, estado, motivo, revisado_at, created_at, updated_at';
+
+/** Les avisa a los administradores que hay documentación para revisar. El pedido ya está guardado: si falla, solo se loguea. */
+async function tellAdmins(ngo, again, where) {
+  try {
+    const body = `${ngo.nombre} ${again ? 'volvió a mandar' : 'mandó'} la documentación.`;
+    for (const { id } of await adminAccounts()) await notify(id, 'ngo_validation_requested', 'ONG para validar', body, { ngo_id: ngo.id });
+  } catch (err) {
+    console.error(`${where}: no se pudo avisar a los administradores:`, forLog(err.message));
+  }
+}
 
 // ── GET / ────────────────────────────────────────────────────────────────
 router.get('/', async (req, res) => {
@@ -139,6 +151,7 @@ router.post('/', (req, res, next) => {
       await dropPdf(current.estatuto_id, where);
       await dropPdf(current.constancia_id, where);
     }
+    await tellAdmins(ngo, Boolean(current), where);
     const saved = await db.get(`SELECT ${COLS} FROM ngo_validaciones WHERE ngo_id=$1`, [ngo.id]);
     res.status(201).json({ validation: fmtValidation(saved) });
   } catch (err) {

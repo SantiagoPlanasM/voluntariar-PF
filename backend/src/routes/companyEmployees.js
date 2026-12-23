@@ -44,6 +44,7 @@ const ownCompany = (userId) => db.get('SELECT id, nombre FROM empresas WHERE use
 const employeeRow = (empresaId, id) => db.get(
   `SELECT ${EMPLOYEE_COLS} FROM empresa_voluntarios ev JOIN users u ON u.id = ev.user_id
    WHERE ev.empresa_id=$1 AND ev.id=$2`, [empresaId, id]);
+// Sacar, rechazar y salir le avisan a la otra parte, con la fila que devuelve el mismo DELETE (ídem routes/ngoTeam.js).
 // Los avisos no frenan la respuesta si fallan (como el resto de las notificaciones).
 const notify = (userId, type, title, body, data) => createNotification(userId, type, title, body, data).catch(() => {});
 
@@ -162,8 +163,16 @@ router.post('/mias/:empresaId/aceptar', requireAuth, requireRole('volunteer'), a
 // ── Voluntario: DELETE /api/empleados/mias/:empresaId (rechaza la invitación o deja de ser empleado) ──
 router.delete('/mias/:empresaId', requireAuth, requireRole('volunteer'), async (req, res) => {
   try {
-    const r = await db.run('DELETE FROM empresa_voluntarios WHERE empresa_id=$1 AND user_id=$2', [req.params.empresaId, req.user.id]);
-    if (r.changes !== 1) return res.status(404).json({ error: 'No sos empleado de esa empresa' });
+    const { empresaId } = req.params;
+    const [left] = await db.all(
+      `DELETE FROM empresa_voluntarios ev USING empresas em WHERE em.id = ev.empresa_id AND ev.empresa_id=$1 AND ev.user_id=$2
+       RETURNING ev.estado, em.nombre AS company_name, em.user_id AS owner_id`, [empresaId, req.user.id]);
+    if (!left) return res.status(404).json({ error: 'No sos empleado de esa empresa' });
+    // Quien rechaza va con el mail que escribió la empresa: su nombre se ve recién al aceptar (fmtEmployee).
+    const [type, title, body] = left.estado === 'activo'
+      ? ['company_left', `${req.user.name} salió de tu lista de empleados`, 'Ya no ves en qué voluntariados participa ni sus horas.']
+      : ['company_declined', `${req.user.email} rechazó la invitación de ${left.company_name}`, 'Ya no aparece en tu lista de empleados.'];
+    await notify(left.owner_id, type, title, body, { empresa_id: empresaId });
     res.json({ removed: true });
   } catch (err) {
     console.error('DELETE /empleados/mias error:', err);
@@ -192,8 +201,14 @@ router.patch('/:id', requireAuth, requireRole('company'), async (req, res) => {
 router.delete('/:id', requireAuth, requireRole('company'), async (req, res) => {
   try {
     const company = await ownCompany(req.user.id);
-    const r = await db.run('DELETE FROM empresa_voluntarios WHERE empresa_id=$1 AND id=$2', [company?.id, req.params.id]);
-    if (r.changes !== 1) return res.status(404).json({ error: NOT_EMPLOYEE });
+    const [removed] = await db.all(
+      'DELETE FROM empresa_voluntarios WHERE empresa_id=$1 AND id=$2 RETURNING user_id, estado', [company?.id, req.params.id]);
+    if (!removed) return res.status(404).json({ error: NOT_EMPLOYEE });
+    // Cancelar una invitación no avisa: la persona no llegó a ser empleada.
+    if (removed.estado === 'activo') {
+      await notify(removed.user_id, 'company_removed', `${company.nombre} te sacó de su lista de empleados`,
+        'La empresa ya no ve en qué voluntariados participás ni tus horas.', { empresa_id: company.id });
+    }
     res.json({ removed: true });
   } catch (err) {
     console.error('DELETE /empleados error:', err);

@@ -124,6 +124,8 @@ Medido en local con 300 ONG, 3.000 voluntariados, 99.200 mensajes y 200.000 avis
 - **Sin estados nuevos en la base:** `rechazada` sin `revisado_at` es "cambió un dato" (un admin siempre deja la fecha). La API lo muestra como `outdated`, y la pantalla como "Desactualizada", con qué cambió.
 - **Aprobar vale para lo que se vio:** el panel manda el nombre que mostraba y, si la ONG cambió sus datos en el medio, 409. Aprobar y guardar el perfil toman primero la misma fila.
 - **Una organización aparece con el nombre de su perfil en todos lados** (`displayNameSql`): chat, comentarios, acuerdos y publicaciones.
+- **Un CUIT que ya tiene otra ONG validada se le muestra al administrador y no bloquea:** puede ser una sede o una cuenta repetida, y lo decide quien revisa. A la ONG no se le dice.
+- **El pedido de validación les avisa a los administradores en la app:** a las cuentas de `ADMIN_EMAILS` que entraron alguna vez con Google. El registro con contraseña no verifica el mail.
 - **⚠️ NO verificado:** volver a mandar los PDF contra Cloudinary de verdad (en los tests va un doble).
 
 ## 379. Quién se entera cuando alguien borra su cuenta

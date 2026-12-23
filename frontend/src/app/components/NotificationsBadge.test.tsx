@@ -10,7 +10,7 @@ describe('globito de la notificación', () => {
   });
 
   it('acuerdo cerrado, te sumaste al equipo, ONG validada, las horas y el certificado van en el neutro', () => {
-    for (const t of ['sponsorship_closed', 'team_joined', 'ngo_validation_approved', 'company_invite', 'company_joined', 'project_reactivated', 'hours_logged', 'project_completed']) {
+    for (const t of ['sponsorship_closed', 'team_joined', 'ngo_validation_approved', 'ngo_validation_requested', 'company_invite', 'company_joined', 'project_reactivated', 'hours_logged', 'project_completed', 'team_role_changed']) {
       expect(KIND[t]?.badge, t).toBe('bg-ink text-on-ink');
     }
   });
@@ -18,5 +18,8 @@ describe('globito de la notificación', () => {
   it('un voluntariado cancelado y una baja van apagados, como lo que no sigue', () => {
     expect(KIND.project_cancelled.badge).toBe(KIND.interview_cancelled.badge);
     expect(KIND.enrollment_cancelled.badge).toBe(KIND.interview_cancelled.badge);
+    for (const t of ['team_removed', 'team_declined', 'team_left', 'company_removed', 'company_declined', 'company_left']) {
+      expect(KIND[t]?.badge).toBe(KIND.interview_cancelled.badge);
+    }
   });
 });

@@ -604,9 +604,10 @@ export type NgoValidation =
   | { status: 'none' }
   | { status: Exclude<NgoValidationStatus, 'none'>; cuit: string; legal_type: LegalType; reason: string | null;
       submitted_at: string; reviewed_at: string | null };
-/** GET /admin/validaciones: la validación con la ONG. `cuit` es el que mandó; `profile_cuit`, el que tiene en el perfil. */
+/** GET /admin/validaciones: la validación con la ONG. `cuit` es el que mandó; `profile_cuit`, el que tiene en el perfil;
+ *  `same_cuit`, las otras ONG ya validadas con el que mandó. */
 export type AdminValidation = Extract<NgoValidation, { cuit: string }> &
-  { id: string; ngo_id: string; ngo_name: string; profile_cuit: string | null };
+  { id: string; ngo_id: string; ngo_name: string; profile_cuit: string | null; same_cuit: { id: string; name: string }[] };
 type SeenValidation = Pick<AdminValidation, 'id' | 'submitted_at'>;
 /** Un link firmado a un PDF privado (CV, documentos de la validación): vence en minutos. */
 export interface SignedLink { url: string; expires_at: string }
