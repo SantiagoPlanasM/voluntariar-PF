@@ -17,6 +17,7 @@ function accountOf(u: User, profile: MeProfile): Account | null {
 
 interface Ctx {
   loading: boolean;
+  /** Se está verificando la sesión guardada: hasta que conteste la API, `user` es el que quedó guardado. */
   initializing: boolean;
   showAuthModal: boolean;
   authModalIntent: string;
@@ -47,7 +48,9 @@ interface Ctx {
 const AuthContext = createContext<Ctx | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setU] = useState<User | null>(null);
+  // Con un token guardado se arranca con el usuario guardado, sin esperar a /auth/me: con la API despertándose tarda casi
+  // un minuto, y las pantallas pedían iniciar sesión con la sesión iniciada. Si el token ya no vale, se cierra al contestar.
+  const [user, setU] = useState<User | null>(() => (getToken() ? getUser() : null));
   const [token, setT] = useState<string | null>(getToken());
   const [loading, setLoading] = useState(false);
   // True while we're verifying an existing token on startup
@@ -63,17 +66,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const savedToken = getToken();
     if (savedToken) {
+      const mine = session.current;   // mientras tanto pudo salir, o entrar con otra cuenta
       api.auth.me()
-        .then(({ user: u, profile, is_admin }) => { setU(u); setUser(u); setIsAdmin(is_admin === true); setAccount(accountOf(u, profile)); void syncPush(); })
+        .then(({ user: u, profile, is_admin }) => {
+          if (session.current !== mine) return;
+          // Si no cambió nada queda el mismo objeto: las pantallas piden sus datos cuando cambia `user`.
+          setU(prev => (JSON.stringify(prev) === JSON.stringify(u) ? prev : u));
+          setUser(u); setIsAdmin(is_admin === true); setAccount(accountOf(u, profile)); void syncPush();
+        })
         .catch((err) => {
+          if (session.current !== mine) return;
           // Solo se cierra la sesión si de verdad no vale: token inválido/vencido (401) o usuario que ya no
           // existe (404). Antes se cerraba ante CUALQUIER error: con Render "dormido" (502), sin red o con
           // un 500, el usuario perdía la sesión (REVISION F4). En esos casos se sigue con el usuario guardado.
           if (err instanceof ApiError && (err.status === 401 || err.status === 404)) {
-            removeToken(); removeUser(); setT(null);
+            removeToken(); removeUser(); setT(null); setU(null);
             void dropPush();   // §365: sin sesión, sin push
-          } else {
-            setU(getUser());
           }
         })
         .finally(() => setInitializing(false));
