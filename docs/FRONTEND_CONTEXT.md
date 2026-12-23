@@ -20,8 +20,8 @@ main.tsx: StrictMode > AuthProvider > ChatProvider > UiProvider > RouterProvider
   y como panel flotante (`role="group"`) con solo íconos; `useWide` lee `(min-width: 1024px)` con `matchMedia` y, sin
   él, asume nombres. `isActive(item, pathname, hash)`: un destino con `#ancla` (Mercado Pago) solo se marca con su
   ancla, y el mismo destino sin ancla (Perfil) deja de marcarse cuando hay una.
-- **Contadores (`useBadges` en `AppShell`):** Mensajes (no leídos del chat), Notificaciones (`GET /notifications`), solo para el voluntario **Perfil** con las invitaciones a equipos sin responder (`GET /equipo/mias`) y, solo para la ONG, **Postulaciones** con las que están sin responder (`GET /enrollments/pending-count`).
-  - Los pedidos se repiten al cambiar de pantalla y con cada aviso del servidor por el WebSocket (`notificationTick` de `ChatContext`); si fallan, no hay contador.
+- **Contadores (`useBadges` en `AppShell`):** Mensajes (no leídos del chat), Notificaciones (`GET /notifications/unread-count`), solo para el voluntario **Perfil** con las invitaciones a equipos sin responder (`GET /equipo/mias`) y, solo para la ONG, **Postulaciones** con las que están sin responder (`GET /enrollments/pending-count`).
+  - Los pedidos se repiten al cambiar de pantalla y con cada aviso o conexión del WebSocket (`notificationTick` de `ChatContext`); si fallan, no hay contador.
   - El de Postulaciones es de un ítem dentro del grupo "Panel": se ve en el ítem cuando la lista está a la vista, y en el grupo (la suma de sus hijos) cuando el acordeón está cerrado o la barra es de solo íconos. En el celular no hay contador de postulaciones (el Panel ya las lista).
 - **PWA (§365, `src/pwa/`):** la app se instala y abre sin conexión.
   - `brand.ts`: `APP_NAME`, el nombre con el que se instala. `swBuild.ts`: plugin de Vite que, al compilar, escribe `manifest.webmanifest` y `sw.js` (compilado aparte, en un solo archivo) con la lista de archivos y una versión sacada del contenido.

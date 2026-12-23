@@ -20,7 +20,7 @@ vi.mock('../components/AuthModal', () => ({ AuthModal: () => null }));
 vi.mock('../../lib/api', async () => {
   const actual = await vi.importActual<typeof import('../../lib/api')>('../../lib/api');
   return { ...actual, api: { ...actual.api,
-    notifications: { ...actual.api.notifications, list: vi.fn() },
+    notifications: { ...actual.api.notifications, unreadCount: vi.fn(), list: vi.fn().mockResolvedValue({ notifications: [], unread: 0 }) },
     team: { ...actual.api.team, mine: vi.fn() } } };
 });
 
@@ -70,7 +70,7 @@ const realMatchMedia = window.matchMedia;
 beforeEach(() => {
   ngo();
   chat.unreadTotal = 0;
-  vi.mocked(api.notifications.list).mockReset().mockResolvedValue({ notifications: [], unread: 0 } as never);
+  vi.mocked(api.notifications.unreadCount).mockReset().mockResolvedValue({ unread: 0 });
   vi.mocked(api.team.mine).mockReset().mockResolvedValue({ memberships: [] });
   setWidth(true);
   // ScrollToTop vuelve arriba al navegar; jsdom no tiene scrollTo y lo avisa por consola.
@@ -221,7 +221,7 @@ describe('barra con nombres (≥ 1024 px): acordeón', () => {
   });
 
   test('los ítems sueltos siguen siendo links con su contador', async () => {
-    vi.mocked(api.notifications.list).mockResolvedValue({ notifications: [], unread: 4 } as never);
+    vi.mocked(api.notifications.unreadCount).mockResolvedValue({ unread: 4 });
     app('/ngo/dashboard');
     const link = within(sideBar()).getByRole('link', { name: 'Notificaciones' });
     expect(link).toHaveAttribute('href', '/ngo/notifications');

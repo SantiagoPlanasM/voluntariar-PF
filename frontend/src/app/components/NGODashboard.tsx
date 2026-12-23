@@ -40,7 +40,7 @@ export function NGODashboard() {
   // No leídas, para la campanita del encabezado (§173). Si falla, la campanita queda sin número.
   const [unread, setUnread] = useState(0);
   useEffect(() => {
-    api.notifications.list().then((r) => setUnread(Number(r.unread) || 0)).catch(() => {});
+    api.notifications.unreadCount().then((r) => setUnread(Number(r.unread) || 0)).catch(() => {});
   }, []);
 
   const load = async () => {

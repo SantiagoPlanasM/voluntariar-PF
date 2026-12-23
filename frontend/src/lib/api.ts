@@ -311,6 +311,8 @@ export const api = {
   },
   notifications: {
     list: () => req<{ notifications: AppNotification[]; unread: number }>('/notifications'),
+    /** Solo el número, para los contadores: se pide en cada pantalla. */
+    unreadCount: () => req<{ unread: number }>('/notifications/unread-count'),
     markAllRead: () => req('/notifications/read-all', { method: 'PATCH' }),
     markRead: (id: string) => req(`/notifications/${id}/read`, { method: 'PATCH' }),
   },
