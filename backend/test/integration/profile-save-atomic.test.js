@@ -4,7 +4,8 @@
 // la categoría quedan juntos o no queda nada, y dos guardados a la vez van uno después del otro.
 const { test, describe, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
-const { setupTestServer, waitUntil } = require('./helpers');
+const { setupTestServer } = require('./helpers');
+const { whileRowLocked } = require('./crossed-requests');
 
 let server, db;
 before(async () => {
@@ -19,12 +20,6 @@ const call = (path, { token, method = 'GET', body } = {}) => fetch(`${server.bas
   body: body ? JSON.stringify(body) : undefined,
 }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => ({})) }));
 
-/** Cuántas conexiones esperan a `pid`, directamente o detrás de otra que lo espera. */
-const waiting = async (pid) => Number((await db.get(
-  `WITH RECURSIVE w(pid) AS (
-     SELECT $1::int UNION SELECT a.pid FROM pg_stat_activity a JOIN w ON w.pid = ANY(pg_blocking_pids(a.pid))
-   ) SELECT COUNT(*) - 1 AS n FROM w`, [pid])).n);
-
 const profiles = {
   'la ONG': { path: '/api/ngos', email: 'admin@sustentando.org', key: 'ngos', table: 'ngos', categories: 'ngo_categorias', owner: 'ngo_id' },
   'la empresa': { path: '/api/empresas', email: 'admin@techcorp.com', key: 'empresas', table: 'empresas', categories: 'empresa_categorias', owner: 'empresa_id' },
@@ -38,17 +33,8 @@ for (const [who, { path, email, key, table, categories, owner }] of Object.entri
       `SELECT c.nombre FROM ${categories} x JOIN categorias c ON c.id = x.categoria_id WHERE x.${owner}=$1`, [id])).map((r) => r.nombre);
 
     /** Dos guardados que se encuentran con las filas de `sql` tomadas por otra conexión, y siguen los dos cuando las suelta. */
-    const together = async (sql, first, second) => {
-      const other = await db.pool.connect();
-      try {
-        await other.query('BEGIN');
-        await other.query(sql, [id]);
-        const answers = [save(first), save(second)];
-        await waitUntil(async () => (await waiting(other.processID)) === 2);
-        await other.query('ROLLBACK');
-        return (await Promise.all(answers)).map((r) => r.status);
-      } finally { other.release(true); }   // true: si algo falló, la conexión no vuelve al pool con la transacción abierta
-    };
+    const together = async (sql, first, second) =>
+      (await whileRowLocked(db, sql, [id], [() => save(first), () => save(second)])).map((r) => r.status);
     const CATEGORY_ROWS = `SELECT 1 FROM ${categories} WHERE ${owner}=$1 FOR UPDATE`;
 
     before(async () => {

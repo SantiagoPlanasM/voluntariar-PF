@@ -9,7 +9,8 @@
 const { test, describe, before, after, beforeEach, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
-const { setupTestServer, waitUntil } = require('./helpers');
+const { setupTestServer } = require('./helpers');
+const { whileRowLocked } = require('./crossed-requests');
 
 const SECRET = 'secreto-webhook-de-prueba';
 const sign = (dataId, requestId, ts = '1704908010') => {
@@ -156,18 +157,11 @@ describe('Dos pagos aprobados de la misma donación', () => {
       const [first, second] = [newPayment(id), newPayment(id)];
       await notice(first);
       // El primer aviso, a mitad de camino: ya insertó su fila y todavía no confirmó, así que el otro no la ve.
-      const other = await db.pool.connect();
-      try {
-        await other.query('BEGIN');
-        await other.query(
-          `INSERT INTO donaciones (id, user_id, project_id, ngo_id, monto, estado, moneda, external_payment_id, donacion_original_id)
-           VALUES ('don-2p-a-la-vez',$1,'proj-1','ngo-1',1500,'completada','ARS',$2,$3)`, [maria.id, second, id]);
-        const pid = other.processID;
-        const late = donaciones.applyPayment(second);
-        await waitUntil(async () => (await db.all('SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))', [pid])).length > 0);
-        await other.query('COMMIT');
-        assert.deepEqual(await late, { result: 'already', donationId: id });
-      } finally { other.release(true); }   // true: si algo falló, la conexión no vuelve al pool con la transacción abierta
+      const late = await whileRowLocked(db,
+        `INSERT INTO donaciones (id, user_id, project_id, ngo_id, monto, estado, moneda, external_payment_id, donacion_original_id)
+         VALUES ('don-2p-a-la-vez',$1,'proj-1','ngo-1',1500,'completada','ARS',$2,$3)`, [maria.id, second, id],
+        () => donaciones.applyPayment(second));
+      assert.deepEqual(late, { result: 'already', donationId: id });
       assert.deepEqual(await registered(second), { [second]: 'completada' });
       assert.equal(await recaudado(), 1500, 'el que perdió no sumó (el que ganó, en este test, tampoco: se insertó a mano)');
     });

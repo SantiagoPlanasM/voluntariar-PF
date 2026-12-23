@@ -64,7 +64,7 @@ describe('Las altas devuelven su propia fila (mensajes, comentarios, KPIs)', () 
     test('insertMessage (la usa POST /api/messages) con 5 envíos simultáneos: cada uno devuelve el suyo', async () => {
       const { insertMessage } = require('../../src/routes/messages');
       const bodies = ['a', 'b', 'c', 'd', 'e'];
-      const saved = await Promise.all(bodies.map((b) => insertMessage(maria.id, juan.id, b)));
+      const saved = (await Promise.all(bodies.map((b) => insertMessage(maria.id, juan.id, b)))).map((r) => r.message);
       saved.forEach((m, i) => assert.equal(m.body, bodies[i]));
       assert.equal(new Set(saved.map((m) => m.id)).size, 5);
       assert.ok(saved.every((m) => m.sender_name), 'sigue trayendo los datos del remitente (JOIN con users)');

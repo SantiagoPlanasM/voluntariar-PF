@@ -51,7 +51,7 @@ describe('ChatThread: enviar', () => {
     await screen.findByRole('heading', { name: 'Juan' });
     write('Hola Juan');
     fireEvent.click(screen.getByRole('button', { name: 'Enviar mensaje' }));
-    await waitFor(() => expect(api.messages.send).toHaveBeenCalledWith('u-juan', 'Hola Juan'));
+    await waitFor(() => expect(api.messages.send).toHaveBeenCalledWith('u-juan', 'Hola Juan', expect.any(String)));
     expect(socketSend).not.toHaveBeenCalled();
     expect(await screen.findByText('Hola Juan')).toBeInTheDocument();
   });

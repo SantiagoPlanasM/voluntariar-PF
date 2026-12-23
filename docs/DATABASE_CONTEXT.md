@@ -86,7 +86,7 @@ Notación: `FK→tabla` con su `ON DELETE` (CASCADE si no se dice otra cosa). To
 
 ### Social
 - **`ngo_follows`** (user_id, ngo_id), **`project_follows`** (user_id, project_id) y **`volunteer_follows`** (follower_id, following_id, con CHECK de que sean distintos).
-- **`messages`**: id · sender_id FK · receiver_id FK · body NOT NULL · read (BOOLEAN).
+- **`messages`**: id · sender_id FK · receiver_id FK · body NOT NULL · read (BOOLEAN) · client_id (el id que el cliente le puso a ese envío; NULL si no mandó). El único `idx_messages_client` sobre `(sender_id, client_id)` es lo que impide que un reintento quede repetido.
 - **`notifications`**: id · user_id FK · type · title · body · read (BOOLEAN) · data (JSONB; se guarda con `JSON.stringify` y se lee como objeto).
 - **`push_subscriptions`** (§365): id · user_id FK (CASCADE) · endpoint UNIQUE · p256dh · auth. Un dispositivo con push por fila. Se borran al desactivar, al cerrar las sesiones de la cuenta (§358) y cuando el servicio de push responde 404/410.
 - **`posts`** (Momentos): id · user_id FK · project_id FK · caption (≤ 500 por la API).
@@ -133,7 +133,7 @@ Notación: `FK→tabla` con su `ON DELETE` (CASCADE si no se dice otra cosa). To
 - **projects:** `ngo_id`, `status`, `tipo`, `ubicacion`.
 - **enrollments:** `user_id`, `project_id`, `status`.
 - **Del contenido de un proyecto:** `comments`, `ratings`, `requisitos`, `kpis`, `project_destinos`, `reuniones` (`project_id`, `user_id`, `enrollment_id` y el único parcial `idx_reuniones_una_programada`).
-- **Avisos y chat:** `notifications` (`user_id`, `read` y `(user_id, created_at DESC)`, que da la lista ya ordenada; el de `user_id` solo quedó de más); `push_subscriptions(user_id)`; `messages` (`sender_id`, `receiver_id`, `created_at`).
+- **Avisos y chat:** `notifications` (`user_id`, `read` y `(user_id, created_at DESC)`, que da la lista ya ordenada; el de `user_id` solo quedó de más); `push_subscriptions(user_id)`; `messages` (`sender_id`, `receiver_id`, `created_at` y el único `idx_messages_client` sobre `(sender_id, client_id)`).
 - **Dinero:** `donaciones` (`user_id`, `project_id`, `external_id`, `donacion_original_id` y el único `idx_donaciones_pago` sobre `external_payment_id`); `mp_oauth_states(ngo_id)`.
   - Si `migrate.js` encuentra un pago en más de una fila, no puede crear `idx_donaciones_pago`: lo avisa con los ids y sigue. Se crea en la próxima corrida sin repetidos.
 - **Momentos:** `posts` (`created_at`, `project_id`, `user_id`); `post_media(post_id)`; `post_likes(user_id)`.

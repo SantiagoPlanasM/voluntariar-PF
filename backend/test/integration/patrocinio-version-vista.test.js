@@ -5,7 +5,8 @@
 // repite: si la empresa retira la propuesta y vuelve a proponer, la numeración sigue desde la que retiró.
 const { test, describe, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
-const { setupTestServer, waitUntil } = require('./helpers');
+const { setupTestServer } = require('./helpers');
+const { whileRowLocked } = require('./crossed-requests');
 
 const STALE = 'El acuerdo cambió: revisalo de nuevo';
 let server, db, company, ngo, empresaId;
@@ -149,17 +150,14 @@ describe('Retirar una propuesta de patrocinio y volver a proponer', () => {
   // Una propuesta que esperaba a que terminara un retiro: la versión se calcula con el retiro ya guardado.
   test('una propuesta que se cruza con un retiro en curso arranca después de la versión retirada', async () => {
     const projectId = await newProject();
-    const other = await db.pool.connect();
-    try {
-      await other.query('BEGIN');
-      await other.query(`INSERT INTO empresa_voluntariados (empresa_id, project_id, estado, version) VALUES ($1,$2,'propuesto',7)`, [empresaId, projectId]);
-      const late = propose(projectId);
-      await waitUntil(async () => (await db.all('SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))', [other.processID])).length > 0);
-      await other.query('DELETE FROM empresa_voluntariados WHERE empresa_id=$1 AND project_id=$2', [empresaId, projectId]);
-      await other.query('INSERT INTO patrocinio_retiros (empresa_id, project_id, version) VALUES ($1,$2,7)', [empresaId, projectId]);
-      await other.query('COMMIT');
-      await ok(late, 201);
-    } finally { other.release(true); }   // true: si algo falló, la conexión no vuelve al pool con la transacción abierta
+    const key = [empresaId, projectId];
+    await ok(whileRowLocked(db, `INSERT INTO empresa_voluntariados (empresa_id, project_id, estado, version) VALUES ($1,$2,'propuesto',7)`, key,
+      () => propose(projectId),
+      async (query) => {
+        await query('DELETE FROM empresa_voluntariados WHERE empresa_id=$1 AND project_id=$2', key);
+        await query('INSERT INTO patrocinio_retiros (empresa_id, project_id, version) VALUES ($1,$2,7)', key);
+        await query('COMMIT');
+      }), 201);
     const a = await agreement(projectId);
     assert.deepEqual([a.version, a.accepted.company], [8, true]);
   });

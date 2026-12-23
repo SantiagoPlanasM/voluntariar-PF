@@ -5,7 +5,7 @@
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { setupTestServer } = require('./helpers');
-const { whileRowLocked } = require('./row-lock');
+const { whileRowLocked } = require('./crossed-requests');
 
 describe('PUT /api/projects/:id a la vez que otro cambio', () => {
   let server, db, token;

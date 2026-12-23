@@ -35,6 +35,8 @@ function Thread({ userId }: { userId: string }) {
   const [draft, setDraft]       = useState('');
   const [sending, setSending]   = useState(false);
   const [sendError, setSendError] = useState('');
+  // El envío del que todavía no hubo respuesta. Puede haberse guardado igual: el mismo texto se vuelve a mandar con el mismo id.
+  const unanswered = useRef<{ body: string; id?: string } | null>(null);
   const latest    = useLatestRequest();
   const opened    = useRef(false);   // ya se mostró la conversación
   const listRef   = useRef<HTMLDivElement>(null);
@@ -100,11 +102,15 @@ function Thread({ userId }: { userId: string }) {
     if (!body || sending) return;
     setSending(true); setSendError('');
     setDraft('');
+    // randomUUID no está fuera de https y localhost: sin id, el mensaje sale igual.
+    const attempt = unanswered.current?.body === body ? unanswered.current : { body, id: crypto.randomUUID?.() };
+    unanswered.current = attempt;
     try {
       // Siempre por REST (decisión del usuario, PROJECT_ANALYSIS.md §92): si el servidor rechaza el mensaje, el
       // error vuelve acá y el borrador se restaura. Antes, con el socket abierto se mandaba por ahí y un rechazo
       // ({type:'error'}) no lo escuchaba nadie: el mensaje se perdía sin aviso. El socket queda para recibir.
-      const { message } = await api.messages.send(userId, body);
+      const { message } = await api.messages.send(userId, body, attempt.id);
+      unanswered.current = null;
       add([message], 'smooth');
       refreshConversations();
     } catch (e) {

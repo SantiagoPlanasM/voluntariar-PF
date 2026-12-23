@@ -9,7 +9,8 @@
 // Los PDF van PRIVADOS a Cloudinary (como el CV, regla 24): acá storage.* se reemplaza; nunca se sube nada.
 const { test, describe, before, after, beforeEach, mock } = require('node:test');
 const assert = require('node:assert/strict');
-const { setupTestServer, waitUntil } = require('./helpers');
+const { setupTestServer } = require('./helpers');
+const { whileRowLocked } = require('./crossed-requests');
 
 const PDF = Buffer.from('%PDF-1.4\n% prueba\n');
 
@@ -497,16 +498,9 @@ describe('Validación de ONG', () => {
     test('también si la ONG vuelve a enviar en el mismo momento en que el admin decide', async () => {
       await submit();
       const [seen] = (await list()).body.validations;
-      const other = await db.pool.connect();
-      try {
-        await other.query('BEGIN');
-        await other.query('UPDATE ngo_validaciones SET updated_at = updated_at + INTERVAL \'1 minute\' WHERE id=$1', [seen.id]);
-        const answer = decide(seen.id, 'aprobar', {}, seen);
-        await waitUntil(async () => (await db.all('SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))', [other.processID])).length > 0);
-        await other.query('COMMIT');
-        const r = await answer;
-        assert.deepEqual([r.status, r.body.error], [409, RESENT]);
-      } finally { other.release(true); }   // true: si algo falló, la conexión no vuelve al pool con la transacción abierta
+      const r = await whileRowLocked(db, "UPDATE ngo_validaciones SET updated_at = updated_at + INTERVAL '1 minute' WHERE id=$1", [seen.id],
+        () => decide(seen.id, 'aprobar', {}, seen));
+      assert.deepEqual([r.status, r.body.error], [409, RESENT]);
       assert.equal((await rowOf()).estado, 'en_revision');
     });
 

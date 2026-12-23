@@ -5,7 +5,8 @@
 // cancelando en ese momento, el pedido espera y decide con el estado que quedó.
 const { test, describe, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
-const { setupTestServer, waitUntil } = require('./helpers');
+const { setupTestServer } = require('./helpers');
+const { whileRowLocked } = require('./crossed-requests');
 
 const INACTIVE = {
   cancelled: 'El voluntariado está cancelado: no se puede acordar un patrocinio',
@@ -113,17 +114,8 @@ test('un voluntariado que no existe: 404', async () => {
 
 describe('Mientras el voluntariado se está cancelando', () => {
   /** Corre `request` con la cancelación hecha y sin confirmar, y la termina con `end`. Devuelve la respuesta. */
-  const during = async (id, request, end, sql = `UPDATE projects SET status='cancelled' WHERE id=$1`) => {
-    const other = await db.pool.connect();
-    try {
-      await other.query('BEGIN');
-      await other.query(sql, [id]);
-      const answer = request();
-      await waitUntil(async () => (await db.all('SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))', [other.processID])).length > 0);
-      await other.query(end);
-      return await answer;
-    } finally { other.release(true); }   // true: si algo falló, la conexión no vuelve al pool con la transacción abierta
-  };
+  const during = (id, request, end, sql = `UPDATE projects SET status='cancelled' WHERE id=$1`) =>
+    whileRowLocked(db, sql, [id], request, (query) => query(end));
   const actions = {
     'aceptar desde el acuerdo': { prepare: (id) => ok(propose(id), 201), run: (id) => accept(id, ngo), done: 200, before: 'propuesto', after: 'aceptado' },
     'aceptar desde la lista': { prepare: (id) => ok(propose(id), 201), run: (id) => decide(id, 'aceptado'), done: 200, before: 'propuesto', after: 'aceptado' },

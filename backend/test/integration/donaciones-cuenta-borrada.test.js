@@ -7,7 +7,8 @@
 const { test, describe, before, after, beforeEach, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
-const { setupTestServer, waitUntil } = require('./helpers');
+const { setupTestServer } = require('./helpers');
+const { whileRowLocked } = require('./crossed-requests');
 
 const SECRET = 'secreto-webhook-de-prueba';
 
@@ -130,15 +131,7 @@ describe('Quien donó borra su cuenta', () => {
   test('el pago llega mientras la cuenta se está borrando: se acredita igual', async () => {
     const donor = await newDonor();
     const id = await donation(donor);
-    const other = await db.pool.connect();
-    try {
-      await other.query('BEGIN');
-      await other.query('DELETE FROM users WHERE id=$1', [donor.id]);
-      const answer = pay(id, '8401');
-      await waitUntil(async () => (await db.all('SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))', [other.processID])).length > 0);
-      await other.query('COMMIT');
-      await answer;
-    } finally { other.release(true); }   // true: si algo falló, la conexión no vuelve al pool con la transacción abierta
+    await whileRowLocked(db, 'DELETE FROM users WHERE id=$1', [donor.id], () => pay(id, '8401'));
     assert.deepEqual((await rows(id)).map((d) => [d.user_id, d.estado]), [[null, 'completada']]);
     assert.equal(await recaudado(), 1500);
   });
