@@ -1,7 +1,7 @@
 // Barras de progreso y la "doble meta" (DESIGN.md → Doble meta): transparencia de cuánto falta y para qué.
 // Azul = dinero, verde = personas. El valor siempre va escrito: el color nunca es la única señal.
 import { useEffect, useState } from 'react';
-import { formatMoney } from '../../lib/format';
+import { formatMoney, formatNumber } from '../../lib/format';
 
 export function pct(value: number | string | null | undefined, goal: number | string | null | undefined): number {
   const v = Number(value), g = Number(goal);
@@ -70,8 +70,8 @@ export function DualGoal({ fundingGoal, currentFunding, volunteersNeeded, curren
           <div className="flex items-baseline justify-between gap-3">
             <span className="text-xs font-semibold text-ink-soft">Voluntarios</span>
             <span className={large ? 'text-[22px] font-extrabold tracking-[-0.3px]' : 'text-[15px] font-bold'}>
-              <span className="text-people-text">{currentVolunteers}</span>{' '}
-              <span className="text-ink-muted font-semibold text-[15px]">de {volunteersNeeded} lugares</span>
+              <span className="text-people-text">{formatNumber(currentVolunteers)}</span>{' '}
+              <span className="text-ink-muted font-semibold text-[15px]">de {formatNumber(volunteersNeeded)} lugares</span>
             </span>
           </div>
           <Meter value={pct(currentVolunteers, volunteersNeeded)} tone="people" label="Voluntarios" />

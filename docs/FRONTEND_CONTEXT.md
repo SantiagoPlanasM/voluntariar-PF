@@ -140,9 +140,9 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
 - **`NGODashboard`:** tiene estas partes:
   - el aviso `MercadoPagoBanner`;
   - el embudo (`NGOFunnel`, con `Meter`);
-  - "Postulaciones sin responder": Aceptar, Rechazar (pregunta antes), "Entrevista" (lleva a `…/project/<id>?postulacion=<enrollmentId>`) y el teléfono (`EnrollmentPhone`, link `tel:`);
+  - "Postulaciones sin responder": Aprobar, Rechazar (pregunta antes), "Entrevista" (lleva a `…/project/<id>?postulacion=<enrollmentId>`) y el teléfono (`EnrollmentPhone`, link `tel:`);
   - la campanita en el celular;
-  - la tabla de voluntariados, con `table-fixed` (un título largo se trunca y "Recaudado" no se corta en el celular).
+  - la tabla de voluntariados, con `table-fixed` ("Recaudado" no se corta en el celular). El título ocupa hasta dos renglones (tres en el celular) y, debajo, categoría, tipo y "Finalizado" o "Cancelado" bajan de renglón si no entran.
 
   Hasta 1400 px de ancho. Desde 1280 px (`useMediaQuery`, `lib/useMediaQuery.ts`) va en dos columnas: a la izquierda los
   voluntariados y el embudo; a la derecha (`<aside aria-label="Pendientes y accesos">`, 380 px) las postulaciones sin
@@ -189,7 +189,7 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
   - Por fila: Aprobar (sin preguntar; también en las rechazadas, para arreglar un rechazo por error), Rechazar (pregunta), CV, Entrevista (al detalle del voluntariado, con `?postulacion=`) y teléfono. Las de un voluntariado cancelado dicen por qué no se pueden aprobar y solo ofrecen "Rechazar" y el CV.
   - Cupos por rol (§360, `RoleControls`): en las pendientes y aprobadas de un voluntariado con roles, el selector "Rol" ("Donde haga falta" o cada rol con `aprobados/lugares`; `enrollments.setRole`). Una pendiente sin lugar dice "Rol completo" o "Voluntariado completo" y ofrece "Sumar un cupo" (`projects.addSlot`, al rol si tiene); con roles y sin rol, pide elegir uno primero.
   - Del lado del voluntario, `ProjectDetails` muestra el selector "Rol" junto al teléfono en la caja de la derecha; con la barra fija de abajo, los dos van en la hoja "Inscribirte" que abre "Inscribirme" (§364; sin sesión, pide entrar). `JoinButton` recibe `roleName`: "Postulado · Guía" / "Vas a ir · Guía" ("Donde haga falta" por defecto; cada rol con los lugares que le quedan; uno completo deshabilitado salvo `accepts_when_full`). En `CreateVoluntariado`, paso 3, cada rol tiene sus lugares (`RoleSlotsBlock`; con roles, el total es la suma y no se escribe) y la casilla "Recibir postulaciones aunque esté completo".
-  - Accesos: el primero de `NGOShortcuts`, "Ver todas las postulaciones" en el Panel y, para la coordinación, en `TeamPanel`.
+  - Accesos: el primero de `NGOShortcuts`, "Ver todas" en el Panel y, para la coordinación, "Ver todas las postulaciones" en `TeamPanel`.
 - **Validación de la ONG (`NGOValidation.tsx`, `lib/ngoValidation.ts`):** `NGOValidationScreen` muestra el estado como chip (`ValidationChip`: "Sin validar", "En revisión", "Validada" en azul con la insignia, "Rechazada", "Desactualizada").
   - Sin pedido, rechazada o desactualizada: los tres pasos (datos, documentación, revisión) y el formulario multipart (`cuit`, `legal_type`, `statute`, `registration`). Antes de mandar chequea lo mismo que el backend con sus mensajes (`checkValidationDoc`; el dígito verificador del CUIT lo controla solo el backend). Rechazada: el motivo, y el CUIT y la personería de antes. Desactualizada (`outdated`): lo mismo, pero dice qué dato cambió y no habla de un rechazo. El CUIT viene escrito con el del perfil (`profile_cuit`), que tiene que ser el mismo; si no tiene, con el de antes.
   - En revisión o validada: los datos enviados y "Ver estatuto"/"Ver constancia" (`openSignedLink`).
@@ -326,7 +326,7 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
 - **Ancho de las pantallas** (`app/layout/pageWidth.test.ts`): toda raíz de pantalla con `mx-auto` lleva `w-full`. Sin eso no se estira dentro de `AppShell` (flex en columna) y un texto que no corta da scroll horizontal en el celular.
 - **Globito de no leídos:** `bg-critical text-on-ink text-xs`. `like` es solo para el corazón.
 - **Pies fijos de `CreateVoluntariado` y `ProjectDetails`** (`app/layout/fixedFooter.test.ts`): usan las medidas de `AppShell` (barra lateral de 72 y 244 px, barra inferior de `56px + área segura`). Si cambian en `AppShell`, el test obliga a cambiarlas en los pies.
-- **Plata y promedios:** montos con `formatMoney` (`$ 8.500`), nunca `toLocaleString()` sin `es-AR`; promedios con coma (`4,5`). Otro número (horas) con `formatNumber`, y el valor de un indicador con `volunteering/kpiValue.ts`.
+- **Plata y promedios:** montos con `formatMoney` (`$ 8.500`), nunca `toLocaleString()` sin `es-AR`; promedios con coma (`4,5`). Otro número (horas, personas, lugares) con `formatNumber`, "1.240 seguidores" con `followersText` (lo controla `designRules.test.ts`), y el valor de un indicador con `volunteering/kpiValue.ts`.
 - **Reglas chicas** (`app/layout/designRules.test.ts`, mira el código de toda la app): el `Heart` de lucide solo en `PostCard` (el "me gusta"), ninguna clase `uppercase`, ningún emoji.
 - **Sin diálogos del navegador** (mismo test): nadie llama a `alert()`; `window.confirm` solo en el respaldo de `UiProvider`; todo archivo que llama a `confirm(...)` lo saca de `useConfirm`. Preguntas con `useConfirm`, avisos con `useToast`.
 - **Azul y verde** (mismo test): ninguna clase `emerald`/`green`/`teal`/`lime` (el verde es el token `people`); `bg-people` y `bg-brand` solo en una lista de archivos (inscribirse, donar, barras, tipo, "te aceptaron", logo); los enlaces van en `text-ink font-semibold underline`, nunca `text-brand-text` con `underline`; los indicadores de carga, en `ink` o `ink-muted`. Todo botón que no sea Inscribirme ni Donar: `bg-ink text-on-ink`.

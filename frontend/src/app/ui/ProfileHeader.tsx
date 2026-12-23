@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { Avatar } from './Avatar';
 import { VerifiedBadge } from './VerifiedBadge';
+import { formatNumber } from '../../lib/format';
 
 export interface ProfileStat { n: number | string; label: string; onClick?: () => void }
 
@@ -32,7 +33,7 @@ export function ProfileStats({ name, avatar, kind, stats }: Pick<Props, 'name' |
       <Avatar src={avatar} name={name} kind={kind} size={88} alt={name} />
       <div className="flex-1 flex gap-1" role="group" aria-label="Estadísticas">
         {stats.map(s => {
-          const inner = (<><span className="text-[15px] font-bold">{s.n}</span><span className="text-xs font-semibold text-ink-soft">{s.label}</span></>);
+          const inner = (<><span className="text-[15px] font-bold">{typeof s.n === 'number' ? formatNumber(s.n) : s.n}</span><span className="text-xs font-semibold text-ink-soft">{s.label}</span></>);
           return s.onClick
             ? <button key={s.label} type="button" onClick={s.onClick} className="flex-1 flex flex-col items-center gap-0.5 min-h-11 justify-center">{inner}</button>
             : <div key={s.label} className="flex-1 flex flex-col items-center gap-0.5 min-h-11 justify-center">{inner}</div>;

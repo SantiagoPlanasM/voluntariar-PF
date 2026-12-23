@@ -39,6 +39,10 @@ describe('reglas chicas del diseño', () => {
     expect(matching(/navigate\(-1\)/)).toEqual([]);
   });
 
+  test('"N seguidores" sale de `followersText`: con el singular y el punto de los miles', () => {
+    expect(matching(/\}\s*seguidores|'seguidor(es)?'/)).toEqual([]);
+  });
+
   // Una foto que no carga muestra el ícono de imagen rota del navegador, salvo que la dibuje una de las dos piezas que la
   // reemplazan. `PostComposer` muestra las que la persona acaba de elegir de su equipo.
   test('las fotos las dibujan `Photo` y `Avatar`', () => {

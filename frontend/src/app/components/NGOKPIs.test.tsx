@@ -271,6 +271,19 @@ describe('<NGOKPIs />: alta, borrado y navegación', () => {
     expect([...container.querySelectorAll('dt')].map(el => el.textContent)).toEqual(['Uno', 'Dos', 'Tres', 'Cuatro']);
   });
 
+  // A 375 px se leía "1,5 hectár…" y "Plantines que prendier…": es lo que la ONG quiere mostrar.
+  test('ni el valor ni el nombre de un indicador, ni el del voluntariado, se cortan', async () => {
+    const { container } = render(<NGOKPIs />);
+    await screen.findAllByText('120 árboles');
+    const [name, value] = [container.querySelector('dt')!, container.querySelector('dd')!];
+    for (const text of [name, value]) expect(text).toHaveClass('break-words');
+    expect(value).toHaveClass('text-xl', 'lg:text-2xl');
+    expect(await screen.findByText('Reforestación Urbana')).toHaveClass('line-clamp-2');
+    expect(container.querySelector('.truncate')).toBeNull();
+    // El título entra porque en el celular el botón dice solo "Agregar".
+    expect(within(screen.getByRole('button', { name: 'Agregar indicador' })).getByText('Agregar')).toHaveClass('sm:hidden');
+  });
+
   test('el valor de cada KPI va en el color del texto, sin verde ni chip de color por tipo', async () => {
     render(<NGOKPIs />);
     const valores = await screen.findAllByText('120 árboles');

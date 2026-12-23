@@ -19,7 +19,7 @@ import { VerifiedBadge } from '../ui/VerifiedBadge';
 import { Button, ButtonLink } from '../ui/Button';
 import { Sheet } from '../ui/Sheet';
 import { DualGoal } from '../ui/Meter';
-import { formatMoney, SAVED_NOT_REFRESHED } from '../../lib/format';
+import { formatMoney, formatNumber, SAVED_NOT_REFRESHED } from '../../lib/format';
 import { Photo } from '../ui/Photo';
 import { TypeBadge } from '../ui/TypeBadge';
 import { useToast } from '../ui/UiProvider';
@@ -307,7 +307,7 @@ export function ProjectDetails() {
         large
       />
       {active && project.volunteers_needed > 0 && (
-        <p className="text-[13px] text-ink-muted">{spotsLeft === 0 ? 'No quedan lugares' : `Quedan ${spotsLeft} ${spotsLeft === 1 ? 'lugar' : 'lugares'}`}</p>
+        <p className="text-[13px] text-ink-muted">{spotsLeft === 0 ? 'No quedan lugares' : `Quedan ${formatNumber(spotsLeft)} ${spotsLeft === 1 ? 'lugar' : 'lugares'}`}</p>
       )}
     </>
   );
@@ -380,7 +380,7 @@ export function ProjectDetails() {
             <div className="px-4 md:px-6 pb-6 grid grid-cols-3 gap-3">
               <div className="flex flex-col gap-1"><span className="text-xs font-semibold text-ink-muted">{project.type === 'fugaz' ? 'Duración' : 'Dedicación'}</span><span className="text-[15px] font-bold leading-snug">{hoursLabel}</span></div>
               <div className="flex flex-col gap-1"><span className="text-xs font-semibold text-ink-muted">Costo por persona</span><span className="text-[15px] font-bold leading-snug">{(project.cost_per_person || 0) === 0 ? 'Sin costo' : formatMoney(project.cost_per_person)}</span></div>
-              <div className="flex flex-col gap-1"><span className="text-xs font-semibold text-ink-muted">Lugares</span><span className="text-[15px] font-bold leading-snug">{project.current_volunteers || 0} de {project.volunteers_needed || 0}</span></div>
+              <div className="flex flex-col gap-1"><span className="text-xs font-semibold text-ink-muted">Lugares</span><span className="text-[15px] font-bold leading-snug">{formatNumber(project.current_volunteers || 0)} de {formatNumber(project.volunteers_needed || 0)}</span></div>
             </div>
             <div className="px-4 md:px-6 pb-6 flex items-center gap-2 text-[15px]">
               {remote ? <Laptop size={16} strokeWidth={1.75} aria-hidden="true" className="flex-shrink-0" /> : <MapPin size={16} strokeWidth={1.75} aria-hidden="true" className="flex-shrink-0" />}

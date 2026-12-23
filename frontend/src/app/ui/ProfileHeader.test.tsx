@@ -11,7 +11,7 @@ describe('ProfileHeader: estadísticas', () => {
     const stats = screen.getByRole('group', { name: 'Estadísticas' });
     expect(stats.parentElement).toHaveClass('flex', 'flex-wrap');
     expect(stats).toHaveClass('gap-1');
-    expect(within(stats).getByText('1240')).toBeInTheDocument();
+    expect(within(stats).getByText('1.240')).toBeInTheDocument();
     within(stats).getByRole('button', { name: /Seguidores/ }).click();
     expect(verSeguidores).toHaveBeenCalledTimes(1);
   });

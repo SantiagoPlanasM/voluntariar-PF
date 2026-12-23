@@ -1,6 +1,6 @@
 // src/lib/format.test.ts
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
-import { timeAgo, formatTime, formatDateOnly, formatLongDate, truncateText, userMessage, normalizeText, formatMoney, formatMonthYear, formatNumber } from './format';
+import { timeAgo, formatTime, formatDateOnly, formatLongDate, truncateText, userMessage, normalizeText, formatMoney, formatMonthYear, formatNumber, followersText } from './format';
 
 // "abril 2026": el mes y el año de una reseña ("Participó en … · abril 2026", DESIGN.md → Comentarios y reseñas).
 describe('formatMonthYear', () => {
@@ -68,6 +68,11 @@ describe('formatNumber', () => {
     expect(formatNumber(320)).toBe('320');
     expect(formatNumber(0)).toBe('0');
   });
+});
+
+// Inicio, el costado y el perfil decían "1 seguidores" y "1240 seguidores".
+test.each([[0, '0 seguidores'], [1, '1 seguidor'], [2, '2 seguidores'], [1240, '1.240 seguidores']])('followersText(%i): "%s"', (n, text) => {
+  expect(followersText(n)).toBe(text);
 });
 
 describe('timeAgo', () => {

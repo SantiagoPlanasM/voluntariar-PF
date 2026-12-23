@@ -82,9 +82,9 @@ describe.each(DECIDE)('La ONG decide desde %s', (_, p) => {
     const { titulo } = await conJuan(p);
     fireEvent.click(aprobar(p));
     await waitFor(() => expect(pedido).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText('Aprobaste a Juan Pérez')).toBeInTheDocument();
     expect(screen.queryByRole('status', { name: p.cargando })).toBeNull();
     expect(titulo).toBeInTheDocument();   // el mismo elemento: no se volvió a montar
-    expect(screen.getByText('Aceptaste a Juan Pérez')).toBeInTheDocument();
     expect(aprobar(p)).toBeDisabled();
 
     await contestar(0, p.con([]));

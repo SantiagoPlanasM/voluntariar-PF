@@ -105,7 +105,7 @@ describe('Panel de la ONG: disposición', () => {
   });
 
   // En Chrome, a 390 px: la tabla medía 433 px en una caja de 339 y "Recaudado" quedaba cortado (un título largo la
-  // estiraba). Con ancho fijo, el título se trunca y los números tienen su lugar.
+  // estiraba). Con ancho fijo, el título pasa a dos renglones y los números tienen su lugar.
   test('la tabla de voluntariados tiene ancho fijo y columnas de números con ancho propio', async () => {
     setXl(false);
     await panel();
@@ -113,6 +113,19 @@ describe('Panel de la ONG: disposición', () => {
     expect(table.className).toContain('table-fixed');
     expect(within(table).getByRole('columnheader', { name: 'Recaudado' }).className).toMatch(/\bw-\d+/);
     expect(within(table).getByRole('columnheader', { name: 'Voluntarios' }).className).toMatch(/\bw-\d+/);
+  });
+
+  // En Chrome: a 1280 px se cortaban 5 de 7 títulos y "Cancelado" quedaba en "Ca…"; a 375, el tipo quedaba en "…".
+  test('el título ocupa hasta dos renglones (tres en el celular); el tipo y el estado, si no entran, bajan y no se cortan', async () => {
+    setXl(true);
+    await panel();
+    const link = within(heading(/^Voluntariados/).closest('section')!).getByRole('link', { name: /Reforestación Urbana/ });
+    expect(within(link).getByText('Reforestación Urbana')).toHaveClass('line-clamp-3', 'sm:line-clamp-2', 'break-words');
+    expect(within(link).getByText('Sostenido').parentElement).toHaveClass('flex-wrap');
+    expect(link.querySelector('.truncate')).toBeNull();
+    // "Voluntariados (7)" en un renglón: el que se achica es el buscador.
+    expect(heading(/^Voluntariados/)).toHaveClass('flex-shrink-0');
+    expect(screen.getByRole('searchbox', { name: 'Buscar proyectos' }).closest('label')).toHaveClass('min-w-0');
   });
 
   test('cada componente se dibuja una sola vez en las dos disposiciones', async () => {

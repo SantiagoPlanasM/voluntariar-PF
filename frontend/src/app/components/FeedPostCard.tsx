@@ -7,7 +7,7 @@ import { Bell, Check, ChevronDown, Clock, MapPin, Send, Star } from 'lucide-reac
 import { FeedProject, AppComment, Rating, api } from '../../lib/api';
 import { useAuth } from '../../lib/AuthContext';
 import { ReviewsModal } from './ReviewsModal';
-import { formatMoney, userMessage, FOLLOW_ERROR } from '../../lib/format';
+import { followersText, formatMoney, formatNumber, userMessage, FOLLOW_ERROR } from '../../lib/format';
 import { Avatar } from '../ui/Avatar';
 import { VerifiedBadge } from '../ui/VerifiedBadge';
 import { Photo } from '../ui/Photo';
@@ -143,7 +143,7 @@ export function FeedPostCard({ project, onRefresh }: FeedPostCardProps) {
 
   const showFollow = !user || user.role === 'volunteer';
   const followContext = project.follow_label || (followersCount > 0
-    ? `${followersCount} ${followersCount === 1 ? 'persona sigue' : 'personas siguen'} este voluntariado`
+    ? `${formatNumber(followersCount)} ${followersCount === 1 ? 'persona sigue' : 'personas siguen'} este voluntariado`
     : null);
 
   return (
@@ -254,7 +254,7 @@ export function FeedPostCard({ project, onRefresh }: FeedPostCardProps) {
               </div>
 
               <p className="text-[13px] text-ink-muted">
-                {followersCount} {followersCount === 1 ? 'seguidor' : 'seguidores'} · {commentsCount} {commentsCount === 1 ? 'comentario' : 'comentarios'}
+                {followersText(followersCount)} · {commentsCount} {commentsCount === 1 ? 'comentario' : 'comentarios'}
               </p>
 
               {comments.length > 0 && (
