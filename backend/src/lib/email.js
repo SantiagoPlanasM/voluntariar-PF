@@ -32,6 +32,8 @@ const { esc } = require('./emailTemplates');
 const { forLog } = require('./logSafe');   // S5145 (§202)
 
 const DEFAULT_FROM = 'Sumate <onboarding@resend.dev>';
+// Hay pedidos que esperan el resultado (borrar la cuenta, validar una ONG): sin un tope, si Resend no contesta quedan colgados.
+const TIMEOUT_MS = 10_000;
 // Dominio con un punto que no sea ni el primero ni el último carácter. Antes, [^\s@<>"]+\.[^\s@<>"]+: el punto
 // entraba en las dos clases y el backtracking era cuadrático (SonarCloud S8786, §231). Ahora se busca el primer
 // punto después del primer carácter, que existe justo cuando existe alguno válido: acepta lo mismo.
@@ -115,6 +117,7 @@ async function sendEmail({ to, subject, html }) {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
     });
 
     if (!res.ok) {
