@@ -90,7 +90,7 @@ que lee de la base.
 | Componente (frontend) | Pantallas y componentes con la API simulada | `frontend/src/**/*.test.tsx` (75 archivos) | Vitest + Testing Library + jsdom | Pipeline |
 | Sistema (smoke) | El despliegue responde: API despierta, `/api/projects`, `/api/stats`, portada y una ruta del SPA | `.github/scripts/post-deploy.js smoke` (solo lectura) | Node (`fetch`), sin dependencias | Después de cada deploy (`deploy.yml`) |
 | Integración externa (E2E) | Login de una cuenta dedicada → `POST /api/donaciones` crea la preferencia en Mercado Pago (201 + link con `pref_id`; el checkout no se abre, §194) → la donación queda `pending` (no se paga) | `.github/scripts/post-deploy.js e2e` | Node (`fetch`) | Después de cada deploy (`deploy.yml`) |
-| No funcional (stress y esfuerzo sostenido) | Latencia y errores con carga de solo lectura: rampa hasta 100 usuarios, 20 usuarios durante 10 min, y una corrida corta contra Render | `load/stress.js`, `load/soak.js`, `load/prod.js` | k6 2.3.0 | A mano: workflow `Carga` (producción opcional, nunca después del 25/10) |
+| No funcional (stress y esfuerzo sostenido) | Latencia y errores con carga de solo lectura: rampa hasta 100 usuarios, 20 usuarios durante 10 min, y una corrida corta contra Render | `load/stress.js`, `load/soak.js`, `load/prod.js` | k6 2.3.0 | A mano: workflow `Carga` (producción opcional, nunca después del 31/01/2027) |
 | Aceptación | Recorrido de la demo por rol | `GUION_DEFENSA.md §3` | Manual | Antes de la defensa |
 
 **Ojo con el conteo:** `node --test` toma por defecto todo `**/test/**/*.js`, así que también ejecuta
@@ -136,7 +136,7 @@ donde aparecieron casi todos los defectos (ver §5, compatibilidad).
 | RP4 | Fechas corridas un día por la zona horaria | 2 | 2 | 4 | Suite en UTC y en `America/Argentina/Cordoba` |
 | RP5 | Render dormido o caído en la demo | 3 | 3 | **9** | Despertar con `/health`; plan B local; capturas |
 | RP6 | Mercado Pago de prueba no responde en la demo | 2 | 2 | 4 | Donación ya hecha para mostrar; contingencia §3 |
-| RP7 | La prueba de carga tira el servicio gratuito | 2 | 3 | **6** | Solo `GET`, carga acotada, nunca después del 25/10 |
+| RP7 | La prueba de carga tira el servicio gratuito | 2 | 3 | **6** | Solo `GET`, carga acotada, nunca después del 31/01/2027 |
 | RP8 | Cobertura del frontend bajo el 80 % | 2 | 2 | 4 | Medir primero (T4); tests nuevos o declarar el número real |
 | RP9 | Un aviso nuevo de `npm audit` pone el pipeline en rojo sin cambio de código | 2 | 1 | 2 | Se documenta y se corrige en un commit aparte |
 | RP10 | Un test inestable (flaky) da un rojo falso | 1 | 2 | 2 | Ya pasó (§150): señales en vez de `sleep`; un rojo se investiga, no se reintenta a ciegas |

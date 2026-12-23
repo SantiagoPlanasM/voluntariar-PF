@@ -1,5 +1,5 @@
 // load/prod.js — carga CORTA contra producción (Render, plan gratuito) (TP de Calidad, T10; PROJECT_ANALYSIS.md §197).
-// Solo a mano (workflow "Carga", opción produccion) y nunca después del 25/10/2026, para no afectar el servicio cerca
+// Solo a mano (workflow "Carga", opción produccion) y nunca después del 31/01/2027, para no afectar el servicio cerca
 // de la defensa. Umbrales fijados ANTES de correr (decisión del usuario, 2026-10-17): 10 usuarios durante 2 minutos,
 // p95 < 2 s y errores < 1 %. El setup despierta la API primero (no cuenta en los umbrales).
 //   k6 run -e BASE_URL=https://voluntariar-api-lxq7.onrender.com load/prod.js
