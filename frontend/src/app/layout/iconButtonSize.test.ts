@@ -96,17 +96,15 @@ describe('botones de ícono', () => {
     expect(found).toEqual([]);
   });
 
-  // En el Panel de la ONG, "Rechazar" y "Entrevista" pierden el texto en el celular (`hidden sm:inline`): ahí son
-  // botones de ícono y medían 32×36. No tienen tamaño cuadrado en el código, así que los mira este caso aparte.
-  test('Rechazar y Entrevista del Panel miden 44 px cuando quedan solo con el ícono', () => {
+  // En el Panel de la ONG, "Entrevista" pierde el texto en el celular (`hidden sm:inline`): ahí es un botón de ícono y
+  // medía 32×36. No tiene tamaño cuadrado en el código, así que lo mira este caso aparte.
+  test('Entrevista del Panel mide 44 px cuando queda solo con el ícono', () => {
     const src = readFileSync(join(APP, 'components', 'NGODashboard.tsx'), 'utf8');
     const tags = [...src.matchAll(/<(?:Button|ButtonLink)\b/g)]
       .map(m => src.slice(m.index, endOfOpenTag(src, m.index) + 1))
-      .filter(tag => /aria-label=\{`(?:Rechazar a|Entrevista con) /.test(tag));
-    expect(tags).toHaveLength(2);
-    for (const tag of tags) {
-      expect(tag).toMatch(/(?<![\w:-])!h-11(?![\w-])/);
-      expect(tag).toMatch(/(?<![\w:-])!w-11(?![\w-])/);
-    }
+      .filter(tag => /aria-label=\{`Entrevista con /.test(tag));
+    expect(tags).toHaveLength(1);
+    expect(tags[0]).toMatch(/(?<![\w:-])!h-11(?![\w-])/);
+    expect(tags[0]).toMatch(/(?<![\w:-])!w-11(?![\w-])/);
   });
 });

@@ -133,3 +133,10 @@ Medido en local con 300 ONG, 3.000 voluntariados, 99.200 mensajes y 200.000 avis
 - **Quiénes son se lee en la misma transacción que borra,** que toma las filas en el orden de una decisión de la ONG: borrar justo cuando se aceptaba a alguien terminaba en un interbloqueo para una de las dos.
 - **Un dato que la base no puede guardar es un 400 con el motivo:** el carácter nulo se controla en un solo lugar, antes de todas las rutas (`middleware/nullChar.js`), y los números que no entran en un `REAL`, con `fitsReal`.
 - **⚠️ NO verificado:** el mail real a las personas aceptadas (en los tests va un doble).
+
+## 380. De aprobar a certificar
+
+- **La persona se entera en la app, sin mail** (Resend tiene un tope por día): cuando la ONG le carga horas (`hours_logged`, con el total y solo si cambió) y cuando finaliza el voluntariado (`project_completed`, que lleva al certificado). Lo decide el mismo `UPDATE` o la edición con la fila tomada: dos pestañas no lo repiten.
+- **Finalizar algo que todavía no pasó se puede, pero la pregunta lo dice.** No se bloquea: a veces se termina antes de lo previsto.
+- **Rechazar pregunta antes** en el Panel, el detalle y Postulaciones. Un rechazo por error se arregla ahí mismo: una rechazada tiene "Aprobar".
+- **El certificado dice cuándo fue la actividad.** "Emitido el" era el día en que se abría y cambiaba solo: ahora es "Impreso el".

@@ -9,8 +9,16 @@ import { useParams, Link } from 'react-router';
 import { Loader2 } from 'lucide-react';
 import { api, EnrollmentWithProject } from '../../lib/api';
 import { useAuth } from '../../lib/AuthContext';
-import { formatNumber, userMessage } from '../../lib/format';
+import { formatLongDate, formatNumber, userMessage } from '../../lib/format';
 import { LogoMark } from '../ui/Logo';
+
+/** Cuándo fue la actividad, para seguir la oración del certificado; '' si no tiene fecha. */
+function activityDate({ type, start_date: from, end_date: to }: EnrollmentWithProject): string {
+  if (!from) return '';
+  if (to && to !== from) return `del ${formatLongDate(from)} al ${formatLongDate(to)}`;
+  // Uno sostenido sin fecha de fin empezó ese día; no fue ese día.
+  return `${type === 'sostenido' && !to ? 'desde el' : 'el'} ${formatLongDate(from)}`;
+}
 
 export function CertificatePage() {
   const { enrollmentId } = useParams();
@@ -38,7 +46,8 @@ export function CertificatePage() {
   if (!item) return notice('Este certificado no está disponible');
 
   const hours = Number(item.hours_logged) || 0;
-  const issued = new Date().toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' });
+  const when = activityDate(item);
+  const today = new Date().toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' });
 
   return (
     <div className="min-h-screen bg-canvas-soft print:bg-white py-8 px-4 flex flex-col items-center gap-4">
@@ -50,9 +59,10 @@ export function CertificatePage() {
         <p className="text-3xl font-bold">{user.name}</p>
         <p className="text-base text-gray-700">participó como voluntario/a en</p>
         <p className="text-2xl font-semibold">{item.title}</p>
+        {when && <p className="text-base text-gray-700">{when}</p>}
         <p className="text-base text-gray-700">organizado por <strong>{item.ngo_name}</strong></p>
         {hours > 0 && <p className="text-base font-semibold">{`${formatNumber(hours)} ${hours === 1 ? 'hora verificada' : 'horas verificadas'} por la ONG`}</p>}
-        <p className="text-sm text-gray-600 mt-4">Emitido el {issued}</p>
+        <p className="text-sm text-gray-600 mt-4">Impreso el {today}</p>
       </article>
       <div className="flex gap-3 print:hidden">
         <button type="button" onClick={() => window.print()}

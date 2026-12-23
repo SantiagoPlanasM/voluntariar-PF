@@ -23,6 +23,7 @@ import { Avatar } from '../ui/Avatar';
 import { Button, ButtonLink } from '../ui/Button';
 import { PROFILE_FIELD } from '../ui/fieldStyles';
 import { useConfirm } from '../ui/UiProvider';
+import { rejectManyQuestion, rejectQuestion } from '../volunteering/status';
 import { EnrollmentPhone } from './EnrollmentPhone';
 import { interviewWhen } from './InterviewPanel';
 import { InlineError } from './LoadError';
@@ -110,9 +111,13 @@ export function NGOApplications({ team = false }: { team?: boolean }) {
     const ok = await confirm(status === 'approved'
       ? { title: `¿Aprobar ${what}?`, confirmLabel: 'Aprobar', cancelLabel: 'Volver',
           body: 'Se aprueban por orden de llegada (las más viejas primero) hasta llenar los cupos de cada voluntariado; las que no entren siguen pendientes. A cada persona le llega un aviso y un email.' }
-      : { title: `¿Rechazar ${what}?`, confirmLabel: 'Rechazar', cancelLabel: 'Volver', danger: true,
-          body: 'A cada persona le llega un aviso y un email. Si alguna estaba aprobada, libera su cupo.' });
+      : rejectManyQuestion(what));
     if (ok) await decide(ids, status);
+  };
+
+  const decideOne = async (e: NgoEnrollment, status: 'approved' | 'rejected') => {
+    if (status === 'rejected' && !(await confirm(rejectQuestion(e.volunteer_name, e.project_title, e.status)))) return;
+    await decide([e.id], status);
   };
 
   const projectOf = (id: string) => data?.projects.find((p) => p.id === id);
@@ -215,7 +220,7 @@ export function NGOApplications({ team = false }: { team?: boolean }) {
                   {shown.map((e) => (
                     <Row key={e.id} e={e} checked={selected.has(e.id)} onToggle={() => toggle(e.id)} busy={busy}
                       showStatus={filters.status === 'all'} interviewHref={detail(e)} project={projectOf(e.project_id)}
-                      onDecide={(status) => void decide([e.id], status)} onError={setError} onChanged={() => load(true)} />
+                      onDecide={(status) => void decideOne(e, status)} onError={setError} onChanged={() => load(true)} />
                   ))}
                 </div>
                 {shown.length < filtered.length && (
@@ -257,7 +262,8 @@ function Row({ e, checked, onToggle, busy, showStatus, interviewHref, project, o
   const name = e.volunteer_name;
   const live = e.status === 'pending' || e.status === 'approved';
   const open = live && !e.is_mine;
-  const pending = open && e.status === 'pending';
+  // Una rechazada también: así se arregla un rechazo por error.
+  const canApprove = !e.is_mine && (e.status === 'pending' || e.status === 'rejected');
   const cancelled = project?.status === 'cancelled';
   const viewCv = async () => {
     try { await openCv(e.user_id); } catch (err) { onError(userMessage(err, NETWORK_ERROR)); }
@@ -276,14 +282,14 @@ function Row({ e, checked, onToggle, busy, showStatus, interviewHref, project, o
         <EnrollmentPhone phone={e.phone} name={name} />
         {open && project && !cancelled && <RoleControls e={e} project={project} disabled={busy} onError={onError} onChanged={onChanged} />}
         {live && e.is_mine && <p className="text-xs font-semibold text-ink-soft">{OWN_APPLICATION}</p>}
-        {pending && cancelled && (
+        {canApprove && cancelled && (
           <p className="text-xs font-semibold text-ink-soft">Este voluntariado está cancelado. Para aceptar gente, hay que volver a activarlo.</p>
         )}
         {e.interview?.status === 'scheduled' && (
           <p className="text-xs font-semibold text-ink-soft">Entrevista: {interviewWhen(e.interview)}</p>
         )}
         <div className="flex flex-wrap gap-1.5 mt-1.5">
-          {pending && !cancelled && (
+          {canApprove && !cancelled && (
             <Button variant="primary" disabled={busy} onClick={() => onDecide('approved')} aria-label={`Aprobar a ${name}`} className="!h-9 !px-3 !text-[13px]">
               <Check size={16} strokeWidth={2.25} aria-hidden="true" />Aprobar
             </Button>

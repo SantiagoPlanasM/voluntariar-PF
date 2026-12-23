@@ -3,7 +3,7 @@
 // (el voluntariado, el perfil) necesita que el backend la mande en `data`: hoy la lista solo trae título y texto.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useChatOptional } from '../../lib/ChatContext';
-import { Bell, Building2, CalendarCheck, CalendarClock, CalendarX, Check, Handshake, UserMinus, UserPlus, Users, X } from 'lucide-react';
+import { Award, Bell, Building2, CalendarCheck, CalendarClock, CalendarX, Check, Clock, Handshake, UserMinus, UserPlus, Users, X } from 'lucide-react';
 import { Link } from 'react-router';
 import { api, AppNotification } from '../../lib/api';
 import { parseBackendDate, timeAgo, userMessage } from '../../lib/format';
@@ -22,9 +22,11 @@ export const KIND: Record<string, { icon: typeof Bell; badge: string }> = {
   enrollment_cancelled: { icon: UserMinus, badge: 'bg-ink-muted text-on-ink' },   // a la ONG: alguien se bajó o borró su cuenta
   new_follower:        { icon: UserPlus, badge: 'bg-ink text-on-ink' },
   new_project:         { icon: Bell,     badge: 'bg-ink text-on-ink' },
-  // Al inscripto: la ONG canceló el voluntariado (o borró su cuenta), o lo volvió a activar.
+  // Al inscripto: la ONG canceló el voluntariado (o borró su cuenta), lo volvió a activar o lo finalizó.
   project_cancelled:   { icon: CalendarX,     badge: 'bg-ink-muted text-on-ink' },
   project_reactivated: { icon: CalendarCheck, badge: 'bg-ink text-on-ink' },
+  project_completed:   { icon: Award,         badge: 'bg-ink text-on-ink' },
+  hours_logged:        { icon: Clock,         badge: 'bg-ink text-on-ink' },   // la ONG le cargó (o corrigió) sus horas
   // §271: entrevistas (§261) y acuerdo de patrocinio (§264). El acuerdo cerrado, el equipo y la ONG validada van en
   // el neutro (decisión del 14/11, §345): el verde es personas y queda solo para "te aceptaron".
   interview_scheduled:   { icon: CalendarClock, badge: 'bg-ink text-on-ink' },
@@ -66,6 +68,7 @@ export function notificationHref(n: Pick<AppNotification, 'type' | 'data'>, role
       return '/ngo/profile#mercadopago';
     case 'enrollment_approved':
     case 'enrollment_rejected':  // al voluntario: sus postulaciones
+    case 'hours_logged':         // y sus horas verificadas, que se ven en cada una
       return '/participation';
     case 'new_follower':
       return id('follower_id') ? `/volunteer/${id('follower_id')}` : null;
@@ -79,6 +82,8 @@ export function notificationHref(n: Pick<AppNotification, 'type' | 'data'>, role
       return '/participation';
     case 'project_cancelled':    // a sus postulaciones; sin id, la ONG borró su cuenta y no queda nada: a buscar otro
       return project ? '/participation' : '/explore';
+    case 'project_completed':    // terminó: a su certificado
+      return id('enrollment_id') ? `/certificado/${id('enrollment_id')}` : '/participation';
     case 'sponsorship_message':  // a la otra parte del acuerdo de patrocinio (§264): al acuerdo
     case 'sponsorship_accepted_by_other':
     case 'sponsorship_closed':

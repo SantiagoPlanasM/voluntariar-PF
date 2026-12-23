@@ -37,6 +37,13 @@ describe('notificationHref', () => {
   it('si la ONG borró su cuenta no queda ni la postulación: lleva a buscar otro', () => {
     expect(notificationHref(n('project_cancelled', {}))).toBe('/explore');
   });
+  it('uno que terminó lleva al certificado de esa postulación', () => {
+    expect(notificationHref(n('project_completed', { project_id: 'p1', ngo_id: 'n1', enrollment_id: 'e1' }))).toBe('/certificado/e1');
+    expect(notificationHref(n('project_completed', { project_id: 'p1' }))).toBe('/participation');
+  });
+  it('las horas cargadas se ven en Mis voluntariados', () => {
+    expect(notificationHref(n('hours_logged', { project_id: 'p1', ngo_id: 'n1' }))).toBe('/participation');
+  });
   it('un seguidor nuevo lleva a su perfil', () => {
     expect(notificationHref(n('new_follower', { follower_id: 'u9' }))).toBe('/volunteer/u9');
   });

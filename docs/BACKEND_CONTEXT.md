@@ -60,7 +60,7 @@ validaciones; lo controla `test/unit/async-handlers.test.js`. Por lo mismo, el W
 | `authCommon.js` | `validateEmail/Name/Password` (iguales a las del frontend), `tooMany` (429), `sha256`, `appUrl` |
 | `jwtSecret.js` | `resolveJwtSecret`: único lugar del secreto (obligatorio en producción) |
 | `ngoAccess.js` | Rol sobre una ONG: `owner` / `coordinador` / `comunicador` / `null`; `managedNgoOfEnrollment` |
-| `projectNotices.js` | A quién avisarle al cancelar un voluntariado o volver a activarlo, y cuando borra su cuenta la ONG o alguien aceptado: `statusNotice`, `closingNotices` y `vacatedProjects` (dentro de la transacción), `notifyPeople`, `notifyOwners` y `emailsOf` (después) |
+| `projectNotices.js` | A quién avisarle al cancelar un voluntariado, volver a activarlo o finalizarlo, y cuando borra su cuenta la ONG o alguien aceptado: `statusNotice`, `closingNotices` y `vacatedProjects` (dentro de la transacción), `notifyPeople`, `notifyOwners` y `emailsOf` (después) |
 | `recommender.js` | Puntaje de `/projects/recommended`: 9 señales puras, `scoreProject`, `rankRecommendations` |
 | `projectAssoc.js` | `attachAssoc`: roles, requisitos y categoría de varios proyectos en 3 consultas |
 | `inputs.js` | `checkText()`/`firstError()`: tipo, vacío y largo de textos libres. `orKeep()`: en una edición parcial, lo que no vino queda como está. `moneyError()`: la regla de los montos que carga una persona (meta, costo, destinos del dinero y puntos de patrocinio) |

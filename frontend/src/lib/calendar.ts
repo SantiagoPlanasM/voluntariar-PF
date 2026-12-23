@@ -61,6 +61,13 @@ export function schedulePassed(p: ProjectSchedule, now = Date.now()): boolean {
   return Date.parse(`${p.end_date || p.start_date}T${p.end_time || '23:59'}:59-03:00`) < now;
 }
 
+/** El último día del voluntariado ("AAAA-MM-DD") si todavía no llegó; null si es hoy, si ya pasó o si no tiene fecha. */
+export function lastDayAhead(p: ProjectSchedule, now = Date.now()): string | null {
+  const today = new Date(now - 3 * 60 * 60 * 1000).toISOString().slice(0, 10);   // hoy en Argentina
+  const last = p.end_date || p.start_date;
+  return last && last > today ? last : null;
+}
+
 /** Texto de iCalendar (RFC 5545 §3.3.11): se escapan la barra invertida, `;`, `,` y los saltos de línea. */
 const icsText = (s: string) => s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
 

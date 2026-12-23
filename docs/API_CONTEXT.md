@@ -231,6 +231,7 @@
 - **A la vez que otro cambio:** lee la fila con `FOR UPDATE` y arma y valida todo con ella tomada. Un cupo que se suma, una aprobación, una cancelación u otra edición no se pisan.
 - **Cancelar** (pasar a `cancelled` desde otro estado; pedirlo de nuevo no repite nada) cancela, en la misma transacción, sus entrevistas programadas. Después del COMMIT avisa a las personas con postulación `approved` o `pending` (`project_cancelled`, con `data: { project_id, ngo_id }` y un texto para cada caso) y manda un mail a las aprobadas, de a uno (`sendSpaced`) y sin que la respuesta los espere. Mientras está cancelado no se acepta gente ni se programan entrevistas (409).
 - **Volver a activar** (de `cancelled` a `active`) avisa a las que siguen aprobadas o pendientes (`project_reactivated`), con mail a las aprobadas. Las entrevistas no vuelven.
+- **Finalizar** (pasar a `completed` desde otro estado; pedirlo de nuevo, o varias veces a la vez, no repite nada) avisa a cada persona aprobada que terminó y que ya tiene su certificado: `project_completed`, con `data: { project_id, ngo_id, enrollment_id }` para llevarla a `/certificado/:enrollmentId`. Sin mail. Si se vuelve a activar y se finaliza otra vez, avisa otra vez.
 - **Quién lo usa:** la edición (`CreateVoluntariado`, que manda solo lo que cambió) y el estado del panel (`{ status }` para finalizar, cancelar o volver a activar).
 - **200:** `{ project }` releído.
 - **Errores:** 400 · 404 si no existe o no es suyo.
@@ -376,6 +377,7 @@
 
 ### `PATCH /api/enrollments/:id/horas` — ngo dueña o coordinación
 - **Body:** `{ horas }`: un número de 0 a 10000 que entre en la columna (REAL: no `1e-50`). Las horas **las certifica la ONG**: el voluntario no las carga.
+- Si el número cambió y es mayor que cero, le avisa a la persona (`hours_logged`, con el total y `data: { project_id, ngo_id }`). Lo decide el mismo `UPDATE`: guardar lo que ya estaba, también dos veces a la vez, no avisa. Sin mail.
 - **200:** `{ message, horas }`.
 - **Errores:** 400 · 404 si no existe, no está aprobada o no es suya.
 

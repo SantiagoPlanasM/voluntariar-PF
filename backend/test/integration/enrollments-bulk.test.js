@@ -19,7 +19,7 @@
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
-const { setupTestServer } = require('./helpers');
+const { setupTestServer, waitUntil } = require('./helpers');
 
 describe('Postulaciones de toda la ONG y decisión en lote (§319)', () => {
   let server, baseUrl, db, owner, otherOwner, coord, com, invited, foreignCoord, n = 0;
@@ -210,6 +210,32 @@ describe('Postulaciones de toda la ONG y decisión en lote (§319)', () => {
       assert.equal(await occupied(p), 0);
       const notes = await db.all(`SELECT type FROM notifications WHERE type='enrollment_rejected' AND CAST(data AS TEXT) LIKE $1`, [`%${p}%`]);
       assert.equal(notes.length, 2);
+    });
+
+    // Postulaciones tiene "Aprobar" en las rechazadas: así se arregla un rechazo por error.
+    test('aprobar a una rechazada: ocupa su cupo, y a la persona le llegan el aviso y el mail de aprobada', async (t) => {
+      const realFetch = globalThis.fetch;
+      const mails = [];
+      t.mock.method(globalThis, 'fetch', async (url, opts) => {
+        if (!String(url).startsWith('https://api.resend.com')) return realFetch(url, opts);
+        mails.push(JSON.parse(opts.body));
+        return { ok: true, status: 200, text: async () => '{"id":"fake"}' };
+      });
+      process.env.RESEND_API_KEY = 're_test';   // nada sale de acá: lo recibe el doble de arriba
+      t.after(() => { process.env.RESEND_API_KEY = ''; });
+      const p = await project('ngo-1', 1, 'Huerta del sábado');
+      const [e] = await applicants(p, 1, 'rejected');
+      const { user_id, email } = await db.get('SELECT u.id AS user_id, u.email FROM enrollments e JOIN users u ON u.id = e.user_id WHERE e.id=$1', [e]);
+
+      assert.deepEqual((await bulk({ ids: [e], status: 'approved' })).body.results, [{ id: e, outcome: 'applied' }]);
+      assert.equal(await statusOf(e), 'approved');
+      assert.equal(await occupied(p), 1);
+      const notices = await db.all('SELECT type, title FROM notifications WHERE user_id=$1', [user_id]);
+      assert.deepEqual(notices.map((x) => [x.type, x.title]), [['enrollment_approved', '¡Inscripción aprobada en "Huerta del sábado"!']]);
+      // Solo los suyos: los de los casos anteriores salen separados y pueden caer acá.
+      const hers = () => mails.filter((m) => [m.to].flat().includes(email));
+      await waitUntil(() => hers().length > 0);
+      assert.deepEqual(hers().map((m) => m.subject), ['¡Tu inscripción en "Huerta del sábado" fue aprobada!']);
     });
 
     test('decidir cancela la entrevista programada (como PATCH /:id)', async () => {

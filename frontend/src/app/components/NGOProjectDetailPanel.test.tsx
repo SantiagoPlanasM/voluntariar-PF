@@ -4,7 +4,7 @@
 // (`DualGoal`) en vez de dos cajitas propias, `Avatar` en vez de una inicial sobre color, "Impacto" en vez de "KPIs",
 // el tipo con mayúscula, y los errores como avisos de la app (`useToast`) en vez de `alert()`.
 import { describe, test, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router';
 import { api, EnrollmentWithVolunteer, Project } from '../../lib/api';
 import { UiProvider } from '../ui/UiProvider';
@@ -113,6 +113,7 @@ describe('Detalle del voluntariado de la ONG: los errores son avisos de la app, 
     vi.spyOn(api.enrollments, 'updateStatus').mockRejectedValue(new TypeError('Failed to fetch'));
     mount();
     fireEvent.click(await screen.findByRole('button', { name: /Rechazar/ }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Rechazar' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos guardar tu decisión. Revisá tu conexión y probá de nuevo.');
   });
 
@@ -131,6 +132,56 @@ describe('Detalle del voluntariado de la ONG: los errores son avisos de la app, 
     const horas = await screen.findByRole('spinbutton', { name: 'Horas de Beto Ruiz' });
     expect(screen.getByRole('button', { name: 'Guardar' })).toBeDisabled();
     fireEvent.change(horas, { target: { value: '2' } });
+    expect(screen.getByRole('button', { name: 'Guardar' })).toBeEnabled();
+  });
+
+  test('al guardar las horas lo dice, el campo queda con lo guardado y "Guardar" se apaga hasta que el número cambie', async () => {
+    vi.spyOn(api.enrollments, 'logHours').mockResolvedValue({} as never);
+    mount();
+    const horas = await screen.findByRole('spinbutton', { name: 'Horas de Beto Ruiz' }) as HTMLInputElement;
+    const guardar = screen.getByRole('button', { name: 'Guardar' });
+    const write = (value: string) => fireEvent.change(horas, { target: { value } });
+    write('4.0');
+    fireEvent.click(guardar);
+    expect(await screen.findByText('Guardaste 4 horas de Beto Ruiz')).toBeInTheDocument();
+    expect(horas.value).toBe('4');
+    expect(guardar).toBeDisabled();
+    write('7.5');
+    expect(guardar).toBeEnabled();
+    write('4');
+    expect(guardar).toBeDisabled();
+    write('7.5');
+    fireEvent.click(guardar);
+    expect(await screen.findByText('Guardaste 7,5 horas de Beto Ruiz')).toBeInTheDocument();
+    write('1');
+    fireEvent.click(guardar);
+    expect(await screen.findByText('Guardaste 1 hora de Beto Ruiz')).toBeInTheDocument();
+  });
+
+  test('las horas de antes: se ven, vaciar el campo pide un número y no manda nada', async () => {
+    vi.spyOn(api.enrollments, 'byProject').mockResolvedValue({ enrollments: [{ ...approved, hours_logged: 2.5 }] });
+    const log = vi.spyOn(api.enrollments, 'logHours').mockResolvedValue({} as never);
+    mount();
+    const horas = await screen.findByRole('spinbutton', { name: 'Horas de Beto Ruiz' });
+    expect(horas).toHaveValue(2.5);
+    expect(screen.getByRole('button', { name: 'Guardar' })).toBeDisabled();
+    fireEvent.change(horas, { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Ingresá un número de horas válido');
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  test('un número que se escribe mientras se guarda el anterior no se pierde', async () => {
+    let done = () => {};
+    vi.spyOn(api.enrollments, 'logHours').mockReturnValue(new Promise(resolve => { done = () => resolve({} as never); }));
+    mount();
+    const horas = await screen.findByRole('spinbutton', { name: 'Horas de Beto Ruiz' });
+    fireEvent.change(horas, { target: { value: '4' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    fireEvent.change(horas, { target: { value: '6' } });
+    done();
+    expect(await screen.findByText('Guardaste 4 horas de Beto Ruiz')).toBeInTheDocument();
+    expect(horas).toHaveValue(6);
     expect(screen.getByRole('button', { name: 'Guardar' })).toBeEnabled();
   });
 

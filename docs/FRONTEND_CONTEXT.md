@@ -117,7 +117,7 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
   - Un voluntariado aprobado con fecha (§315) muestra cuándo es y los mismos dos links. Los links, en los dos casos, solo mientras no haya pasado (`interviewPassed`, `schedulePassed`).
   - Un voluntariado cancelado está solo en Postulaciones, con "Voluntariado cancelado" en lugar de "Aceptado" o "Pendiente", sin fecha ni entrevista.
   - Realizados son las aprobadas de voluntariados `completed`, con "Certificado" y "Dejá tu reseña". En el celular, el estado y esas acciones van debajo del título, que se lee entero.
-- **`CertificatePage`:** "Imprimir o guardar como PDF" con `window.print()`. Muestra las horas verificadas por la ONG.
+- **`CertificatePage`:** "Imprimir o guardar como PDF" con `window.print()`. Muestra cuándo fue el voluntariado (si tiene fecha) y las horas verificadas por la ONG; "Impreso el" es el día en que se abre.
   Al imprimir, `AppShell` esconde sus barras (`print:hidden`) y pasa al tema claro (`usePrintInLight`).
 - **Perfiles públicos:**
   - `VolunteerPublicProfile` y `NGOPublicProfile` tienen Seguir/Siguiendo. Si falla el "¿ya lo sigo?", muestran un aviso con "Reintentar", no un "Seguir" falso.
@@ -125,7 +125,7 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
   - `VolunteerPublicProfile` muestra las horas verificadas y `MomentsGrid` (por id de usuario).
 - **`VolunteerProfile`:** el avatar y las estadísticas son `ProfileStats` (`ui/ProfileHeader`), como en los demás perfiles. Habilidades con nivel. Si falla una carga, muestra "—" y no pisa las habilidades al guardar. La foto de una persona es siempre `avatar`, nunca `foto_perfil`.
 - **`ProfilePhotoPicker`:** comprime (`compressImage`), sube con `api.auth.uploadPhoto` y actualiza la sesión (`updateUser`).
-- **`NotificationsScreen`:** usa `unread` del backend. Con la pantalla abierta, un aviso del servidor (`notificationTick`) trae la lista de nuevo, sin esqueleto; si ese pedido falla, queda lo que se veía. `notificationHref(n, role)` lleva a la pantalla de cada aviso: entrevistas y un voluntariado cancelado a `/participation` (si lo vuelven a activar, al voluntariado; si la ONG borró su cuenta, a `/explore`), una postulación o una baja (`enrollment_cancelled`) al voluntariado en el panel de la ONG, donaciones recibidas o revertidas (`donation_reversed`) al voluntariado en el panel de la ONG acuerdos a su pantalla según el rol y la validación de la ONG (`ngo_validation_approved`/`_rejected`) a `/ngo/validacion`.
+- **`NotificationsScreen`:** usa `unread` del backend. Con la pantalla abierta, un aviso del servidor (`notificationTick`) trae la lista de nuevo, sin esqueleto; si ese pedido falla, queda lo que se veía. `notificationHref(n, role)` lleva a la pantalla de cada aviso: entrevistas, horas cargadas (`hours_logged`) y un voluntariado cancelado a `/participation` (si lo vuelven a activar, al voluntariado; si la ONG borró su cuenta, a `/explore`), uno que terminó (`project_completed`) al certificado, una postulación o una baja (`enrollment_cancelled`) al voluntariado en el panel de la ONG, donaciones recibidas o revertidas (`donation_reversed`) al voluntariado en el panel de la ONG acuerdos a su pantalla según el rol y la validación de la ONG (`ngo_validation_approved`/`_rejected`) a `/ngo/validacion`.
 - **`ReviewsModal`:** reseñas y formulario, en una `Sheet` titulada "Reseñas". Cada vez que se abre pide `GET /api/projects/:id`. Arriba el promedio en grande; la lista, "Reseñas de personas que participaron", con `Avatar` y "Participó en <voluntariado> · <mes y año>" (`formatMonthYear` sobre la fecha de la reseña). Estrellas con el token `star` y nombre accesible ("4 de 5").
 - **`DonateModal`:** monto inicial $ 2.500, con atajos de $ 1.000 a $ 10.000 y "Otro monto". Valida con `checkDonationAmount` y redirige a `checkout_url`. Con `destinations` (§359), una línea "Tu aporte se destina a: a, b y c."; sin destinos, no hay línea.
 - **`DonationReturn`:** lo que muestra lo decide el backend, que concilia el pago. Si está pendiente, vuelve a preguntar hasta 5 veces cada 3 s.
@@ -140,7 +140,7 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
 - **`NGODashboard`:** tiene estas partes:
   - el aviso `MercadoPagoBanner`;
   - el embudo (`NGOFunnel`, con `Meter`);
-  - "Postulaciones sin responder": Aceptar, Rechazar, "Entrevista" (lleva a `…/project/<id>?postulacion=<enrollmentId>`) y el teléfono (`EnrollmentPhone`, link `tel:`);
+  - "Postulaciones sin responder": Aceptar, Rechazar (pregunta antes), "Entrevista" (lleva a `…/project/<id>?postulacion=<enrollmentId>`) y el teléfono (`EnrollmentPhone`, link `tel:`);
   - la campanita en el celular;
   - la tabla de voluntariados, con `table-fixed` (un título largo se trunca y "Recaudado" no se corta en el celular).
 
@@ -154,6 +154,8 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
   datos sin pasar por el esqueleto: la pantalla no se mueve. Los botones de esa fila siguen apagados hasta que llega lo nuevo;
   si ese pedido falla, lo dice un aviso (`SAVED_NOT_REFRESHED`, el mismo de `ProjectDetails`). Lo mismo, y sin decir nada si
   falla, cuando llega un aviso en vivo (`useLiveRefresh`): acá, en `NGOProjectDetail` y en `NGOApplications`.
+  **Rechazar pregunta antes** en las tres pantallas (Panel, detalle y `NGOApplications`): `rejectQuestion`, en
+  `volunteering/status.ts` como `decisionText`, dice qué le llega a la persona y, si estaba aprobada, que su cupo queda libre.
 - **`CreateVoluntariado`:** la lógica del formulario está en `volunteering/projectForm.ts` (`STEP_TITLES`, `validateStep`). Cinco pasos (T8): 1. Lo básico (tipo, título, descripciones, foto, categoría, modalidad), 2. Cuándo y dónde (lugar o plataforma con el mapa, duración u horas por semana, "Fechas y horario (opcional)" de §315), 3. Personas (cupos, costo por persona, roles, requisitos), 4. Dinero (meta y "A qué se destina el dinero", los dos opcionales) y 5. Revisar (la `FeedPostCard` armada con lo cargado, dentro de un `inert`, y un resumen, con "Destino del dinero": "N destinos · total" o "Sin detallar"). Barra de progreso `role="progressbar"`; "Atrás" es `Button variant="text"`. Publicar valida los pasos 1 a 3 y vuelve al primero con errores. Lo obligatorio no lleva "*": se marca lo opcional.
   - **A qué se destina el dinero** (§359, `MoneyUsesBlock`): "Concepto" y "Monto" con "Agregar destino" (o Enter); cada destino se quita con un botón de ícono. `moneyUseError` (en `projectForm.ts`) aplica los límites del backend: concepto de 2 a 80, monto > 0, hasta 10 (`MAX_MONEY_USES`; con 10 se ocultan los campos). Muestra el total. La lista viaja entera en `money_uses` (`toBody`); al editar se precarga (`fromProject`) y se manda solo si cambió.
   - **Borrador del alta** (`volunteering/projectDraft.ts`): cada cambio se guarda en `localStorage` (`v_draft_project_<userId>`): formulario, roles, requisitos, destinos del dinero, lugar, encuadre y paso; la foto no. Al volver, arranca donde quedó con el aviso "Seguís con el borrador…" y "Empezar de nuevo". Se borra al publicar o si el formulario queda vacío. Lo leído se revisa campo por campo; sin `localStorage`, no hay borrador. La edición no usa borrador.
@@ -169,9 +171,9 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
   - **Al terminar:** publicar vuelve al Panel con el aviso `Publicaste "…"` y "Ver" (la página del voluntariado); guardar vuelve al detalle con "Cambios guardados". Si falló la foto, solo va el aviso de la foto.
 - **`NGOProjectDetail`:** lista de postulantes, con la forma de los paneles (`canvas-soft`, bloques `surface` con borde `hairline`). En la cabecera, el bloque del título lleva `flex-1 basis-[200px]`: en celular, "Editar" e "Impacto" bajan de renglón.
   - Arriba, la doble meta (`DualGoal`); el tipo va con mayúscula (`TYPE_STYLE`).
-  - Acciones: aprobar o rechazar, cargar horas, "Ver CV" (solo con `has_cv`) e `InterviewPanel`. Los errores de aprobar, rechazar y guardar horas salen como aviso (`useToast`).
+  - Acciones: aprobar o rechazar, cargar horas, "Ver CV" (solo con `has_cv`) e `InterviewPanel`. Lo que se hizo ("Guardaste 4 horas de Lucía Gómez") y los errores salen como aviso (`useToast`). El campo de horas muestra lo guardado, y "Guardar" se prende solo con un número distinto.
   - Filtros por estado con `aria-pressed`; cada inscripto con `Avatar`.
-  - Botones "Editar" e "Impacto" (va a `NGOKPIs`), y "Estado del voluntariado": Finalizar y Cancelar con `useConfirm`; "Volver a activar" sin confirmación.
+  - Botones "Editar" e "Impacto" (va a `NGOKPIs`), y "Estado del voluntariado": Finalizar y Cancelar con `useConfirm`, que dice a quiénes les avisamos y, al finalizar, si el último día todavía no llegó (`lastDayAhead`; no lo impide); "Volver a activar" sin confirmación.
   - Cancelado: sin "Aprobar" ni agendar o reprogramar entrevistas (el backend responde 409), con una línea que dice por qué. Rechazar, cargar horas y cancelar una entrevista siguen.
   - La postulación de quien mira (`is_mine`: coordina y además se postuló): sin acciones, con "Es tu postulación: la resuelve otra persona de la ONG." (`OWN_APPLICATION`). Lo mismo en `NGOApplications`, donde tampoco se puede elegir para el lote.
   - Con `?postulacion=<id>`, resalta esa fila, la lleva a la vista y abre el formulario de la entrevista.
@@ -184,7 +186,7 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
 - **`NGOApplications`** (§319; lógica en `lib/applications.ts`): todas las postulaciones de la ONG (`enrollments.manage`), para cientos.
   - Pestañas por estado con su cantidad debajo del nombre, para que las cuatro entren a 375 px (§364; "Pendientes" por defecto; "Todas" incluye canceladas) y filtros: voluntariado (con sus cupos), entrevista, "Solo con CV", búsqueda (nombre, mail o voluntariado, sin tildes) y orden. Se ven de a 50 ("Mostrar más").
   - Cambiar un filtro vacía la selección. La barra "Elegidas" aprueba o rechaza con `useConfirm`: manda de la más vieja a la más nueva (`bulkOrder`), en tandas de 500, recarga y muestra el resumen (`summaryText`).
-  - Por fila: Aprobar/Rechazar sin preguntar, CV, Entrevista (al detalle del voluntariado, con `?postulacion=`) y teléfono. Las de un voluntariado cancelado dicen por qué no se pueden aprobar y solo ofrecen "Rechazar" y el CV.
+  - Por fila: Aprobar (sin preguntar; también en las rechazadas, para arreglar un rechazo por error), Rechazar (pregunta), CV, Entrevista (al detalle del voluntariado, con `?postulacion=`) y teléfono. Las de un voluntariado cancelado dicen por qué no se pueden aprobar y solo ofrecen "Rechazar" y el CV.
   - Cupos por rol (§360, `RoleControls`): en las pendientes y aprobadas de un voluntariado con roles, el selector "Rol" ("Donde haga falta" o cada rol con `aprobados/lugares`; `enrollments.setRole`). Una pendiente sin lugar dice "Rol completo" o "Voluntariado completo" y ofrece "Sumar un cupo" (`projects.addSlot`, al rol si tiene); con roles y sin rol, pide elegir uno primero.
   - Del lado del voluntario, `ProjectDetails` muestra el selector "Rol" junto al teléfono en la caja de la derecha; con la barra fija de abajo, los dos van en la hoja "Inscribirte" que abre "Inscribirme" (§364; sin sesión, pide entrar). `JoinButton` recibe `roleName`: "Postulado · Guía" / "Vas a ir · Guía" ("Donde haga falta" por defecto; cada rol con los lugares que le quedan; uno completo deshabilitado salvo `accepts_when_full`). En `CreateVoluntariado`, paso 3, cada rol tiene sus lugares (`RoleSlotsBlock`; con roles, el total es la suma y no se escribe) y la casilla "Recibir postulaciones aunque esté completo".
   - Accesos: el primero de `NGOShortcuts`, "Ver todas las postulaciones" en el Panel y, para la coordinación, en `TeamPanel`.
@@ -264,7 +266,7 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
   - `lib/api.contract.test.ts` controla las URLs y los cuerpos.
 - **`lib/format.ts`:**
   - `parseBackendDate`: toda fecha del backend pasa por acá; la usan `timeAgo` y `formatTime`.
-  - `formatDateOnly`: fechas sin hora, nunca `new Date("YYYY-MM-DD")`.
+  - `formatDateOnly`: fechas sin hora, nunca `new Date("YYYY-MM-DD")`. `formatLongDate`: la misma en una oración ("6 de enero de 2027").
   - `formatMonthYear`: "abril 2026" (sin "de"); "" si no es una fecha.
   - `formatMoney`: la única forma de escribir plata (`$ 32.000`, espacio duro, `es-AR`, centavos solo si los hay, y entonces con dos decimales: `$ 99,50`).
   - `normalizeText`, `compactNumber`, `truncateText`, `userMessage(err, respaldo)` y `FOLLOW_ERROR`.

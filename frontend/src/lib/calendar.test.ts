@@ -4,7 +4,7 @@
 // con una hora de duración. El .ics es un VCALENDAR/VEVENT válido (CRLF, UID, DTSTAMP) con título, lugar, link y nota,
 // y escapa `\`, `;`, `,` y los saltos de línea. El link de Google Calendar lleva las mismas fechas y textos.
 import { describe, test, expect } from 'vitest';
-import { interviewEvent, projectEvent, schedulePassed, toIcs, googleCalendarUrl } from './calendar';
+import { interviewEvent, lastDayAhead, projectEvent, schedulePassed, toIcs, googleCalendarUrl } from './calendar';
 
 const iv = { id: 'int-1', date: '2026-11-10', time: '18:00', link: 'https://meet.google.com/abc', place: 'Sede; piso 2, oficina', note: 'Traé el DNI\nY el CV' };
 
@@ -126,6 +126,23 @@ describe('calendario del voluntariado', () => {
     const ics = toIcs(interviewEvent(iv, 'X', 'Y'), 'int-1', new Date(0));
     expect(ics).toContain('UID:entrevista-int-1@voluntariar');
     expect(ics).toContain('DTSTART:20261110T210000Z');
+  });
+});
+
+// Finalizarlo antes de tiempo se puede, pero la pregunta lo dice. Hoy no es "todavía no pasó".
+describe('lastDayAhead: el último día, si todavía no llegó', () => {
+  const oneDay = { start_date: '2027-01-16' };
+  const several = { start_date: '2027-01-10', end_date: '2027-01-16' };
+  test.each([
+    ['sin fecha', {}, '2027-01-10T12:00:00-03:00', null],
+    ['la noche anterior (en UTC ya es el día)', oneDay, '2027-01-15T23:59:00-03:00', '2027-01-16'],
+    ['apenas empieza el día', oneDay, '2027-01-16T00:00:00-03:00', null],
+    ['ese día a la noche (en UTC ya es el siguiente)', oneDay, '2027-01-16T23:30:00-03:00', null],
+    ['ya pasó', oneDay, '2027-02-01T12:00:00-03:00', null],
+    ['de varios días, por la mitad', several, '2027-01-13T12:00:00-03:00', '2027-01-16'],
+    ['de varios días, el último', several, '2027-01-16T08:00:00-03:00', null],
+  ])('%s', (_, schedule, now, expected) => {
+    expect(lastDayAhead(schedule, Date.parse(now))).toBe(expected);
   });
 });
 
