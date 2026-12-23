@@ -144,13 +144,20 @@ function ValidationRow({ v, onChange }: { v: AdminValidation; onChange: (v: Admi
         <div className="min-w-0">
           <Link to={`/ngo/${encodeURIComponent(v.ngo_id)}`} className="text-[15px] font-bold hover:underline">{v.ngo_name}</Link>
           <p className="text-[13px] text-ink-soft">CUIT {v.cuit} · {legalTypeLabel(v.legal_type)}</p>
-          {otherCuit && (
-            <p className="text-[13px] font-medium text-critical">En el perfil tiene otro CUIT: {v.profile_cuit}. Para validarla tienen que ser el mismo.</p>
-          )}
           <p className="text-[13px] text-ink-muted">{v.status === 'outdated' ? 'Cambió' : 'Enviada'} {timeAgo(v.submitted_at)}</p>
         </div>
         <ValidationChip status={v.status} />
       </div>
+      {otherCuit && (
+        <p className="text-[13px] font-medium text-critical">
+          En el perfil tiene otro CUIT: <span className="whitespace-nowrap">{v.profile_cuit}</span>. Para validarla tienen que ser el mismo.
+        </p>
+      )}
+      {v.same_cuit.map((ngo) => (
+        <p key={ngo.id} className="text-[13px] font-medium text-critical">
+          Mismo CUIT que <Link to={`/ngo/${encodeURIComponent(ngo.id)}`} className="underline">{ngo.name}</Link>, que ya está validada.
+        </p>
+      ))}
       {v.reason && <p className="text-[13px] text-ink-soft whitespace-pre-line break-words">Motivo: {v.reason}</p>}
       <div className="flex flex-wrap gap-2">
         {DOCS.map((d) => (

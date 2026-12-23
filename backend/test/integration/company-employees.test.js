@@ -4,9 +4,12 @@
 // voluntario que ya existe (con un cargo opcional); la persona acepta o rechaza, y puede salir cuando quiera. La
 // empresa ve la participación de sus empleados (voluntariados aprobados y horas que certificó la ONG) solo si
 // aceptaron. Mismo molde que el equipo de la ONG (§294, routes/ngoTeam.js). Todavía no reserva cupos (paso 4).
-const { test, describe, before, after } = require('node:test');
+// Avisan, en la app y una sola vez: sacar a alguien, a esa persona; rechazar o salir, a la empresa (quien rechaza, con el mail
+// que escribió la empresa). Cancelar una invitación, a nadie.
+const { test, describe, before, after, beforeEach, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
 const { setupTestServer } = require('./helpers');
+const { crossedRequests } = require('./crossed-requests');
 
 describe('Empleados de la empresa (§355)', () => {
   let server, baseUrl, db, company, otherCompany, maria, juan, ngo1;
@@ -182,6 +185,80 @@ describe('Empleados de la empresa (§355)', () => {
       assert.deepEqual([r.status, r.body], [200, { removed: true }]);
       assert.equal(await row(empresaId, 'user-vol-1'), undefined);
       assert.equal((await call(`/api/empleados/${mariaRow}`, { token: company, method: 'DELETE' })).status, 404);
+    });
+  });
+
+  describe('los avisos de los cambios', () => {
+    const TYPES = ['company_removed', 'company_declined', 'company_left'];
+    const ID = 'empleada-de-los-avisos';
+    /** María, empleada o invitada de TechCorp. */
+    const employee = (estado) => db.run(
+      `INSERT INTO empresa_voluntarios (id, empresa_id, user_id, cargo, estado) VALUES ($1,$2,'user-vol-1','Analista',$3)`, [ID, empresaId, estado]);
+    /** Todos los avisos de cambios que hay, con a quién le llegó cada uno. */
+    const notices = () => db.all('SELECT user_id, type, title, body, data FROM notifications WHERE type = ANY($1)', [TYPES]);
+    const notice = (user_id, type, title, body) => ({ user_id, type, title, body, data: { empresa_id: empresaId } });
+    const remove = (token = company) => call(`/api/empleados/${ID}`, { token, method: 'DELETE' });
+    const leave = () => call(`/api/empleados/mias/${empresaId}`, { token: maria, method: 'DELETE' });
+
+    beforeEach(async () => {
+      await db.run('DELETE FROM empresa_voluntarios');
+      await db.run('DELETE FROM notifications WHERE type = ANY($1)', [TYPES]);
+    });
+
+    test('sacar a alguien le avisa a esa persona', async () => {
+      await employee('activo');
+      assert.equal((await remove()).status, 200);
+      assert.deepEqual(await notices(), [notice('user-vol-1', 'company_removed', 'TechCorp te sacó de su lista de empleados',
+        'La empresa ya no ve en qué voluntariados participás ni tus horas.')]);
+    });
+
+    test('cancelar una invitación sin aceptar no avisa a nadie', async () => {
+      await employee('invitado');
+      assert.equal((await remove()).status, 200);
+      assert.deepEqual(await notices(), []);
+    });
+
+    test('rechazar la invitación le avisa a la empresa, con el mail que escribió y sin decir quién es', async () => {
+      await employee('invitado');
+      assert.equal((await leave()).status, 200);
+      assert.deepEqual(await notices(), [notice('user-comp-1', 'company_declined', 'maria@example.com rechazó la invitación de TechCorp',
+        'Ya no aparece en tu lista de empleados.')]);
+    });
+
+    test('salir le avisa a la empresa, con su nombre', async () => {
+      await employee('activo');
+      assert.equal((await leave()).status, 200);
+      const { name } = await db.get(`SELECT name FROM users WHERE id='user-vol-1'`);
+      assert.deepEqual(await notices(), [notice('user-comp-1', 'company_left', `${name} salió de tu lista de empleados`,
+        'Ya no ves en qué voluntariados participa ni sus horas.')]);
+    });
+
+    test('lo que no se hizo no avisa: otra empresa que la quiere sacar', async () => {
+      await employee('activo');
+      assert.equal((await remove(otherCompany)).status, 404);
+      assert.deepEqual(await notices(), []);
+    });
+
+    describe('dos pedidos juntos avisan una sola vez', () => {
+      let cross;
+      beforeEach(async () => { cross = crossedRequests(db); await cross.open(); });
+      afterEach(() => cross.close());
+
+      for (const [name, estado, request, type] of [
+        ['sacar', 'activo', () => remove(), 'company_removed'],
+        ['rechazar', 'invitado', leave, 'company_declined'],
+        ['salir', 'activo', leave, 'company_left'],
+      ]) {
+        test(name, async () => {
+          await employee(estado);
+          await cross.hold('SELECT 1 FROM empresa_voluntarios WHERE id=$1 FOR UPDATE', [ID]);
+          const answers = [request(), request()];
+          await cross.untilWaiting(2);
+          await cross.release();
+          assert.deepEqual((await Promise.all(answers)).map((r) => r.status).sort((a, b) => a - b), [200, 404]);
+          assert.deepEqual((await notices()).map((x) => x.type), [type]);
+        });
+      }
     });
   });
 });

@@ -224,6 +224,56 @@ describe('Validación de ONG', () => {
     });
   });
 
+  describe('los administradores se enteran de que hay algo para revisar', () => {
+    const notices = (who) => db.all(
+      "SELECT title, body, data FROM notifications WHERE user_id=$1 AND type='ngo_validation_requested' ORDER BY created_at", [who.id]);
+    const total = async () => Number((await db.get("SELECT COUNT(*) AS n FROM notifications WHERE type='ngo_validation_requested'")).n);
+
+    test('al enviar y al volver a enviar: un aviso en la app a cada cuenta de ADMIN_EMAILS, y ningún mail', async () => {
+      process.env.ADMIN_EMAILS += ',lucia@example.com';
+      const other = await loginGoogle('lucia@example.com');
+      assert.equal((await submit()).status, 201);
+      const first = { title: 'ONG para validar', body: 'Sustentando mandó la documentación.', data: { ngo_id: 'ngo-1' } };
+      for (const who of [admin, other]) assert.deepEqual(await notices(who), [first]);
+      await db.run("UPDATE ngo_validaciones SET estado='rechazada', motivo='Falta la firma', revisado_at='2026-12-01T10:00:00.000Z'");
+      assert.equal((await submit()).status, 201);
+      for (const who of [admin, other]) {
+        assert.deepEqual(await notices(who), [first, { ...first, body: 'Sustentando volvió a mandar la documentación.' }]);
+      }
+      assert.deepEqual([await total(), mails], [4, []]);
+    });
+
+    test('a nadie más: ni a la ONG, ni a quien registró un mail de la lista sin haber entrado con Google', async () => {
+      const reg = await call(null, '/api/auth/register', {
+        method: 'POST', body: { name: 'Sin Google', email: 'singoogle@admin.org', password: 'Password1', role: 'volunteer' },
+      });
+      assert.equal(reg.status, 201, JSON.stringify(reg.body));
+      process.env.ADMIN_EMAILS = 'juan@example.com,singoogle@admin.org';
+      assert.equal((await submit()).status, 201);
+      assert.deepEqual([(await notices(admin)).length, await total()], [1, 1]);
+    });
+
+    test('un envío que no se guarda no avisa', async () => {
+      assert.equal((await submit(ngo, { statute: null })).status, 400);
+      await submit();
+      assert.equal((await submit()).status, 409);
+      assert.equal(await total(), 1);
+    });
+
+    test('sin administradores, o si el aviso falla, el pedido queda guardado igual', async () => {
+      process.env.ADMIN_EMAILS = '';
+      assert.equal((await submit(ngo2)).status, 201);
+      process.env.ADMIN_EMAILS = 'juan@example.com';
+      const run = db.run;
+      const failing = mock.method(db, 'run', async (sql, params) => {
+        if (sql.includes('INSERT INTO notifications')) throw new Error('la base no guardó el aviso');
+        return run.call(db, sql, params);
+      });
+      try { assert.equal((await submit()).status, 201); } finally { failing.mock.restore(); }
+      assert.deepEqual([(await rowOf()).estado, await total(), deleted], ['en_revision', 0, []]);
+    });
+  });
+
   describe('el admin revisa', () => {
     const list = (who = admin) => call(who, '/api/admin/validaciones');
     /** Aprueba o rechaza lo que muestra la pantalla: `seen`, una validación de la lista (por defecto, la de ahora). */
@@ -299,11 +349,37 @@ describe('Validación de ONG', () => {
       assert.equal(r.body.validations.length, 2);
       const mine = r.body.validations.find((v) => v.ngo_id === 'ngo-1');
       assert.ok(mine, JSON.stringify(r.body));
-      assert.deepEqual(Object.keys(mine).sort(), ['cuit', 'id', 'legal_type', 'ngo_id', 'ngo_name', 'profile_cuit', 'reason', 'reviewed_at', 'status', 'submitted_at']);
+      assert.deepEqual(Object.keys(mine).sort(), ['cuit', 'id', 'legal_type', 'ngo_id', 'ngo_name', 'profile_cuit', 'reason', 'reviewed_at', 'same_cuit', 'status', 'submitted_at']);
       assert.ok(!JSON.stringify(r.body).includes('pdf-'));
       await db.run(`UPDATE ngo_validaciones SET estado='aprobada' WHERE ngo_id=$1`, [await ngoId(ngo2)]);
       assert.equal((await list()).body.validations.length, 1, 'por defecto, solo las pendientes');
       assert.equal((await call(admin, '/api/admin/validaciones?status=all')).body.validations.length, 2);
+    });
+
+    test('dice qué otras ONG validadas tienen el mismo CUIT; se puede aprobar igual', async () => {
+      const greenCba = { id: 'ngo-2', name: (await db.get("SELECT nombre FROM ngos WHERE id='ngo-2'")).nombre };
+      const sameCuit = async () => Object.fromEntries(
+        (await call(admin, '/api/admin/validaciones?status=all')).body.validations.map((v) => [v.ngo_id, v.same_cuit]));
+      const second = (estado, cuit = cuitOk) => db.run("UPDATE ngo_validaciones SET estado=$1, cuit=$2 WHERE ngo_id='ngo-2'", [estado, cuit]);
+
+      await submit();
+      await submit(ngo2);
+      assert.deepEqual(await sameCuit(), { 'ngo-1': [], 'ngo-2': [] }, 'las dos en revisión: ninguna está validada');
+      await second('rechazada');
+      assert.deepEqual(await sameCuit(), { 'ngo-1': [], 'ngo-2': [] }, 'la otra, rechazada');
+      await second('aprobada', '20-12345678-6');
+      assert.deepEqual(await sameCuit(), { 'ngo-1': [], 'ngo-2': [] }, 'la otra, validada con otro CUIT');
+      await second('aprobada');
+      assert.deepEqual(await sameCuit(), { 'ngo-1': [greenCba], 'ngo-2': [] }, 'ni ella misma ni la que está en revisión cuentan');
+
+      const r = await decide((await rowOf()).id, 'aprobar');
+      assert.deepEqual([r.status, r.body.validation?.status, r.body.validation?.same_cuit], [200, 'approved', [greenCba]]);
+      assert.deepEqual(await sameCuit(), { 'ngo-1': [greenCba], 'ngo-2': [{ id: 'ngo-1', name: 'Sustentando' }] });
+
+      // Es un dato para el administrador: a la ONG no se le cuenta qué otra tiene su CUIT.
+      const mine = (await call(ngo, '/api/ngos/me/validacion')).body;
+      assert.equal(mine.validation.status, 'approved');
+      assert.ok(!('same_cuit' in mine.validation) && !JSON.stringify(mine).includes(greenCba.name), JSON.stringify(mine));
     });
 
     test('el admin abre los PDF con un link firmado', async () => {

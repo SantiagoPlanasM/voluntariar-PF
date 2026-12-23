@@ -1,7 +1,7 @@
 // src/routes/admin.js — panel de administración (PROJECT_ANALYSIS.md §317). Montado en /api/admin. Solo los mails de
 // ADMIN_EMAILS (lib/ngoValidation.js, requireAdmin); el resto 403.
 //
-//   GET  /validaciones?status=pending|all       → { validations: [{ id, ngo_id, ngo_name, profile_cuit, status, cuit, legal_type, reason, submitted_at, reviewed_at }] }
+//   GET  /validaciones?status=pending|all       → { validations: [{ id, ngo_id, ngo_name, profile_cuit, same_cuit, status, cuit, legal_type, reason, submitted_at, reviewed_at }] }
 //   GET  /validaciones/:id/documento/:tipo      → { url, expires_at }   (link firmado al PDF privado)
 //   POST /validaciones/:id/aprobar  { submitted_at, ngo_name } → { validation }
 //   POST /validaciones/:id/rechazar { submitted_at, reason }   → { validation }   (motivo de 10 a 500 caracteres)
@@ -28,10 +28,14 @@ const router = express.Router();
 router.use(requireAuth, requireAdmin);
 
 const APP_URL = () => process.env.APP_URL || 'http://localhost:5173';
+// Las otras ONG ya validadas con el CUIT de este pedido. No impide aprobar: el administrador lo ve y decide.
+const SAME_CUIT = `(SELECT COALESCE(json_agg(json_build_object('id', o.id, 'name', o.nombre) ORDER BY o.nombre, o.id), '[]'::json)
+  FROM ngo_validaciones ov JOIN ngos o ON o.id = ov.ngo_id
+  WHERE ov.cuit = v.cuit AND ov.estado = 'aprobada' AND ov.ngo_id <> v.ngo_id)`;
 const COLS = `v.id, v.ngo_id, v.cuit, v.personeria, v.estatuto_id, v.constancia_id, v.estado, v.motivo, v.revisado_at,
-  v.created_at, v.updated_at, n.nombre AS ngo_name, n.cuit AS profile_cuit, n.user_id AS ngo_user_id`;
+  v.created_at, v.updated_at, n.nombre AS ngo_name, n.cuit AS profile_cuit, n.user_id AS ngo_user_id, ${SAME_CUIT} AS same_cuit`;
 const load = (id) => db.get(`SELECT ${COLS} FROM ngo_validaciones v JOIN ngos n ON n.id = v.ngo_id WHERE v.id=$1`, [id]);
-const listItem = (v) => ({ id: v.id, ngo_id: v.ngo_id, ngo_name: v.ngo_name, profile_cuit: v.profile_cuit, ...fmtValidation(v) });
+const listItem = (v) => ({ id: v.id, ngo_id: v.ngo_id, ngo_name: v.ngo_name, profile_cuit: v.profile_cuit, same_cuit: v.same_cuit, ...fmtValidation(v) });
 
 // ── GET /validaciones ────────────────────────────────────────────────────
 router.get('/validaciones', async (req, res) => {

@@ -42,6 +42,10 @@ async function isAdmin(session) {
   return session?.via === 'google' && hasAdminEmail(session.id);
 }
 
+/** Las cuentas de los admins, para avisarles: con el mail en ADMIN_EMAILS y verificado por Google alguna vez. */
+const adminAccounts = () =>
+  db.all('SELECT id FROM users WHERE LOWER(email) = ANY($1) AND google_sub IS NOT NULL', [adminEmails()]);
+
 /** Middleware, después de requireAuth: 403 si no es admin (regla 15: la autorización vive en el backend). */
 async function requireAdmin(req, res, next) {
   try {
@@ -102,5 +106,6 @@ async function dropBadgeIfChanged(tx, ngo, next, accepted) {
 }
 
 module.exports = {
-  STATUS_EN, LEGAL_TYPES, LEGAL_TYPES_EN, BADGE_LOSS, verifiedSql, adminEmails, isAdmin, requireAdmin, fmtValidation, dropBadgeIfChanged,
+  STATUS_EN, LEGAL_TYPES, LEGAL_TYPES_EN, BADGE_LOSS, verifiedSql, adminEmails, adminAccounts, isAdmin, requireAdmin, fmtValidation,
+  dropBadgeIfChanged,
 };

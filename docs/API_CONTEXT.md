@@ -431,12 +431,13 @@ Una por ONG (tabla `ngo_validaciones`). Estados en la API: `none` (sin pedido) �
 - **`GET /`:** `{ validation, profile_cuit }` (el CUIT del perfil, o null) · 404 sin perfil de ONG.
 - **`POST /`** (multipart, regla 24): `cuit` (con dígito verificador, como `PUT /ngos/me`; si el perfil tiene uno, tiene que ser el mismo), `legal_type`, `statute` y `registration` (PDF por cabecera, ≤ 5 MB cada uno). **201:** `{ validation }` en `pending`.
   - Se puede sin pedido, rechazada u `outdated` (compare-and-swap sobre `rechazada`; los PDF viejos se borran después).
+  - Ya guardado, avisa `ngo_validation_requested` (`data: { ngo_id }`; sin mail) a cada cuenta de `ADMIN_EMAILS` que alguna vez entró con Google.
   - **Errores:** 400 (dato o PDF; mensaje en castellano) · 409 en revisión o ya validada · 413 · 429 pasados 10 envíos por hora · 502 si falla Cloudinary (borra lo subido) · 503 sin Cloudinary.
 - **`GET /documento/:tipo`** (`statute` | `registration`): `{ url, expires_at }`, link firmado · 404.
 
 ### `/api/admin/validaciones` — mail en `ADMIN_EMAILS` y sesión con Google (si no, 403)
 - 403 `Para administrar, entrá con Google` si el mail está en la lista pero se entró con contraseña (el registro con contraseña no verifica el mail); si no, 403 `Solo para administradores`.
-- **`GET /`:** `{ validations }` en revisión, de la más vieja a la más nueva; `?status=all`, todas. Cada una: la forma de arriba con `id, ngo_id, ngo_name, profile_cuit` (`cuit` es el que mandó; `profile_cuit`, el que tiene en el perfil).
+- **`GET /`:** `{ validations }` en revisión, de la más vieja a la más nueva; `?status=all`, todas. Cada una: la forma de arriba con `id, ngo_id, ngo_name, profile_cuit, same_cuit` (`cuit` es el que mandó; `profile_cuit`, el que tiene en el perfil; `same_cuit[] = { id, name }`, las otras ONG validadas con el mismo CUIT: no impide aprobar, y a la ONG no se le muestra).
 - **`GET /:id/documento/:tipo`:** link firmado, como el de la ONG.
 - **`POST /:id/aprobar`** `{ submitted_at, ngo_name }` · **`POST /:id/rechazar`** `{ submitted_at, reason }` (motivo de 10 a 500): `{ validation }`. `submitted_at` y `ngo_name` son el envío y el nombre que se vieron, como vinieron en la lista; sin ellos, 400 "Recargá la página…". Compare-and-swap sobre `en_revision` y ese envío → 409 si ya se decidió ("Esa validación ya no está en revisión") o si la ONG volvió a enviar ("La ONG volvió a enviar los documentos. Revisá los nuevos antes de decidir."). Para aprobar, además, el nombre tiene que seguir siendo ese y el CUIT del perfil, el del pedido o ninguno; si no, 409 "La ONG cambió sus datos mientras la revisabas. Actualizá la lista.". Toma primero la fila de la ONG, como `PUT /ngos/me`: un cambio de nombre y una aprobación a la vez van uno después del otro. Después, aviso `ngo_validation_approved`/`_rejected` (`data: { ngo_id }`) y email a la ONG.
 
@@ -519,10 +520,11 @@ Solo cuentan los activos. Editar voluntariados, KPIs, Mercado Pago, patrocinios 
 - **`POST /miembros`** `{ email, role }` (ngo): invita a una cuenta **de voluntario** que ya existe.
   - **Errores:** 400 si el email o el rol son inválidos, o si la cuenta no es de voluntario · 404 "No hay ninguna cuenta con ese email…" · 409 si ya está · 429 pasadas 20 invitaciones por hora por cuenta, contando las que fallan (no un email o un rol inválidos).
   - **201:** `{ member }`, más el aviso `team_invite` ("Rol: Coordinación/Comunicación. Aceptala o rechazala desde tu Inicio o desde Equipos en tu perfil."). No manda mail.
-- **`PATCH /miembros/:id`** `{ role }` y **`DELETE /miembros/:id`** (saca a la persona o cancela la invitación): con el id de la membresía y solo en su equipo (si no, 404).
+- **`PATCH /miembros/:id`** `{ role }` y **`DELETE /miembros/:id`** (saca a la persona o cancela la invitación): con el id de la membresía y solo en su equipo (si no, 404). A quien ya había aceptado le avisan: `team_role_changed` (si el rol es otro) y `team_removed`.
 - **`GET /mias`** (volunteer) → `{ memberships: [{ ngo_id, ngo_name, ngo_logo, role, status }] }`.
 - **`POST /mias/:ngoId/aceptar`:** compare-and-swap; avisa `team_joined` una sola vez. Sin invitación, 404.
-- **`DELETE /mias/:ngoId`:** rechaza la invitación o sale del equipo (404 si no hay nada).
+- **`DELETE /mias/:ngoId`:** rechaza la invitación o sale del equipo (404 si no hay nada). Le avisa al dueño: `team_declined`, con el mail que escribió y sin decir quién es, o `team_left`, con el nombre.
+- Los avisos de estos cambios van con `data: { ngo_id }`, solo por la app, y una sola vez aunque el pedido llegue dos veces.
 - **`GET /:ngoId/panel`** (miembro activo) → `{ ngo: { id, name, logo }, role, projects: [{ id, title, status, image, volunteers_needed, current_volunteers, pending }] }`. La coordinación recibe además `pending_enrollments`.
   - **Errores:** 403 para el invitado, el miembro de otra ONG y el dueño.
 
@@ -536,10 +538,11 @@ Solo cuentan los activos. Editar voluntariados, KPIs, Mercado Pago, patrocinios 
 - **`POST /api/empleados`** `{ email, position? }` (company): invita a una cuenta **de voluntario** que ya existe. `position`: texto, hasta 100; vacío queda sin cargo.
   - **Errores:** 400 "Email inválido", "El cargo tiene que ser un texto", "El cargo puede tener hasta 100 caracteres", "Solo se puede sumar como empleado una cuenta de voluntario" · 404 "No hay ninguna cuenta con ese email…" · 409 si ya está · 429 pasadas 20 invitaciones por hora por cuenta, contando las que fallan (no un dato inválido).
   - **201:** `{ employee }`, más el aviso `company_invite` (`data: { empresa_id }`). No manda mail.
-- **`PATCH /api/empleados/:id`** `{ position }` y **`DELETE /api/empleados/:id`** (company; saca a la persona o cancela la invitación): con el id de la fila y solo sus empleados (si no, 404 "Esa persona no es empleada de tu empresa").
+- **`PATCH /api/empleados/:id`** `{ position }` y **`DELETE /api/empleados/:id`** (company; saca a la persona o cancela la invitación): con el id de la fila y solo sus empleados (si no, 404 "Esa persona no es empleada de tu empresa"). Sacar a quien ya había aceptado le avisa (`company_removed`); cancelar una invitación, no.
 - **`GET /api/empleados/mias`** (volunteer) → `{ employments: [{ company_id, company_name, company_logo, position, status }] }`.
 - **`POST /api/empleados/mias/:empresaId/aceptar`** (volunteer): compare-and-swap sobre el estado; la empresa recibe `company_joined` (`data: { empresa_id, user_id }`) una sola vez. Sin invitación: 404. → `{ employment }`.
-- **`DELETE /api/empleados/mias/:empresaId`** (volunteer): rechaza la invitación o deja de ser empleado. → `{ removed: true }` o 404.
+- **`DELETE /api/empleados/mias/:empresaId`** (volunteer): rechaza la invitación o deja de ser empleado. → `{ removed: true }` o 404. Le avisa a la empresa: `company_declined`, con el mail que escribió y sin decir quién es, o `company_left`, con el nombre.
+- Los avisos de sacar, rechazar y salir van con `data: { empresa_id }`, solo por la app, y una sola vez aunque el pedido llegue dos veces.
 
 ## Voluntarios (`routes/voluntarios.js`)
 

@@ -3,7 +3,7 @@
 // (el voluntariado, el perfil) necesita que el backend la mande en `data`: hoy la lista solo trae título y texto.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useChatOptional } from '../../lib/ChatContext';
-import { Award, Bell, Building2, CalendarCheck, CalendarClock, CalendarX, Check, Clock, Handshake, UserMinus, UserPlus, Users, X } from 'lucide-react';
+import { Award, Bell, Building2, CalendarCheck, CalendarClock, CalendarX, Check, Clock, FileText, Handshake, UserMinus, UserPlus, Users, X } from 'lucide-react';
 import { Link } from 'react-router';
 import { api, AppNotification } from '../../lib/api';
 import { parseBackendDate, timeAgo, userMessage } from '../../lib/format';
@@ -39,12 +39,20 @@ export const KIND: Record<string, { icon: typeof Bell; badge: string }> = {
   // §296: el equipo de la ONG.
   team_invite: { icon: Users, badge: 'bg-ink text-on-ink' },
   team_joined: { icon: Users, badge: 'bg-ink text-on-ink' },
+  team_role_changed: { icon: Users, badge: 'bg-ink text-on-ink' },
+  team_removed:  { icon: Users, badge: 'bg-ink-muted text-on-ink' },
+  team_declined: { icon: Users, badge: 'bg-ink-muted text-on-ink' },
+  team_left:     { icon: Users, badge: 'bg-ink-muted text-on-ink' },
   // §355: los empleados de la empresa.
   company_invite: { icon: Building2, badge: 'bg-ink text-on-ink' },
   company_joined: { icon: Building2, badge: 'bg-ink text-on-ink' },
+  company_removed:  { icon: Building2, badge: 'bg-ink-muted text-on-ink' },
+  company_declined: { icon: Building2, badge: 'bg-ink-muted text-on-ink' },
+  company_left:     { icon: Building2, badge: 'bg-ink-muted text-on-ink' },
   // §317: la validación de la ONG.
   ngo_validation_approved: { icon: Check, badge: 'bg-ink text-on-ink' },
   ngo_validation_rejected: { icon: X,     badge: 'bg-ink-muted text-on-ink' },
+  ngo_validation_requested: { icon: FileText, badge: 'bg-ink text-on-ink' },   // a los administradores
 };
 
 // "Hace cuánto": el timeAgo compartido (lib/format.ts), nunca `new Date(fecha)`: una fecha sin zona es UTC y la
@@ -56,6 +64,7 @@ export function notificationHref(n: Pick<AppNotification, 'type' | 'data'>, role
   const d = n.data ?? {};
   const id = (k: string) => (typeof d[k] === 'string' && d[k] ? encodeURIComponent(d[k] as string) : null);
   const project = id('project_id');
+  const pageOf = (base: string, key: string) => (id(key) ? `${base}/${id(key)}` : null);
   switch (n.type) {
     case 'new_enrollment':       // a la ONG: las postulaciones de ese voluntariado
     case 'enrollment_cancelled':
@@ -99,15 +108,27 @@ export function notificationHref(n: Pick<AppNotification, 'type' | 'data'>, role
       return project ? `/project/${project}` : null;
     case 'team_invite':   // al voluntario: "Equipos" en su perfil, donde la acepta
       return '/profile#equipos';
+    case 'team_removed':       // al voluntario: el perfil de la ONG, donde está "Mensaje"
+      return pageOf('/ngo', 'ngo_id');
+    case 'team_role_changed':  // al voluntario: el panel de esa ONG, con lo que ahora puede hacer
+      return pageOf('/equipo', 'ngo_id');
     case 'team_joined':   // al dueño: su equipo
+    case 'team_declined':
+    case 'team_left':
       return '/ngo/equipo';
     case 'company_invite':   // al voluntario: "Empresas" en su perfil, donde la acepta (§355)
       return '/profile#empresas';
+    case 'company_removed':  // al voluntario: el perfil de la empresa, donde está "Mensaje"
+      return pageOf('/company', 'empresa_id');
     case 'company_joined':   // a la empresa: sus empleados
+    case 'company_declined':
+    case 'company_left':
       return '/company/empleados';
     case 'ngo_validation_approved':   // a la ONG: su validación (§317); rechazada, con el motivo y "Volver a enviar"
     case 'ngo_validation_rejected':
       return '/ngo/validacion';
+    case 'ngo_validation_requested':  // a los administradores: hay documentación para revisar
+      return '/admin/validaciones';
     default:
       return null;
   }

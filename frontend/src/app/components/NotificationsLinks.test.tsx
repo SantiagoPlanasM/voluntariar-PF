@@ -70,11 +70,31 @@ describe('notificationHref', () => {
   });
 });
 
+describe('notificationHref: cambios en el equipo y en los empleados', () => {
+  it('si te sacaron, al perfil de la ONG o de la empresa (ahí está "Mensaje")', () => {
+    expect(notificationHref(n('team_removed', { ngo_id: 'n/1' }))).toBe('/ngo/n%2F1');
+    expect(notificationHref(n('company_removed', { empresa_id: 'c1' }))).toBe('/company/c1');
+  });
+  it('si te cambiaron el rol, al panel de esa ONG', () => {
+    expect(notificationHref(n('team_role_changed', { ngo_id: 'n1' }))).toBe('/equipo/n1');
+  });
+  it('si alguien rechazó o se fue, a la lista del equipo o de los empleados', () => {
+    for (const t of ['team_declined', 'team_left']) expect(notificationHref(n(t, { ngo_id: 'n1' }))).toBe('/ngo/equipo');
+    for (const t of ['company_declined', 'company_left']) expect(notificationHref(n(t, { empresa_id: 'c1' }))).toBe('/company/empleados');
+  });
+  it('sin el id, a ningún lado', () => {
+    for (const t of ['team_removed', 'team_role_changed', 'company_removed']) expect(notificationHref(n(t))).toBeNull();
+  });
+});
+
 // §317: la respuesta a la validación de la ONG lleva a su pantalla (aprobada o rechazada, con el motivo).
 describe('notificationHref: validación de la ONG', () => {
   it('aprobada o rechazada → /ngo/validacion', () => {
     expect(notificationHref(n('ngo_validation_approved', { ngo_id: 'n1' }))).toBe('/ngo/validacion');
     expect(notificationHref(n('ngo_validation_rejected', { ngo_id: 'n1' }))).toBe('/ngo/validacion');
+  });
+  it('a los administradores, que hay una para revisar → el panel de administración', () => {
+    expect(notificationHref(n('ngo_validation_requested', { ngo_id: 'n1' }))).toBe('/admin/validaciones');
   });
 });
 

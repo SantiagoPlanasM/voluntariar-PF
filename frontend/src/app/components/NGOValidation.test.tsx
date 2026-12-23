@@ -6,7 +6,9 @@
 //  - desactualizada (estaba validada y cambió el nombre o el CUIT): el mismo formulario, pero dice qué cambió y que hay que
 //    mandar la documentación de nuevo, no que la rechazaron;
 //  - el CUIT viene escrito con el del perfil (el backend pide que sean el mismo); si el perfil no tiene, con el de antes;
-//  - antes de mandar, los mismos chequeos que el backend (CUIT, personería, los dos PDF): con un error no sale nada;
+//  - antes de mandar, los mismos chequeos que el backend (CUIT, personería, los dos PDF): con un error no sale nada. Marca
+//    todo lo que falta junto, cada mensaje en su campo, y lleva el foco al primero;
+//  - cada PDF se elige con un botón, como el resto de la app, y el nombre del elegido queda a la vista;
 //  - el envío es multipart con cuit, legal_type, statute y registration (los nombres que lee routes/ngoValidacion.js);
 //    después queda "En revisión" con el aviso de los 5 días hábiles;
 //  - en revisión o validada: sin formulario, con los datos enviados y los PDF para ver (link que vence);
@@ -96,13 +98,56 @@ describe('<NGOValidationScreen />: sin pedido', () => {
     expect(submit).not.toHaveBeenCalled();
   });
 
-  test('muestra el nombre del archivo elegido', async () => {
+  const alerts = () => screen.getAllByRole('alert').map((a) => a.textContent);
+
+  test('sin completar nada: marca los cuatro juntos, cada uno en su campo, y lleva el foco al primero', async () => {
+    loads({ status: 'none' });
+    const submit = vi.spyOn(api.ngos.validation, 'submit').mockResolvedValue({ validation: sent('pending') });
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'Enviar para revisión' }));
+    const missing = ['Escribí el CUIT de la ONG', 'Elegí el tipo de personería', 'Falta el estatuto (PDF)', 'Falta la constancia de inscripción (PDF)'];
+    expect(alerts()).toEqual(missing);
+    expect(submit).not.toHaveBeenCalled();
+    const fields = [
+      screen.getByLabelText('CUIT'), screen.getByLabelText('Tipo de personería'),
+      screen.getByRole('button', { name: 'Elegir estatuto' }), screen.getByRole('button', { name: 'Elegir constancia' }),
+    ];
+    fields.forEach((field, i) => expect(field).toHaveAccessibleDescription(missing[i]));
+    expect(fields[0]).toHaveFocus();
+    expect(fields[0]).toBeInvalid();
+
+    // Al completar uno se va su aviso, y los demás siguen.
+    fireEvent.change(fields[0], { target: { value: '30-71234567-1' } });
+    expect(alerts()).toEqual(missing.slice(1));
+    expect(fields[0]).toBeValid();
+    fill({ registration: false });
+    expect(alerts()).toEqual(missing.slice(3));
+    fill();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar para revisión' }));
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+  });
+
+  test('si lo primero que falta es un PDF, el foco va a su botón', async () => {
     loads({ status: 'none' });
     mount();
     await screen.findByLabelText('CUIT');
+    fill({ registration: false });
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar para revisión' }));
+    expect(screen.getByRole('button', { name: 'Elegir constancia' })).toHaveFocus();
+  });
+
+  test('cada PDF se elige con un botón; el nombre del elegido queda a la vista y se puede cambiar', async () => {
+    loads({ status: 'none' });
+    mount();
+    const pick = await screen.findByRole('button', { name: 'Elegir estatuto' });
+    const opens = vi.spyOn(screen.getByLabelText('Estatuto (PDF)'), 'click');
+    fireEvent.click(pick);
+    expect(opens).toHaveBeenCalledTimes(1);
     fill();
     expect(screen.getByText('estatuto.pdf')).toBeInTheDocument();
-    expect(screen.getByText('constancia.pdf')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cambiar estatuto' })).toHaveAccessibleDescription('estatuto.pdf');
+    expect(screen.getByRole('button', { name: 'Cambiar constancia' })).toHaveAccessibleDescription('constancia.pdf');
   });
 
   test('envía multipart con cuit, legal_type, statute y registration; después queda "En revisión"', async () => {

@@ -44,6 +44,8 @@ const ownNgo = (userId) => db.get('SELECT id, nombre FROM ngos WHERE user_id=$1'
 const memberRow = (ngoId, id) => db.get(
   `SELECT ${MEMBER_COLS} FROM ngo_miembros m JOIN users u ON u.id = m.user_id WHERE m.ngo_id=$1 AND m.id=$2`,
   [ngoId, id]);
+// Cambiar el rol, sacar, rechazar y salir le avisan a la otra parte. El aviso sale de la fila que devuelve el mismo UPDATE o
+// DELETE: con dos pedidos juntos, uno solo la trae.
 // Los avisos no frenan la respuesta si fallan (como el resto de las notificaciones).
 const notify = (userId, type, title, body, data) => createNotification(userId, type, title, body, data).catch(() => {});
 
@@ -101,11 +103,17 @@ router.patch('/miembros/:id', requireAuth, requireRole('ngo'), async (req, res) 
     const rol = ROLE_TO_DB[req.body?.role];
     if (!rol) return res.status(400).json({ error: INVALID_ROLE });
     const ngo = await ownNgo(req.user.id);
-    const r = await db.run(
-      'UPDATE ngo_miembros SET rol=$1, updated_at=CURRENT_TIMESTAMP WHERE ngo_id=$2 AND id=$3',
-      [rol, ngo?.id, req.params.id]);
-    if (r.changes !== 1) return res.status(404).json({ error: NOT_MEMBER });
-    res.json({ member: fmtMember(await memberRow(ngo.id, req.params.id)) });
+    const [changed] = await db.all(
+      `UPDATE ngo_miembros SET rol=$1, updated_at=CURRENT_TIMESTAMP WHERE ngo_id=$2 AND id=$3 AND rol <> $1
+       RETURNING user_id, estado`, [rol, ngo?.id, req.params.id]);
+    const member = await memberRow(ngo?.id, req.params.id);
+    if (!member) return res.status(404).json({ error: NOT_MEMBER });
+    // Con la invitación sin aceptar no hace falta: la persona ve el rol de ahora al responderla.
+    if (changed?.estado === 'activo') {
+      await notify(changed.user_id, 'team_role_changed', `${ngo.nombre} cambió tu rol en el equipo`,
+        `Ahora tu rol es ${ROLE_LABEL[rol]}.`, { ngo_id: ngo.id });
+    }
+    res.json({ member: fmtMember(member) });
   } catch (err) {
     console.error('PATCH /equipo/miembros error:', err);
     res.status(500).json({ error: 'Error al cambiar el rol' });
@@ -116,8 +124,14 @@ router.patch('/miembros/:id', requireAuth, requireRole('ngo'), async (req, res) 
 router.delete('/miembros/:id', requireAuth, requireRole('ngo'), async (req, res) => {
   try {
     const ngo = await ownNgo(req.user.id);
-    const r = await db.run('DELETE FROM ngo_miembros WHERE ngo_id=$1 AND id=$2', [ngo?.id, req.params.id]);
-    if (r.changes !== 1) return res.status(404).json({ error: NOT_MEMBER });
+    const [removed] = await db.all(
+      'DELETE FROM ngo_miembros WHERE ngo_id=$1 AND id=$2 RETURNING user_id, estado', [ngo?.id, req.params.id]);
+    if (!removed) return res.status(404).json({ error: NOT_MEMBER });
+    // Cancelar una invitación no avisa: la persona no llegó a ser parte del equipo.
+    if (removed.estado === 'activo') {
+      await notify(removed.user_id, 'team_removed', `${ngo.nombre} te sacó de su equipo`,
+        'Ya no podés entrar a su panel.', { ngo_id: ngo.id });
+    }
     res.json({ removed: true });
   } catch (err) {
     console.error('DELETE /equipo/miembros error:', err);
@@ -165,8 +179,16 @@ router.post('/mias/:ngoId/aceptar', requireAuth, requireRole('volunteer'), async
 // ── Voluntario: DELETE /api/equipo/mias/:ngoId (rechaza la invitación o sale del equipo) ──
 router.delete('/mias/:ngoId', requireAuth, requireRole('volunteer'), async (req, res) => {
   try {
-    const r = await db.run('DELETE FROM ngo_miembros WHERE ngo_id=$1 AND user_id=$2', [req.params.ngoId, req.user.id]);
-    if (r.changes !== 1) return res.status(404).json({ error: 'No estás en el equipo de esa ONG' });
+    const { ngoId } = req.params;
+    const [left] = await db.all(
+      `DELETE FROM ngo_miembros m USING ngos n WHERE n.id = m.ngo_id AND m.ngo_id=$1 AND m.user_id=$2
+       RETURNING m.rol, m.estado, n.user_id AS owner_id`, [ngoId, req.user.id]);
+    if (!left) return res.status(404).json({ error: 'No estás en el equipo de esa ONG' });
+    // Quien rechaza va con el mail que escribió el dueño: su nombre se ve recién al aceptar (fmtMember).
+    const [type, title] = left.estado === 'activo'
+      ? ['team_left', `${req.user.name} salió de tu equipo`]
+      : ['team_declined', `${req.user.email} rechazó la invitación a tu equipo`];
+    await notify(left.owner_id, type, title, `Rol: ${ROLE_LABEL[left.rol]}.`, { ngo_id: ngoId });
     res.json({ removed: true });
   } catch (err) {
     console.error('DELETE /equipo/mias error:', err);

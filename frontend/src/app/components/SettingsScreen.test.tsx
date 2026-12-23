@@ -5,10 +5,12 @@
 //  - el CV solo para el voluntario; la cuenta de Mercado Pago solo para la ONG (link a /ngo/profile#mercadopago);
 //  - el tema: Automático / Claro / Oscuro; elegir uno lo aplica a <html data-theme> y lo recuerda (Automático lo olvida);
 //  - "Cerrar sesión" pregunta; si confirma, cierra y va a la portada; si no, nada;
-//  - "Borrar mi cuenta" y "Privacidad y términos" están acá (antes, en el medio de cada perfil).
+//  - "Borrar mi cuenta" y "Privacidad y términos" están acá (antes, en el medio de cada perfil);
+//  - el administrador ve cuántas ONG esperan revisión, en el renglón que lleva a su panel.
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
+import { api, AdminValidation } from '../../lib/api';
 import { UiProvider } from '../ui/UiProvider';
 
 const { auth, navigate } = vi.hoisted(() => ({
@@ -23,6 +25,7 @@ import { SettingsScreen } from './SettingsScreen';
 
 const as = (role: string) => { auth.user = { id: 'u1', name: 'María', email: 'm@x.com', role }; };
 const mount = () => render(<MemoryRouter><UiProvider><SettingsScreen /></UiProvider></MemoryRouter>);
+const list = vi.spyOn(api.admin.validations, 'list');
 
 beforeEach(() => {
   auth.user = null;
@@ -30,6 +33,7 @@ beforeEach(() => {
   auth.logout.mockReset();
   auth.openAuthModal.mockReset();
   navigate.mockReset();
+  list.mockReset().mockResolvedValue({ validations: [] });
   localStorage.clear();
   document.documentElement.removeAttribute('data-theme');
 });
@@ -111,9 +115,29 @@ describe('SettingsScreen', () => {
     const { unmount } = mount();
     expect(screen.queryByRole('link', { name: /Validaciones de ONG/ })).not.toBeInTheDocument();
     unmount();
+    expect(list).not.toHaveBeenCalled();
     auth.isAdmin = true;
     mount();
     expect(screen.getByRole('link', { name: /Validaciones de ONG/ })).toHaveAttribute('href', '/admin/validaciones');
+  });
+
+  test('admin: cuántas esperan revisión, en el mismo renglón; sin ninguna, o si no se pudo saber, solo el nombre', async () => {
+    as('volunteer');
+    auth.isAdmin = true;
+    const row = () => screen.getByRole('link', { name: /^Validaciones de ONG/ });
+    list.mockResolvedValueOnce({ validations: [{}, {}] as AdminValidation[] });
+    const two = mount();
+    await waitFor(() => expect(row()).toHaveAccessibleName('Validaciones de ONG · 2 en revisión'));
+    expect(list).toHaveBeenCalledWith(false);
+    two.unmount();
+    for (const answer of [() => Promise.resolve({ validations: [] }), () => Promise.reject(new Error('sin conexión'))]) {
+      list.mockImplementationOnce(answer);
+      const { unmount } = mount();
+      await act(async () => {});   // la respuesta ya llegó
+      expect(row()).toHaveAccessibleName('Validaciones de ONG');
+      unmount();
+    }
+    expect(list).toHaveBeenCalledTimes(3);
   });
 
   test('empresa: ni CV ni Mercado Pago', () => {

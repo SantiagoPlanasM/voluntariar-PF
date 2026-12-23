@@ -2,8 +2,10 @@
 // medio del perfil (CV, borrar cuenta) y de "Cerrar sesión", que estaba suelto en cada pantalla.
 // "En este dispositivo" (§365): instalar la app y las notificaciones push. Elegir qué avisos llegan necesitaría una
 // tabla de preferencias en el backend: mientras no exista, no se muestra.
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
+import { api } from '../../lib/api';
 import { useAuth } from '../../lib/AuthContext';
 import { useTheme, ThemeChoice } from '../../lib/useTheme';
 import { CvSection } from './CvSection';
@@ -26,6 +28,22 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
       <h2 className="px-1 text-xs font-semibold text-ink-soft">{title}</h2>
       <div className="rounded-xl bg-surface border border-hairline overflow-hidden">{children}</div>
     </section>
+  );
+}
+
+/** Al panel de administración, con cuántas ONG esperan revisión (si no se pudo saber, sin el número). */
+function AdminValidationsLink() {
+  const [pending, setPending] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    api.admin.validations.list(false).then(({ validations }) => { if (alive) setPending(validations.length); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+  return (
+    <Link to="/admin/validaciones" className="rounded-xl bg-surface border border-hairline min-h-[52px] px-4 flex items-center justify-between text-[15px] hover:bg-surface-soft">
+      <span>Validaciones de ONG{pending > 0 && ` · ${pending} en revisión`}</span>
+      <ChevronRight size={18} strokeWidth={1.75} className="text-ink-muted" aria-hidden="true" />
+    </Link>
   );
 }
 
@@ -81,11 +99,7 @@ export function SettingsScreen() {
           </Link>
         )}
         {/* §317: solo los mails de ADMIN_EMAILS (de cualquier rol). Cosmético: la API vuelve a controlarlo. */}
-        {isAdmin && (
-          <Link to="/admin/validaciones" className="rounded-xl bg-surface border border-hairline min-h-[52px] px-4 flex items-center justify-between text-[15px] hover:bg-surface-soft">
-            Validaciones de ONG (administración)<ChevronRight size={18} strokeWidth={1.75} className="text-ink-muted" aria-hidden="true" />
-          </Link>
-        )}
+        {isAdmin && <AdminValidationsLink />}
 
         <DeviceSection />
 
