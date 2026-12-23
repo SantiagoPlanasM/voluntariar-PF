@@ -101,6 +101,38 @@ function enrollmentRejectedEmail({ volunteerName, projectTitle, ngoName, appUrl 
   };
 }
 
+/** Se manda a quien ya estaba aceptado cuando la ONG cancela el voluntariado. */
+function projectCancelledEmail({ volunteerName, projectTitle, ngoName, appUrl }) {
+  return {
+    subject: `Se canceló "${projectTitle}"`,
+    html: wrapper(
+      'Se canceló un voluntariado',
+      `<p>Hola ${esc(volunteerName) || ''},</p>
+       <p><strong>${esc(ngoName)}</strong> canceló <strong>"${esc(projectTitle)}"</strong>, donde te habían aceptado:
+       ya no hace falta que vayas.</p>
+       <p>Si lo vuelve a activar, te avisamos.</p>`,
+      'Buscar otros voluntariados',
+      appUrl ? `${appUrl}/explore` : undefined
+    ),
+  };
+}
+
+/** Se manda a quien estaba aceptado cuando la ONG vuelve a activar un voluntariado que había cancelado. */
+function projectReactivatedEmail({ volunteerName, projectTitle, projectId, ngoName, appUrl }) {
+  return {
+    subject: `Vuelve "${projectTitle}"`,
+    html: wrapper(
+      'Volvió un voluntariado',
+      `<p>Hola ${esc(volunteerName) || ''},</p>
+       <p><strong>${esc(ngoName)}</strong> volvió a activar <strong>"${esc(projectTitle)}"</strong> y seguís teniendo tu
+       lugar.</p>
+       <p>Revisá cuándo y dónde es antes de ir. Si no podés, date de baja desde "Mis voluntariados".</p>`,
+      'Ver el voluntariado',
+      appUrl ? `${appUrl}/project/${projectId}` : undefined
+    ),
+  };
+}
+
 /** Se manda a la ONG cuando una empresa propone patrocinar uno de sus proyectos. */
 function sponsorProposalEmail({ ngoName, empresaName, projectTitle, projectId, appUrl }) {
   return {
@@ -205,6 +237,7 @@ function ngoValidationEmail({ ngoName, approved, reason, appUrl }) {
 
 module.exports = {
   newEnrollmentEmail, enrollmentApprovedEmail, enrollmentRejectedEmail, interviewScheduledEmail,
+  projectCancelledEmail, projectReactivatedEmail,
   sponsorProposalEmail, sponsorDecisionEmail, accountDeletionEmail, passwordResetEmail, passwordChangedEmail,
   ngoValidationEmail,
   esc, // lo reusa lib/email.js para el aviso del modo prueba

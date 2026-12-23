@@ -3,6 +3,7 @@ const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const {
   newEnrollmentEmail, enrollmentApprovedEmail, enrollmentRejectedEmail, passwordResetEmail, passwordChangedEmail,
+  projectCancelledEmail, projectReactivatedEmail,
 } = require('../../src/lib/emailTemplates');
 
 const ok = { ngoName: 'Sustentando', volunteerName: 'Juan Pérez', projectTitle: 'Reforestar el parque', projectId: 'proj-1', appUrl: 'http://localhost:5173' };
@@ -51,6 +52,33 @@ describe('enrollmentApprovedEmail / enrollmentRejectedEmail', () => {
     const malicious = { ...ok, volunteerName: '<script>x</script>' };
     assert.equal(enrollmentApprovedEmail(malicious).html.includes('<script>x</script>'), false);
     assert.equal(enrollmentRejectedEmail(malicious).html.includes('<script>x</script>'), false);
+  });
+});
+
+describe('projectCancelledEmail / projectReactivatedEmail', () => {
+  test('cancelado: dice qué, quién y que ya no hay que ir, y lleva a buscar otros', () => {
+    const { subject, html } = projectCancelledEmail(ok);
+    assert.equal(subject, 'Se canceló "Reforestar el parque"');
+    assert.match(html, /Hola Juan Pérez/);
+    assert.match(html, /Sustentando<\/strong> canceló/);
+    assert.match(html, /ya no hace falta que vayas/);
+    assert.match(html, /href="http:\/\/localhost:5173\/explore"/);
+  });
+
+  test('vuelto a activar: dice que sigue teniendo su lugar y lleva al voluntariado', () => {
+    const { subject, html } = projectReactivatedEmail(ok);
+    assert.equal(subject, 'Vuelve "Reforestar el parque"');
+    assert.match(html, /seguís teniendo tu\s+lugar/);
+    assert.match(html, /href="http:\/\/localhost:5173\/project\/proj-1"/);
+  });
+
+  test('SEGURIDAD — los dos escapan el nombre, el título y la ONG', () => {
+    const evil = '<img src=x onerror=alert(1)>';
+    for (const template of [projectCancelledEmail, projectReactivatedEmail]) {
+      const { html } = template({ ...ok, volunteerName: evil, projectTitle: evil, ngoName: evil });
+      assert.equal(html.includes('<img'), false);
+      assert.equal(html.split('&lt;img').length - 1, 3);
+    }
   });
 });
 

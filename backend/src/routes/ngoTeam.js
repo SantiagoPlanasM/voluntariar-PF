@@ -175,7 +175,8 @@ router.get('/:ngoId/panel', requireAuth, async (req, res) => {
     const ngo = await db.get('SELECT id, nombre, foto_perfil FROM ngos WHERE id=$1', [ngoId]);
     const projects = (await db.all(
       `SELECT p.id, p.titulo, p.status, p.cupos, p.cupos_ocupados, p.foto_perfil,
-              (SELECT COUNT(*) FROM enrollments e WHERE e.project_id = p.id AND e.status = 'pending') AS pending
+              (SELECT COUNT(*) FROM enrollments e
+                WHERE e.project_id = p.id AND e.status = 'pending' AND p.status <> 'cancelled') AS pending
        FROM projects p WHERE p.ngo_id=$1 ORDER BY p.created_at DESC, p.id`, [ngoId]
     )).map((p) => ({
       id: p.id, title: p.titulo, status: p.status, image: p.foto_perfil || null,

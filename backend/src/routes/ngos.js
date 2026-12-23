@@ -121,7 +121,8 @@ router.get('/', async (req, res) => {
 });
 
 // Las postulaciones pendientes de una ONG, con el contacto y la entrevista. La usan GET /me y el panel del equipo
-// (GET /api/equipo/:ngoId/panel, §294): una sola consulta para los dos.
+// (GET /api/equipo/:ngoId/panel, §294): una sola consulta para los dos. Sin las de un voluntariado cancelado: ahí no se
+// acepta a nadie, no hay nada que responder.
 async function pendingEnrollmentsOf(ngoId) {
   return (await db.all(
     `SELECT e.id, e.user_id, e.project_id, e.status, e.mensaje AS message, e.telefono AS phone, e.created_at,
@@ -131,7 +132,7 @@ async function pendingEnrollmentsOf(ngoId) {
      JOIN users u ON u.id = e.user_id
      JOIN projects p ON p.id = e.project_id
      ${INTERVIEW_JOIN}
-     WHERE p.ngo_id=$1 AND e.status='pending'
+     WHERE p.ngo_id=$1 AND e.status='pending' AND p.status <> 'cancelled'
      ORDER BY e.created_at DESC`,
     [ngoId]
   )).map(withInterview);
@@ -364,7 +365,7 @@ router.get('/:id/dashboard', requireAuth, requireRole('ngo'), async (req, res) =
        FROM enrollments e
        JOIN users u ON u.id = e.user_id
        JOIN projects p ON p.id = e.project_id
-       WHERE p.ngo_id=$1 AND e.status='pending'
+       WHERE p.ngo_id=$1 AND e.status='pending' AND p.status <> 'cancelled'
        ORDER BY e.created_at DESC`,
       [req.params.id]
     );

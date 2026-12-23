@@ -26,9 +26,17 @@ const RELEASE_SLOT_SQL = `UPDATE projects SET cupos_ocupados =
           CASE WHEN cupos_ocupados > 0 THEN cupos_ocupados - 1 ELSE 0 END
          WHERE id=$1`;
 
-// Se lanza DENTRO de una transacción para forzar el ROLLBACK cuando ya no quedan cupos
-// (un simple `return` haría COMMIT del cambio de estado de la inscripción).
+// Se lanzan DENTRO de una transacción para forzar el ROLLBACK cuando no se pudo tomar el cupo: ya no quedan, o el
+// voluntariado está cancelado (un simple `return` haría COMMIT del cambio de estado de la inscripción).
 class NoCapacityError extends Error {}
+class ProjectCancelledError extends Error {}
+
+// Con el voluntariado cancelado no se acepta gente ni se programan entrevistas: a quienes estaban anotados les avisamos que
+// no iba (lib/projectNotices). Rechazar, cargar horas y cancelar una entrevista, sí.
+const cancelledMessage = (what) => `Este voluntariado está cancelado. Para ${what}, volvé a activarlo.`;
+async function isProjectCancelled(q, projectId) {
+  return (await q.get('SELECT status FROM projects WHERE id=$1', [projectId]))?.status === 'cancelled';
+}
 
 const router = express.Router();
 
@@ -92,11 +100,14 @@ router.post('/', requireAuth, requireRole('volunteer'), async (req, res) => {
     );
     if (already) return res.status(409).json({ error: 'Ya estás inscripto en este proyecto' });
 
-    await db.run(
+    // Solo si el voluntariado SIGUE activo. FOR KEY SHARE espera a una edición en curso (el PUT toma la fila con FOR
+    // UPDATE): si lo estaban cancelando no entra, y si entra antes, la cancelación ya la ve y le avisa.
+    const ins = await db.run(
       `INSERT INTO enrollments (user_id, project_id, status, mensaje, telefono, rol_id)
-       VALUES ($1,$2,'pending',$3,$4,$5)`,
+       SELECT $1, p.id, 'pending', $3, $4, $5 FROM projects p WHERE p.id = $2 AND p.status = 'active' FOR KEY SHARE`,
       [req.user.id, project_id, message || null, phone.value, role?.id ?? null]
     );
+    if (ins.changes === 0) return res.status(404).json({ error: 'Proyecto no encontrado o inactivo' });
 
     const enrollment = await db.get(
       `SELECT id, user_id, project_id, status, mensaje AS message, telefono AS phone,
@@ -198,7 +209,8 @@ router.get('/project/:projectId', requireAuth, requireRole('ngo', 'volunteer'), 
 
 // ── GET /api/enrollments/pending-count ────────────────────────────────────
 // §336: el contador de "Postulaciones" de la barra lateral de la ONG. Solo el número de las `pending` de sus
-// voluntariados (las mismas que lista el Panel, `pendingEnrollmentsOf` en ngos.js), sin traer cada una.
+// voluntariados (las mismas que lista el Panel, `pendingEnrollmentsOf` en ngos.js), sin traer cada una. Las de un
+// voluntariado cancelado no cuentan: no hay nada que responder.
 // Es de la ONG de quien pregunta: no recibe ids, así que no hay nada ajeno que pedir.
 router.get('/pending-count', requireAuth, requireRole('ngo'), async (req, res) => {
   try {
@@ -207,7 +219,7 @@ router.get('/pending-count', requireAuth, requireRole('ngo'), async (req, res) =
        FROM enrollments e
        JOIN projects p ON p.id = e.project_id
        JOIN ngos n ON n.id = p.ngo_id
-       WHERE n.user_id = $1 AND e.status = 'pending'`,
+       WHERE n.user_id = $1 AND e.status = 'pending' AND p.status <> 'cancelled'`,
       [req.user.id]
     );
     res.json({ pending: Number(row?.n) || 0 });   // COUNT llega como string en Postgres
@@ -309,7 +321,7 @@ router.post('/bulk', requireAuth, requireRole('ngo', 'volunteer'), async (req, r
       if (outcome === 'applied') { changed.push(e); await notifyDecision(e, status); }
       results.push({ id, outcome });
     }
-    const summary = { applied: 0, unchanged: 0, full: 0, stale: 0, not_found: 0 };
+    const summary = { applied: 0, unchanged: 0, full: 0, cancelled: 0, stale: 0, not_found: 0 };
     for (const r of results) summary[r.outcome] += 1;
     res.json({ results, summary });
 
@@ -347,7 +359,8 @@ function fmtManaged(row) {
  * esto, dos requests concurrentes (doble click, reintento) leen el mismo estado y suman/restan el cupo dos veces — bug
  * propio de Postgres (pool de conexiones). Notificaciones y emails van DESPUÉS del COMMIT: son "best effort" y una query
  * fallida dentro de una transacción de Postgres la aborta entera.
- * @returns {'applied' | 'full' | 'stale' | RoleFullError} el error cuando el rol de la postulación está completo (§360).
+ * @returns {'applied' | 'full' | 'cancelled' | 'stale' | RoleFullError} 'cancelled': el voluntariado está cancelado y no se
+ *   acepta gente; el error, cuando el rol de la postulación está completo (§360).
  */
 async function applyDecision(enrollment, status) {
   const oldStatus = enrollment.status;
@@ -362,12 +375,16 @@ async function applyDecision(enrollment, status) {
       // Cupo condicional y atómico: solo suma si todavía queda lugar (invariante cupos_ocupados <= cupos, regla 20).
       // `cupos_ocupados` cuenta solo aprobadas, así que pueden acumularse pendientes por encima del tope. Sin
       // leer-y-después-escribir: en Postgres, dos aprobaciones simultáneas con un solo cupo libre se serializan sobre
-      // la fila del proyecto y la segunda ve 0 filas afectadas.
+      // la fila del proyecto y la segunda ve 0 filas afectadas. El mismo UPDATE decide si está cancelado: aceptar y
+      // cancelar a la vez también se serializan, y la cancelación les avisa a las que ya se aceptaron.
       const slot = await tx.run(
-        'UPDATE projects SET cupos_ocupados = cupos_ocupados + 1 WHERE id=$1 AND cupos_ocupados < cupos',
+        `UPDATE projects SET cupos_ocupados = cupos_ocupados + 1
+         WHERE id=$1 AND cupos_ocupados < cupos AND status <> 'cancelled'`,
         [enrollment.project_id]
       );
-      if (slot.changes === 0) throw new NoCapacityError(); // → ROLLBACK: la inscripción sigue como estaba
+      if (slot.changes === 0) {   // → ROLLBACK: la inscripción sigue como estaba
+        throw await isProjectCancelled(tx, enrollment.project_id) ? new ProjectCancelledError() : new NoCapacityError();
+      }
       // §360: y el rol, si tiene, también tiene que tener lugar. El UPDATE de arriba tomó la fila del proyecto: otra
       // aprobación del mismo rol espera y su conteo ve esta (lib/roleSlots.js).
       const fullRole = await roleOverflow(tx, enrollment.id);
@@ -383,6 +400,7 @@ async function applyDecision(enrollment, status) {
     return 'applied';
   }).catch((err) => {
     if (err instanceof NoCapacityError) return 'full';
+    if (err instanceof ProjectCancelledError) return 'cancelled';
     if (err instanceof RoleFullError) return err;   // PATCH muestra el nombre del rol; el lote lo cuenta como 'full'
     throw err;
   });
@@ -441,6 +459,7 @@ router.patch('/:id', requireAuth, requireRole('ngo', 'volunteer'), async (req, r
     if (outcome === 'full') {
       return res.status(409).json({ error: 'El proyecto no tiene cupos disponibles' });
     }
+    if (outcome === 'cancelled') return res.status(409).json({ error: cancelledMessage('aceptar gente') });
     if (outcome instanceof RoleFullError) return res.status(409).json({ error: outcome.message });   // §360
 
     if (outcome === 'stale') {
@@ -482,6 +501,8 @@ router.patch('/:id/role', requireAuth, requireRole('ngo', 'volunteer'), async (r
     }
     if (enrollment.status !== 'pending' && enrollment.status !== 'approved')
       return res.status(409).json({ error: 'Solo se puede cambiar el rol de una postulación pendiente o aprobada' });
+    if (await isProjectCancelled(db, enrollment.project_id))
+      return res.status(409).json({ error: cancelledMessage('cambiar el rol') });
 
     const outcome = await db.transaction(async (tx) => {
       const swap = await tx.run('UPDATE enrollments SET rol_id=$1, updated_at=CURRENT_TIMESTAMP WHERE id=$2 AND status=$3',
@@ -588,17 +609,23 @@ router.post('/:id/entrevista', requireAuth, requireRole('ngo', 'volunteer'), asy
     );
     if (!enrollment) return res.status(404).json({ error: 'Inscripción no encontrada o sin permiso' });
 
-    // Inserta solo si la postulación SIGUE pendiente (si la aprobaron entre la lectura y acá, no entra nada); el
-    // índice único parcial deja una sola programada aunque lleguen dos pedidos a la vez.
+    // Inserta solo si la postulación SIGUE pendiente (si la aprobaron entre la lectura y acá, no entra nada) y el
+    // voluntariado no se canceló (FOR KEY SHARE espera a una edición en curso, como al postularse); el índice único
+    // parcial deja una sola programada aunque lleguen dos pedidos a la vez.
     const id = crypto.randomUUID();
     const ins = await db.run(
       `INSERT INTO reuniones (id, enrollment_id, user_id, project_id, fecha, horario, link, lugar, nota)
        SELECT $1, e.id, e.user_id, e.project_id, $2, $3, $4, $5, $6
-       FROM enrollments e WHERE e.id = $7 AND e.status = 'pending'`,
+       FROM enrollments e JOIN projects p ON p.id = e.project_id
+       WHERE e.id = $7 AND e.status = 'pending' AND p.status <> 'cancelled'
+       FOR KEY SHARE OF p`,
       [id, value.date, value.time, value.link, value.place, value.note, enrollment.id]
     );
-    if (ins.changes === 0)
-      return res.status(409).json({ error: 'Solo se puede agendar una entrevista con la postulación pendiente' });
+    if (ins.changes === 0) {
+      const cancelled = await isProjectCancelled(db, enrollment.project_id);
+      return res.status(409).json({ error: cancelled ? cancelledMessage('programar una entrevista')
+        : 'Solo se puede agendar una entrevista con la postulación pendiente' });
+    }
     const interview = fmtInterview(await db.get('SELECT * FROM reuniones WHERE id=$1', [id]));
 
     const [y, m, d] = value.date.split('-');
@@ -639,15 +666,18 @@ router.patch('/:id/entrevista', requireAuth, requireRole('ngo', 'volunteer'), as
     // §295: el dueño o un coordinador activo de la ONG de esta postulación (lib/ngoAccess).
     const ngo = { id: await managedNgoOfEnrollment(req.user.id, req.params.id) };
     const current = await db.get(
-      `SELECT r.*, p.titulo, n.nombre AS ngo_name
-       FROM reuniones r
-       JOIN enrollments e ON e.id = r.enrollment_id
+      `SELECT r.*, p.titulo, p.status AS project_status, n.nombre AS ngo_name
+       FROM enrollments e
        JOIN projects p ON p.id = e.project_id
        JOIN ngos n ON n.id = p.ngo_id
-       WHERE r.enrollment_id = $1 AND r.estado = 'programada' AND p.ngo_id = $2`,
+       LEFT JOIN reuniones r ON r.enrollment_id = e.id AND r.estado = 'programada'
+       WHERE e.id = $1 AND p.ngo_id = $2`,
       [req.params.id, ngo?.id]
     );
-    if (!current) return res.status(404).json({ error: 'No hay una entrevista programada para esta postulación' });
+    // Cancelar el voluntariado canceló sus entrevistas: al querer cambiar una se dice eso, y no que no hay ninguna.
+    if (status === undefined && current?.project_status === 'cancelled')
+      return res.status(409).json({ error: cancelledMessage('cambiar la entrevista') });
+    if (!current?.id) return res.status(404).json({ error: 'No hay una entrevista programada para esta postulación' });
     if (status === 'done' && Date.parse(`${current.fecha}T${current.horario}:00-03:00`) > Date.now())
       return res.status(409).json({ error: 'La entrevista todavía no pasó' });
 

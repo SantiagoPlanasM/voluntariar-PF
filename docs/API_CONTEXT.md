@@ -223,6 +223,8 @@
 - **Roles (§360):** si vienen, reemplazan a los actuales y el total pasa a ser la suma de sus lugares. Ningún rol puede quedar con menos lugares que aprobados con ese rol → 400 "No podés bajar los lugares de "X" a N: ya hay M aprobados con ese rol." (ROLLBACK de todo). Las postulaciones de un rol que se sacó no se reescriben: se leen sin rol. Con roles guardados y sin `roles_needed` en el body, mandar `volunteers_needed` da 400 ("Con roles, el cupo total es la suma…"). `accepts_when_full`, si viene, `true` o `false`.
 - **Capacidad:** si `volunteers_needed` falta o es `null`, se conserva. No se puede bajar de los aprobados → 400 "No podés bajar la capacidad a N: ya hay M voluntarios aprobados.". La condición va en el propio `UPDATE` (`AND cupos_ocupados <= $n`).
 - **A la vez que otro cambio:** lee la fila con `FOR UPDATE` y arma y valida todo con ella tomada. Un cupo que se suma, una aprobación, una cancelación u otra edición no se pisan.
+- **Cancelar** (pasar a `cancelled` desde otro estado; pedirlo de nuevo no repite nada) cancela, en la misma transacción, sus entrevistas programadas. Después del COMMIT avisa a las personas con postulación `approved` o `pending` (`project_cancelled`, con `data: { project_id, ngo_id }` y un texto para cada caso) y manda un mail a las aprobadas, de a uno (`sendSpaced`) y sin que la respuesta los espere. Mientras está cancelado no se acepta gente ni se programan entrevistas (409).
+- **Volver a activar** (de `cancelled` a `active`) avisa a las que siguen aprobadas o pendientes (`project_reactivated`), con mail a las aprobadas. Las entrevistas no vuelven.
 - **Quién lo usa:** la edición (`CreateVoluntariado`, que manda solo lo que cambió) y el estado del panel (`{ status }` para finalizar, cancelar o volver a activar).
 - **200:** `{ project }` releído.
 - **Errores:** 400 · 404 si no existe o no es suyo.
@@ -276,7 +278,7 @@
 - **Body:** `{ project_id, message?, phone?, role_id? }`.
   - `role_id` (§360) es un rol del voluntariado; ausente o `null` = "Donde haga falta". Otro → 400 "Ese rol no es de este voluntariado".
   - `phone` es opcional: dígitos, espacios, guiones, paréntesis y un `+` inicial, con 6 a 15 dígitos y hasta 25 caracteres (`parsePhone`). Si no cumple → 400 "Teléfono inválido: …".
-- El proyecto tiene que estar `active` y con cupo, y el rol elegido con lugar (409 "El rol "X" está completo"). Si la ONG prendió `accepts_when_full`, no se mira ni el cupo ni el rol: la postulación queda pendiente y para aprobarla hace falta lugar.
+- El proyecto tiene que estar `active` y con cupo, y el rol elegido con lugar (409 "El rol "X" está completo"). Si la ONG prendió `accepts_when_full`, no se mira ni el cupo ni el rol: la postulación queda pendiente y para aprobarla hace falta lugar. El estado se vuelve a mirar en el `INSERT`: si lo cancelan en ese momento, 404.
 - Crea la postulación `pending`. Después avisa a la ONG en la app y por mail.
 - **201:** `{ enrollment, message }`.
 - **Errores:** 400 sin `project_id` · 404 "Proyecto no encontrado o inactivo" · 409 "El proyecto no tiene cupos disponibles" / "Ya estás inscripto en este proyecto" (también si llegan dos a la vez).
@@ -292,7 +294,7 @@
 - **Errores:** 403 "Sin permiso sobre este proyecto".
 
 ### `GET /api/enrollments/pending-count` — ngo
-- El contador de "Postulaciones" de la barra lateral. **200:** `{ pending }`: cuántas postulaciones `pending` tienen los voluntariados de la ONG de la sesión (las mismas que `pending_enrollments` de `GET /ngos/me`). Siempre número; una ONG sin perfil o sin pendientes da 0.
+- El contador de "Postulaciones" de la barra lateral. **200:** `{ pending }`: cuántas postulaciones `pending` tienen los voluntariados de la ONG de la sesión (las mismas que `pending_enrollments` de `GET /ngos/me`), sin las de los cancelados. Siempre número; una ONG sin perfil o sin pendientes da 0.
 - No recibe ids: no hay nada ajeno que pedir. Otro rol → 403. La coordinación del equipo no lo usa.
 
 ### `GET /api/enrollments/ngo[?ngo_id=]` — ngo dueña o coordinación
@@ -306,7 +308,7 @@
 ### `POST /api/enrollments/bulk` — ngo dueña o coordinación
 - **Body:** `{ ids: string[] (1 a 500, se ignoran los repetidos), status: 'approved'|'rejected' }` → 400 si no.
 - Las decide **en el orden recibido** (la pantalla manda de la más vieja a la más nueva), cada una con la misma transacción que `PATCH /:id` (`applyDecision`). Al llenarse un voluntariado, las que siguen quedan como estaban.
-- **200:** `{ results: [{ id, outcome }], summary }`. `outcome`: `applied` · `unchanged` (ya estaba así; sin aviso) · `full` (sin cupo, también sin lugar en su rol) · `stale` (cambió mientras tanto) · `not_found` (ajena o inexistente). `summary` cuenta cada uno.
+- **200:** `{ results: [{ id, outcome }], summary }`. `outcome`: `applied` · `unchanged` (ya estaba así; sin aviso) · `full` (sin cupo, también sin lugar en su rol) · `cancelled` (el voluntariado está cancelado; solo al aprobar) · `stale` (cambió mientras tanto) · `not_found` (ajena o inexistente). `summary` cuenta cada uno.
 - Si ninguna es gestionable → 404, sin cambiar nada.
 - Después de cada COMMIT, el aviso en la app. Los mails salen después de responder, de a uno y separados por `router.bulkEmailGapMs` (500 ms).
 
@@ -314,18 +316,18 @@
 - **Body:** `{ status: 'approved'|'rejected' }`.
 - **Transacción:**
   - Compare-and-swap del estado y ajuste de `cupos_ocupados`: +1 al aprobar y −1 (sin bajar de 0) al pasar de aprobada a rechazada.
-  - Aprobar exige `cupos_ocupados < cupos` en el `UPDATE`. Si no hay cupo, ROLLBACK y 409.
+  - Aprobar exige `cupos_ocupados < cupos` y `status <> 'cancelled'` en el mismo `UPDATE`. Si no se cumple, ROLLBACK y 409. En un voluntariado finalizado se puede (sirve para certificar a alguien que fue).
   - Si tiene rol (§360), después cuenta los aprobados del rol (`roleOverflow`); si se pasa, ROLLBACK y 409 "El rol "X" está completo".
   - Cancela la entrevista programada.
 - Pedir el estado que ya tiene responde 200 sin cambiar nada ni volver a avisar.
 - Después del COMMIT, aviso en la app y mail al voluntario.
 - **200:** `{ message }` ("Inscripción aprobada" o "Inscripción rechazada").
-- **Errores:** 409 "La inscripción cambió mientras la revisabas…" / "El proyecto no tiene cupos disponibles".
+- **Errores:** 409 "La inscripción cambió mientras la revisabas…" / "El proyecto no tiene cupos disponibles" / "Este voluntariado está cancelado. Para aceptar gente, volvé a activarlo.".
 
 ### `PATCH /api/enrollments/:id/role` — ngo dueña o coordinación (§360)
 - **Body:** `{ role_id }` (`null` = "Donde haga falta"; sin el campo → 400). Solo pendientes o aprobadas (409 si no).
 - Compare-and-swap sobre el estado leído. Si está aprobada y pasa a un rol, toma la fila del proyecto y cuenta: rol lleno → ROLLBACK y 409 "El rol "X" está completo".
-- **200:** `{ enrollment: { id, role_id, role_name } }` · 400 rol ajeno · 404 sin permiso · 409 si cambió mientras tanto.
+- **200:** `{ enrollment: { id, role_id, role_name } }` · 400 rol ajeno · 404 sin permiso · 409 si cambió mientras tanto o si el voluntariado está cancelado.
 
 ### `DELETE /api/enrollments/:id` — el voluntario
 - Si estaba aprobada, devuelve el cupo. Es una transacción con compare-and-swap: entre varias cancelaciones a la vez, una da 200 y las demás 404.
@@ -348,6 +350,7 @@
 - **Otros errores:**
   - 404 si la postulación no es de la ONG.
   - 409 "Solo se puede agendar una entrevista con la postulación pendiente".
+  - 409 "Este voluntariado está cancelado. Para programar una entrevista, volvé a activarlo."; al reprogramar, el equivalente. Cancelarla se puede.
   - 409 "Ya hay una entrevista programada para esta postulación": lo garantiza el índice único parcial.
 - Avisa en la app (`interview_scheduled`) y por mail.
 - **201:** `{ interview }`.
@@ -380,7 +383,7 @@
 
 ### `GET /api/ngos/me` — ngo
 - **200:** `{ ngo, projects, stats, pending_enrollments, funnel }`.
-  - `pending_enrollments`: con `volunteer_name`, `_email`, `_avatar`, `project_title` e `interview`.
+  - `pending_enrollments`: con `volunteer_name`, `_email`, `_avatar`, `project_title` e `interview`. Sin las de los voluntariados cancelados, acá, en `/:id/dashboard` y en el panel del equipo (tampoco en su `pending`).
   - `funnel`: `{ applications, interviewed, approved, with_hours, rejected }`. `interviewed` cuenta las postulaciones con una entrevista programada o realizada.
 
 ### `GET /api/ngos/:id` — público

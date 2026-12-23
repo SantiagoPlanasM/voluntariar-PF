@@ -12,6 +12,8 @@ const { verifiedSql } = require('../lib/ngoValidation');   // §317: la insignia
 const { SKILL_TO_ROLE, compatibleRoles, scoreProject, rankRecommendations } = require('../lib/recommender');
 const { roleSlots, managedProjects, MANAGED_PROJECT_COLS, ENROLLMENT_ROLE_COLS, ENROLLMENT_ROLE_JOIN } = require('../lib/roleSlots');
 const { projectAccess, canManageEnrollments } = require('../lib/ngoAccess');
+const { statusNotice, notifyPeople, emailsOf } = require('../lib/projectNotices');
+const { sendSpaced } = require('./enrollments');
 
 const router = express.Router();
 
@@ -938,12 +940,13 @@ async function saveEditedLists(tx, projectId, { roles, reqs, uses, category }) {
   if (uses) await saveMoneyUses(tx, projectId, uses);
 }
 
-// La edición entera, en UNA transacción (regla 21): si algo falla, no queda nada a medias.
-async function editProject(tx, projectId, ngoId, b) {
+// La edición entera, en UNA transacción (regla 21): si algo falla, no queda nada a medias. Devuelve a quién hay que
+// avisarle si con esto se canceló o se volvió a activar (lib/projectNotices); si no, null.
+async function editProject(tx, projectId, ngo, b) {
   // FOR UPDATE: la edición escribe todas las columnas, también las que no vienen. Con la fila tomada, "lo que ya estaba"
   // no puede cambiar en el medio: una aprobación, un cupo que se suma u otra edición esperan (o ya se ven acá). Toma
   // primero la fila del proyecto y después sus roles, igual que POST /:id/slots, para que no se traben entre sí.
-  const [project] = await tx.all('SELECT * FROM projects WHERE id=$1 AND ngo_id=$2 FOR UPDATE', [projectId, ngoId]);
+  const [project] = await tx.all('SELECT * FROM projects WHERE id=$1 AND ngo_id=$2 FOR UPDATE', [projectId, ngo?.id]);
   if (!project) throw new EditError('Proyecto no encontrado o sin permiso', 404);
 
   failIf(projectTextError(b));
@@ -970,18 +973,22 @@ async function editProject(tx, projectId, ngoId, b) {
   if (upd.changes === 0)
     throw new EditError(`No podés bajar la capacidad a ${next.cupos}: ya hay ${project.cupos_ocupados} voluntarios aprobados.`);
   await saveEditedLists(tx, projectId, { roles, ...lists });
+  return statusNotice(tx, { project: { id: projectId, title: next.titulo }, ngo, before: project.status, after: next.status });
 }
 
 router.put('/:id', requireAuth, requireRole('ngo'), async (req, res) => {
   try {
-    const ngo = await db.get('SELECT id FROM ngos WHERE user_id=$1', [req.user.id]);
-    await db.transaction((tx) => editProject(tx, req.params.id, ngo?.id, req.body || {}));
+    const ngo = await db.get('SELECT id, nombre AS name FROM ngos WHERE user_id=$1', [req.user.id]);
+    const notice = await db.transaction((tx) => editProject(tx, req.params.id, ngo, req.body || {}));
+    if (notice) await notifyPeople(notice);
 
     // La respuesta sale de la base (lo guardado), no del body.
     const updated = await db.get('SELECT * FROM projects WHERE id=$1', [req.params.id]);
     Object.assign(updated, await loadAssoc(db, req.params.id));
     updated.roles_detail = await roleSlots(db, req.params.id);
     res.json({ project: fmt(updated) });
+
+    if (notice) void sendSpaced(emailsOf(notice));   // de a uno y sin que la respuesta los espere; nunca rechaza
   } catch (err) {
     if (err instanceof EditError) return res.status(err.status).json({ error: err.message });
     console.error('PUT /projects error:', err);

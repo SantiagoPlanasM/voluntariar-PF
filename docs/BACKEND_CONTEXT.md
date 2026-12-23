@@ -60,6 +60,7 @@ validaciones; lo controla `test/unit/async-handlers.test.js`. Por lo mismo, el W
 | `ngoAccess.js` | Rol sobre una ONG: `owner` / `coordinador` / `comunicador` / `null`; `managedNgoOfEnrollment` |
 | `recommender.js` | Puntaje de `/projects/recommended`: 9 señales puras, `scoreProject`, `rankRecommendations` |
 | `projectAssoc.js` | `attachAssoc`: roles, requisitos y categoría de varios proyectos en 3 consultas |
+| `projectNotices.js` | A quién avisarle al cancelar un voluntariado o volver a activarlo: `statusNotice` (dentro de la transacción), `notifyPeople` y `emailsOf` (después) |
 | `inputs.js` | `checkText()`/`firstError()`: tipo, vacío y largo de textos libres |
 | `badWords.js` | `hasBadWord`: palabras completas, sin mayúsculas ni acentos; igual a `frontend/src/lib/badWords.ts` (lo controla un test) |
 | `errorHandler.js` | 400/413/415/403 con mensaje fijo en español; el resto, 500 genérico |

@@ -190,7 +190,7 @@ describe('Postulaciones de toda la ONG y decisión en lote (§319)', () => {
         { id: ids[2], outcome: 'applied' }, { id: ids[0], outcome: 'applied' },
         { id: ids[3], outcome: 'full' }, { id: ids[1], outcome: 'full' },
       ]);
-      assert.deepEqual(r.body.summary, { applied: 2, unchanged: 0, full: 2, stale: 0, not_found: 0 });
+      assert.deepEqual(r.body.summary, { applied: 2, unchanged: 0, full: 2, cancelled: 0, stale: 0, not_found: 0 });
       assert.deepEqual(await Promise.all(ids.map(statusOf)), ['approved', 'pending', 'approved', 'pending']);
       assert.equal(await occupied(p), 2);
       const notes = await db.all(`SELECT type FROM notifications WHERE type='enrollment_approved' AND CAST(data AS TEXT) LIKE $1`, [`%${p}%`]);
