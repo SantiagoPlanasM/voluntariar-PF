@@ -26,6 +26,7 @@ const { hasBadWord } = require('../lib/badWords');
 const { clampInt, checkText } = require('../lib/inputs');
 const { ngoAccess } = require('../lib/ngoAccess');   // miembros del equipo de la ONG (§295)
 const { verifiedSql } = require('../lib/ngoValidation');   // §354: la insignia del autor ONG
+const { displayNameSql } = require('../lib/accountName');
 
 const router = express.Router();
 
@@ -118,7 +119,7 @@ async function cleanupUploads(publicIds) {
 const POST_SELECT = `
   SELECT po.id, po.caption, po.created_at, po.user_id, po.project_id,
          -- §362: una cuenta ONG publica como la ONG (nombre y logo; sin logo, el avatar de la cuenta).
-         COALESCE(autor_ngo.nombre, u.name) AS author_name, COALESCE(NULLIF(autor_ngo.foto_perfil, ''), u.avatar) AS author_avatar, u.role AS author_role,
+         ${displayNameSql('u')} AS author_name, COALESCE(NULLIF(autor_ngo.foto_perfil, ''), u.avatar) AS author_avatar, u.role AS author_role,
          ${verifiedSql('(SELECT an.id FROM ngos an WHERE an.user_id = po.user_id)')} AS author_verified,
          p.titulo AS project_title, n.user_id AS owner_user_id,
          (SELECT COUNT(*) FROM post_likes pl WHERE pl.post_id = po.id) AS likes_count

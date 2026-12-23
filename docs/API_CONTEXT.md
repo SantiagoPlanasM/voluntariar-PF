@@ -250,7 +250,7 @@
 
 ### `POST /api/projects/:id/comments` — cualquiera
 - **Body:** `{ comment }`: texto ≤ 1000 y, recortado, de al menos 3 caracteres ("Comentario muy corto"). Pasa por `hasBadWord` (400).
-- **201:** `{ comment }` con `user_name`, `user_avatar` e `is_participant` (1/0). En `api.ts` se tipa `AppComment`, no `Comment`.
+- **201:** `{ comment }` con `user_name` (de una ONG o una empresa, el de su perfil), `user_avatar` e `is_participant` (1/0). En `api.ts` se tipa `AppComment`, no `Comment`.
 - **Errores:** 400 · 404 si el proyecto no existe · 429 pasados 30 comentarios en 10 minutos por cuenta.
 
 ### `POST /api/projects/:id/ratings` — con inscripción aprobada
@@ -396,14 +396,15 @@
 - **200:** `{ ngo, projects }`, con proyectos de todos los estados · 404.
 
 ### `PUT /api/ngos/me` — ngo
-- **Body:** `{ name? (2–100), description? (≤ 2000), mission? (≤ 1000), location? (≤ 150), logo?, cover_image? (≤ 1000), alias? (≤ 50), founded? (≤ 20), category? (≤ 60), cuit?, transparency_url? }`, parcial.
+- **Body:** `{ name? (2–100), description? (≤ 2000), mission? (≤ 1000), location? (≤ 150), logo?, cover_image? (≤ 1000), alias? (≤ 50), founded? (≤ 20), category? (≤ 60), cuit?, transparency_url?, accept_badge_loss? }`, parcial.
   - `category` es el nombre de una categoría: si no existe, se ignora.
   - `cuit` tiene 11 dígitos y dígito verificador de AFIP, y se guarda `XX-XXXXXXXX-X`.
   - `transparency_url` es `https://`, ≤ 500.
   - `''` o `null` los borra.
 - **Efecto:** los datos y la categoría se guardan juntos, en una transacción que toma la fila: dos guardados a la vez van uno después del otro. `PUT /api/empresas/me` hace lo mismo.
+- **Si está validada** (`dropBadgeIfChanged`): la insignia vale para el nombre y el CUIT que se revisaron. Otro nombre (sin contar los espacios de los bordes) o un CUIT distinto del revisado → 409 `{ error, code: 'badge_loss' }` y no guarda nada. Con `accept_badge_loss: true`, guarda y la validación pasa a `outdated`, en la misma transacción. Vaciar el CUIT, poner el revisado o cambiar cualquier otro dato (también el logo) no la saca.
 - **200:** `{ ngo }`.
-- **Errores:** 400 · 409 "El alias ya está en uso" · 404.
+- **Errores:** 400 · 409 "El alias ya está en uso" o `badge_loss` · 404.
 
 ### `GET /api/ngos/:id/projects` — público
 - **Query:** `status?`. **200:** `{ projects }`. Ninguna pantalla lo usa.
@@ -417,20 +418,20 @@
 
 ## Validación de la ONG (`routes/ngoValidacion.js`, `routes/admin.js`, `lib/ngoValidation.js`)
 
-Una por ONG (tabla `ngo_validaciones`). Estados en la API: `none` (sin pedido) · `pending` · `approved` · `rejected`. Personería: `civil_association`, `foundation`, `cooperative`, `mutual`, `other`. La forma (`fmtValidation`): `{ status, cuit, legal_type, reason, submitted_at, reviewed_at }`, o `{ status: 'none' }`. Nunca devuelve los ids de los PDF.
+Una por ONG (tabla `ngo_validaciones`). Estados en la API: `none` (sin pedido) · `pending` · `approved` · `rejected` · `outdated` (estaba validada y cambió el nombre o el CUIT, `PUT /ngos/me`; en `reason`, qué cambió). Personería: `civil_association`, `foundation`, `cooperative`, `mutual`, `other`. La forma (`fmtValidation`): `{ status, cuit, legal_type, reason, submitted_at, reviewed_at }`, o `{ status: 'none' }`. Nunca devuelve los ids de los PDF.
 
 ### `/api/ngos/me/validacion` — ngo
-- **`GET /`:** `{ validation }` · 404 sin perfil de ONG.
-- **`POST /`** (multipart, regla 24): `cuit` (con dígito verificador, como `PUT /ngos/me`), `legal_type`, `statute` y `registration` (PDF por cabecera, ≤ 5 MB cada uno). **201:** `{ validation }` en `pending`.
-  - Se puede sin pedido o después de un rechazo (compare-and-swap sobre `rechazada`; los PDF viejos se borran después).
+- **`GET /`:** `{ validation, profile_cuit }` (el CUIT del perfil, o null) · 404 sin perfil de ONG.
+- **`POST /`** (multipart, regla 24): `cuit` (con dígito verificador, como `PUT /ngos/me`; si el perfil tiene uno, tiene que ser el mismo), `legal_type`, `statute` y `registration` (PDF por cabecera, ≤ 5 MB cada uno). **201:** `{ validation }` en `pending`.
+  - Se puede sin pedido, rechazada u `outdated` (compare-and-swap sobre `rechazada`; los PDF viejos se borran después).
   - **Errores:** 400 (dato o PDF; mensaje en castellano) · 409 en revisión o ya validada · 413 · 429 pasados 10 envíos por hora · 502 si falla Cloudinary (borra lo subido) · 503 sin Cloudinary.
 - **`GET /documento/:tipo`** (`statute` | `registration`): `{ url, expires_at }`, link firmado · 404.
 
 ### `/api/admin/validaciones` — mail en `ADMIN_EMAILS` y sesión con Google (si no, 403)
 - 403 `Para administrar, entrá con Google` si el mail está en la lista pero se entró con contraseña (el registro con contraseña no verifica el mail); si no, 403 `Solo para administradores`.
-- **`GET /`:** `{ validations }` en revisión, de la más vieja a la más nueva; `?status=all`, todas. Cada una: la forma de arriba con `id, ngo_id, ngo_name`.
+- **`GET /`:** `{ validations }` en revisión, de la más vieja a la más nueva; `?status=all`, todas. Cada una: la forma de arriba con `id, ngo_id, ngo_name, profile_cuit` (`cuit` es el que mandó; `profile_cuit`, el que tiene en el perfil).
 - **`GET /:id/documento/:tipo`:** link firmado, como el de la ONG.
-- **`POST /:id/aprobar`** `{ submitted_at }` · **`POST /:id/rechazar`** `{ submitted_at, reason }` (motivo de 10 a 500): `{ validation }`. `submitted_at` es el envío que se vio, como vino en la lista; sin él, 400 "Recargá la página…". Compare-and-swap sobre `en_revision` y ese envío → 409 si ya se decidió ("Esa validación ya no está en revisión") o si la ONG volvió a enviar ("La ONG volvió a enviar los documentos. Revisá los nuevos antes de decidir."). Después, aviso `ngo_validation_approved`/`_rejected` (`data: { ngo_id }`) y email a la ONG.
+- **`POST /:id/aprobar`** `{ submitted_at, ngo_name }` · **`POST /:id/rechazar`** `{ submitted_at, reason }` (motivo de 10 a 500): `{ validation }`. `submitted_at` y `ngo_name` son el envío y el nombre que se vieron, como vinieron en la lista; sin ellos, 400 "Recargá la página…". Compare-and-swap sobre `en_revision` y ese envío → 409 si ya se decidió ("Esa validación ya no está en revisión") o si la ONG volvió a enviar ("La ONG volvió a enviar los documentos. Revisá los nuevos antes de decidir."). Para aprobar, además, el nombre tiene que seguir siendo ese y el CUIT del perfil, el del pedido o ninguno; si no, 409 "La ONG cambió sus datos mientras la revisabas. Actualizá la lista.". Toma primero la fila de la ONG, como `PUT /ngos/me`: un cambio de nombre y una aprobación a la vez van uno después del otro. Después, aviso `ngo_validation_approved`/`_rejected` (`data: { ngo_id }`) y email a la ONG.
 
 ## Empresas (`routes/empresas.js`)
 
@@ -468,7 +469,7 @@ Una por ONG (tabla `ngo_validaciones`). Estados en la API: `none` (sin pedido) �
 - **Quién:** solo las dos partes. Para cualquier otro, 404 "Acuerdo no encontrado".
 - **Forma:** `agreement = { company_id, project_id, company_name, ngo_name, project_title, status, version, first_version, message, my_side, accepted: { company, ngo }, accepted_versions: { company, ngo }, accepted_at: { company, ngo }, points[], messages[] }`.
   - `points[] = { id, side, type, detail, amount, created_at, updated_at, created_by_name, edited_by_name, edited_at }`, con `type` igual a `money`, `supplies`, `volunteers`, `outreach` u `other`.
-  - §324: `created_by_name` es quién lo agregó; `edited_by_name`/`edited_at`, quién y cuándo lo editó por última vez (null si nadie lo editó desde §324). Los nombres son null si la cuenta ya no existe.
+  - §324: `created_by_name` es quién lo agregó; `edited_by_name`/`edited_at`, quién y cuándo lo editó por última vez (null si nadie lo editó desde §324). Los nombres, también los del historial, son los del perfil de cada parte; null si la cuenta ya no existe.
   - `first_version`: en qué versión arrancó esta propuesta (1, o la que sigue a la última que la empresa retiró).
   - `accepted_versions.*`: la última versión que aceptó cada parte (null si ninguna); `accepted_at.*`: cuándo aceptó la vigente (null si no la aceptó).
   - `amount` va solo en `money` (de 0,01 a 1.000.000.000) y es privado.
@@ -594,7 +595,7 @@ Solo cuentan los activos. Editar voluntariados, KPIs, Mercado Pago, patrocinios 
 
 ## Mensajes y WebSocket
 
-- **`GET /conversations`** → `{ conversations: [{ user: { id, name, avatar, role }, last_message, last_at, last_from_me, unread }] }`. `user` (y `other` del hilo) sale de `fmtChatUser`, una lista blanca; si es una ONG suma `verified`. De la más nueva a la más vieja. Lo resume la base: una fila por conversación, no los mensajes. Si dos mensajes empatan en la hora, el último es el de id más alto, como en el hilo.
+- **`GET /conversations`** → `{ conversations: [{ user: { id, name, avatar, role }, last_message, last_at, last_from_me, unread }] }`. `user` (y `other` del hilo) sale de `fmtChatUser`, una lista blanca; si es una ONG suma `verified`. `name` (y `sender_name` de un mensaje nuevo) es el nombre del perfil si la cuenta es de una ONG o de una empresa, y el de la cuenta si es una persona (`displayNameSql`). De la más nueva a la más vieja. Lo resume la base: una fila por conversación, no los mensajes. Si dos mensajes empatan en la hora, el último es el de id más alto, como en el hilo.
 - **`GET /thread/:userId`** → `{ messages: [{ id, sender_id, receiver_id, body, read, created_at }], other }`. Trae los **últimos 300** en orden cronológico, sin paginar · 404.
 - **`POST /`** `{ to, body }`:
   - `body` no vacío, ≤ 2000. No se puede uno mandar a sí mismo y el destinatario tiene que existir.

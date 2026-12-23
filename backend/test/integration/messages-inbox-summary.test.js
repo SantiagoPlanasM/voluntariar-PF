@@ -72,7 +72,9 @@ describe('GET /api/messages/conversations: el resumen de la base', () => {
     await db.run(`INSERT INTO messages (sender_id, receiver_id, body) VALUES ('borrada', $1, 'me voy'), ($1, 'borrada', 'chau')`, [MARIA]);
     await db.run(`DELETE FROM users WHERE id = 'borrada'`);
     messages = await db.all('SELECT id, sender_id, receiver_id, body, read, created_at FROM messages');
-    users = await db.all('SELECT id, name, avatar, role FROM users');
+    // Una organización sale con el nombre de su perfil (lib/accountName.js).
+    users = await db.all(`SELECT u.id, COALESCE(n.nombre, c.nombre, u.name) AS name, u.avatar, u.role
+      FROM users u LEFT JOIN ngos n ON n.user_id = u.id LEFT JOIN empresas c ON c.user_id = u.id`);
     for (const [id, email] of Object.entries(EMAILS)) {
       const r = await fetch(`${server.baseUrl}/api/auth/login`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: 'Password1' }),

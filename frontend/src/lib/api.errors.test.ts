@@ -66,6 +66,14 @@ describe('req() / upload(): errores con status y sin mensajes técnicos', () => 
     expect(e.message).toBe('Token inválido o expirado');
   });
 
+  test('si el backend manda `code`, llega en el error: distingue dos respuestas con el mismo status', async () => {
+    fetchMock.mockImplementation(() => jsonResponse({ error: 'Perdés la insignia', code: 'badge_loss' }, 409));
+    const e = (await caught(api.ngos.update({ name: 'Otra' }))) as ApiError;
+    expect([e.status, e.message, e.code]).toEqual([409, 'Perdés la insignia', 'badge_loss']);
+    fetchMock.mockImplementation(() => jsonResponse({ error: 'El alias ya está en uso' }, 409));
+    expect(((await caught(api.ngos.update({ name: 'Otra' }))) as ApiError).code).toBeUndefined();
+  });
+
   test('200 con un cuerpo que no es JSON → ApiError, no un SyntaxError', async () => {
     fetchMock.mockImplementation(() => htmlResponse(200));
     const e = (await caught(api.projects.list())) as ApiError;

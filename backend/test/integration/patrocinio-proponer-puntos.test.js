@@ -79,7 +79,7 @@ describe('Proponer un patrocinio con puntos', () => {
       ['company', 'supplies', 'Bolsas', null],
     ]);
     for (const p of a.points) {
-      assert.equal(p.created_by_name, 'Admin TechCorp');
+      assert.equal(p.created_by_name, 'TechCorp');
       assert.equal(p.edited_by_name, null);
     }
 
@@ -92,14 +92,14 @@ describe('Proponer un patrocinio con puntos', () => {
     assert.equal(h.length, 1);
     assert.equal(h[0].version, 1);
     assert.equal(h[0].side, 'company');
-    assert.equal(h[0].author_name, 'Admin TechCorp');
+    assert.equal(h[0].author_name, 'TechCorp');
     assert.ok(h[0].created_at);
     assert.deepEqual(h[0].changes.map((c) => [c.action, c.side, c.before, c.after.detail]), [
       ['add', 'company', null, 'Plantines'], ['add', 'company', null, 'Bolsas'], ['add', 'company', null, 'Redes'],
     ], 'en el orden en que se mandaron');
     assert.deepEqual(h[0].changes[0].after, { type: 'money', detail: 'Plantines', amount: 450000 });
     assert.deepEqual(h[0].changes.map((c) => c.point_id).sort(), a.points.map((p) => p.id).sort());
-    assert.deepEqual(h[0].accepted_by.map((x) => [x.side, x.author_name]), [['company', 'Admin TechCorp']]);
+    assert.deepEqual(h[0].accepted_by.map((x) => [x.side, x.author_name]), [['company', 'TechCorp']]);
   });
 
   test('el orden del historial se mantiene con 15 puntos', async () => {

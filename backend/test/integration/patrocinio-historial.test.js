@@ -72,8 +72,8 @@ describe('Acuerdo de patrocinio: quién cambió qué', () => {
     const ngoPoint = r.body.agreement.points.find((p) => p.side === 'ngo');
     let a = await ver(url);
     const money = a.points.find((p) => p.side === 'company');
-    assert.equal(money.created_by_name, 'Admin TechCorp');
-    assert.equal(ngoPoint.created_by_name, 'Admin Sustentando');
+    assert.equal(money.created_by_name, 'TechCorp');
+    assert.equal(ngoPoint.created_by_name, 'Sustentando');
     assert.equal(money.edited_by_name, null);
     assert.equal(money.edited_at, null);
 
@@ -81,7 +81,7 @@ describe('Acuerdo de patrocinio: quién cambió qué', () => {
     assert.equal(e.status, 200, JSON.stringify(e.body));
     a = await ver(url);
     const edited = a.points.find((p) => p.id === ngoPoint.id);
-    assert.equal(edited.edited_by_name, 'Admin Sustentando');
+    assert.equal(edited.edited_by_name, 'Sustentando');
     assert.ok(edited.edited_at, 'editado: con fecha');
     assert.equal(a.points.find((p) => p.id === money.id).edited_by_name, null, 'el otro sigue sin editar');
   });
@@ -109,7 +109,7 @@ describe('Acuerdo de patrocinio: quién cambió qué', () => {
 
     for (const x of [agrega, edita, quita]) {
       assert.equal(x.side, 'company');
-      assert.equal(x.author_name, 'Admin TechCorp');
+      assert.equal(x.author_name, 'TechCorp');
       assert.ok(x.created_at, `v${x.version} con fecha`);
     }
     // La versión 1 es la propuesta: sin cambios de puntos, aceptada por la empresa; su fecha es la de la aceptación.
@@ -160,7 +160,7 @@ describe('Acuerdo de patrocinio: quién cambió qué', () => {
     assert.deepEqual(v2.accepted_by.map((x) => x.side).sort(), ['company', 'ngo']);
     for (const x of v2.accepted_by) {
       assert.ok(x.accepted_at);
-      assert.equal(x.author_name, x.side === 'company' ? 'Admin TechCorp' : 'Admin Sustentando');
+      assert.equal(x.author_name, x.side === 'company' ? 'TechCorp' : 'Sustentando');
     }
     assert.deepEqual(v.find((x) => x.version === 1).accepted_by.map((x) => x.side), ['company']);
   });

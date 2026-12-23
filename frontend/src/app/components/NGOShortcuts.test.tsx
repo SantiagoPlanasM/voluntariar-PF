@@ -12,7 +12,7 @@ import { NGOShortcuts } from './NGOShortcuts';
 beforeEach(() => {
   vi.restoreAllMocks();
   vi.spyOn(api.team, 'members').mockResolvedValue({ members: [] });
-  vi.spyOn(api.ngos.validation, 'get').mockResolvedValue({ validation: { status: 'none' } });
+  vi.spyOn(api.ngos.validation, 'get').mockResolvedValue({ validation: { status: 'none' }, profile_cuit: null });
 });
 
 // §319: la pantalla de postulaciones, primero en los accesos (aunque no haya pendientes: también son las aprobadas).

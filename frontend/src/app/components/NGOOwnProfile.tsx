@@ -1,16 +1,16 @@
 // Perfil propio de la ONG (DESIGN.md → Perfiles): la misma estructura que el de un voluntario (identidad arriba,
 // contenido abajo). "Cerrar sesión" y "Borrar la cuenta" están en Configuración; la cuenta de Mercado Pago queda acá
 // (el aviso del panel lleva a #mercadopago).
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Menu, Save } from 'lucide-react';
 import { useNavigate, Link } from 'react-router';
-import { api, NGO, Project } from '../../lib/api';
+import { api, ApiError, NGO, Project } from '../../lib/api';
 import { ProfilePhotoPicker } from './ProfilePhotoPicker';
 import { MercadoPagoAccountSection } from './MercadoPagoAccount';
 import { MomentsFeed } from './MomentsFeed';
 import { ProfileHeader, ProfileTabs } from '../ui/ProfileHeader';
 import { Button } from '../ui/Button';
-import { useToast } from '../ui/UiProvider';
+import { useConfirm, useToast } from '../ui/UiProvider';
 import { VolunteeringTile } from '../volunteering/VolunteeringTile';
 import { NGOTransparency } from './NGOTransparency';
 import { PROFILE_FIELD } from '../ui/fieldStyles';
@@ -20,6 +20,8 @@ const CATEGORIES = ['Medio Ambiente','Educación','Salud','Animales','Alimentaci
 export function NGOOwnProfile() {
   const navigate   = useNavigate();
   const toast      = useToast();
+  const confirm    = useConfirm();
+  const saveButton = useRef<HTMLButtonElement>(null);
   const [ngo, setNgo]         = useState<NGO | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
@@ -42,12 +44,32 @@ export function NGOOwnProfile() {
     finally { setLoading(false); }
   };
 
+  /** Manda el perfil. Devuelve la pregunta del servidor si así la ONG perdería la insignia: en ese caso no guardó nada. */
+  const save = async (body: Parameters<typeof api.ngos.update>[0]): Promise<string | null> => {
+    setSaving(true); setSaveErr('');
+    try {
+      await api.ngos.update(body);
+      setEditing(false); void load();
+      if (body.accept_badge_loss) {
+        toast('Guardado. Para recuperar la insignia, volvé a enviar la documentación.',
+          { actionLabel: 'Enviarla', onAction: () => navigate('/ngo/validacion') });
+      }
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'badge_loss') return e.message;
+      setSaveErr((e as Error).message);
+    } finally { setSaving(false); }
+    return null;
+  };
+
   const handleSave = async () => {
     if (!form.name.trim()) { setSaveErr('El nombre es obligatorio'); return; }
-    setSaving(true); setSaveErr('');
-    try { await api.ngos.update(form); setEditing(false); void load(); }
-    catch (e: any) { setSaveErr(e.message); }
-    finally { setSaving(false); }
+    const question = await save(form);
+    if (!question) return;
+    if (await confirm({ title: '¿Guardar y perder la insignia?', body: question, confirmLabel: 'Guardar igual', danger: true })) {
+      await save({ ...form, accept_badge_loss: true });
+    } else {
+      saveButton.current?.focus();   // se deshabilitó mientras guardaba: el foco ya no estaba ahí para volver
+    }
   };
 
   const handleShare = async () => {
@@ -149,7 +171,7 @@ export function NGOOwnProfile() {
 
               {saveErr && <p role="alert" className="text-[13px] font-medium text-critical">{saveErr}</p>}
 
-              <Button variant="primary" onClick={handleSave} busy={saving} busyLabel="Guardando…" className="!h-12">
+              <Button ref={saveButton} variant="primary" onClick={handleSave} busy={saving} busyLabel="Guardando…" className="!h-12">
                 <Save size={18} strokeWidth={1.75} aria-hidden="true" />Guardar cambios
               </Button>
             </div>

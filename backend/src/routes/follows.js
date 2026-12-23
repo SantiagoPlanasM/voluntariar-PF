@@ -9,6 +9,7 @@ const { fmt: fmtProject, RATINGS_SELECT } = require('./projects');
 const { fmtNgo } = require('./ngos');
 const { notify } = require('../lib/notify');
 const { verifiedSql } = require('../lib/ngoValidation');   // T12 (§347): la insignia de la ONG
+const { displayNameSql } = require('../lib/accountName');
 const { acceptsDonationsSql } = require('../lib/sellerAccounts');
 
 const router = express.Router();
@@ -296,7 +297,7 @@ router.get('/feed', requireAuth, requireRole('volunteer'), async (req, res) => {
         // iba a /volunteer/undefined (REVISION A2).
         db.all(
           `SELECT c.id, c.project_id, c.user_id, c.comment, c.created_at,
-                  u.name AS user_name, u.avatar AS user_avatar,
+                  ${displayNameSql('u')} AS user_name, u.avatar AS user_avatar,
                   CASE WHEN e.id IS NOT NULL THEN 1 ELSE 0 END AS is_participant
            FROM comments c
            JOIN users u ON u.id = c.user_id

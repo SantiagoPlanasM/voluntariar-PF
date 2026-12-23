@@ -16,7 +16,7 @@ export const LEGAL_TYPE_OPTIONS: { value: LegalType; label: string }[] = [
 export const legalTypeLabel = (t: LegalType) => LEGAL_TYPE_OPTIONS.find((o) => o.value === t)?.label ?? t;
 
 export const STATUS_LABEL: Record<NgoValidationStatus, string> = {
-  none: 'Sin validar', pending: 'En revisión', approved: 'Validada', rejected: 'Rechazada',
+  none: 'Sin validar', pending: 'En revisión', approved: 'Validada', rejected: 'Rechazada', outdated: 'Desactualizada',
 };
 
 const DOC_LABEL: Record<ValidationDoc, string> = { statute: 'El estatuto', registration: 'La constancia de inscripción' };

@@ -56,11 +56,15 @@ async function requireAdmin(req, res, next) {
   }
 }
 
+/** Un admin siempre deja la fecha: 'rechazada' sin ella no es un rechazo, es una ONG que estaba validada y cambió un dato
+ *  (dropBadgeIfChanged). */
+const lostBadge = (v) => v.estado === 'rechazada' && !v.revisado_at;
+
 /** La validación como la ve la API (sin los ids de los archivos). */
 function fmtValidation(v) {
   if (!v) return { status: 'none' };
   return {
-    status: STATUS_EN[v.estado] ?? v.estado,
+    status: lostBadge(v) ? 'outdated' : STATUS_EN[v.estado] ?? v.estado,
     cuit: v.cuit,
     legal_type: LEGAL_TYPES_EN[v.personeria] ?? v.personeria,
     reason: v.motivo ?? null,
@@ -69,4 +73,34 @@ function fmtValidation(v) {
   };
 }
 
-module.exports = { STATUS_EN, LEGAL_TYPES, LEGAL_TYPES_EN, verifiedSql, adminEmails, isAdmin, requireAdmin, fmtValidation };
+const BADGE_LOSS = 'Si cambiás el nombre o el CUIT, la ONG pierde la insignia hasta que volvamos a revisar la documentación.';
+
+/** Qué deja de ser lo que se revisó si el perfil pasa a tener `next`, dicho para la ONG. Vaciar el CUIT o poner el revisado
+ *  no cuenta; tampoco uno que ya era otro: ese guardado no lo cambió. */
+function reviewedDataChanges(ngo, next, reviewedCuit) {
+  const changes = [];
+  if (next.nombre.trim() !== ngo.nombre.trim()) changes.push(`Cambiaste el nombre: antes era «${ngo.nombre.trim()}».`);
+  if (next.cuit && next.cuit !== ngo.cuit && next.cuit !== reviewedCuit) changes.push(`Cambiaste el CUIT: el que revisamos era ${reviewedCuit}.`);
+  return changes;
+}
+
+/**
+ * La insignia vale para el nombre y el CUIT que se revisaron: si una ONG validada va a guardar otros (`next`), deja de estarlo
+ * hasta que se vuelva a revisar. Va en la transacción que guarda el perfil y con la fila de la ONG ya tomada (`ngo`):
+ * aprobar la toma primero también (routes/admin.js), así que ninguno decide con lo que el otro está por cambiar. Devuelve
+ * false, sin tocar nada, si hay que preguntarle antes a la ONG.
+ */
+async function dropBadgeIfChanged(tx, ngo, next, accepted) {
+  const v = await tx.get(`SELECT cuit FROM ngo_validaciones WHERE ngo_id=$1 AND estado='aprobada'`, [ngo.id]);
+  const changes = v ? reviewedDataChanges(ngo, next, v.cuit) : [];
+  if (changes.length === 0) return true;
+  if (!accepted) return false;
+  await tx.run(
+    `UPDATE ngo_validaciones SET estado='rechazada', motivo=$1, revisado_por=NULL, revisado_at=NULL, updated_at=CURRENT_TIMESTAMP
+     WHERE ngo_id=$2 AND estado='aprobada'`, [changes.join(' '), ngo.id]);
+  return true;
+}
+
+module.exports = {
+  STATUS_EN, LEGAL_TYPES, LEGAL_TYPES_EN, BADGE_LOSS, verifiedSql, adminEmails, isAdmin, requireAdmin, fmtValidation, dropBadgeIfChanged,
+};

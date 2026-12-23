@@ -48,6 +48,7 @@ describe('Validación de ONG', () => {
   };
   const submit = (who = ngo, opts) => call(who, '/api/ngos/me/validacion', { method: 'POST', form: formOf(opts) });
   const ngoId = async (who = ngo) => (await db.get('SELECT id FROM ngos WHERE user_id=$1', [who.id])).id;
+  const setCuit = (cuit) => db.run('UPDATE ngos SET cuit=$1 WHERE user_id=$2', [cuit, ngo.id]);
   const rowOf = async (who = ngo) => db.get('SELECT * FROM ngo_validaciones WHERE ngo_id=$1', [await ngoId(who)]);
 
   before(async () => {
@@ -96,13 +97,19 @@ describe('Validación de ONG', () => {
     const { submitLimiter } = require('../../src/routes/ngoValidacion');
     for (const who of [ngo, ngo2, vol, admin, company]) if (who) submitLimiter.reset(who.id);
     await db.run(`DELETE FROM notifications WHERE type LIKE 'ngo_validation%'`);
+    await db.run(`UPDATE ngos SET nombre='Sustentando', cuit=NULL WHERE user_id=$1`, [ngo.id]);
   });
 
   describe('la ONG carga la validación', () => {
     test('sin pedido: status none', async () => {
       const r = await call(ngo, '/api/ngos/me/validacion');
       assert.equal(r.status, 200);
-      assert.deepEqual(r.body, { validation: { status: 'none' } });
+      assert.deepEqual(r.body, { validation: { status: 'none' }, profile_cuit: null });
+    });
+
+    test('el CUIT del perfil viene aparte, para proponerlo en el formulario', async () => {
+      await setCuit(cuitOk);
+      assert.equal((await call(ngo, '/api/ngos/me/validacion')).body.profile_cuit, cuitOk);
     });
 
     test('carga completa → 201 en revisión; sube los dos PDF privados y no expone sus ids', async () => {
@@ -143,6 +150,15 @@ describe('Validación de ONG', () => {
         assert.equal(await rowOf(), undefined);
       });
     }
+
+    test('con un CUIT que no es el del perfil: 400 que dice que tienen que ser el mismo, sin subir nada; con el mismo, 201', async () => {
+      await setCuit('20-12345678-6');
+      const r = await submit();
+      assert.deepEqual([r.status, r.body.error],
+        [400, 'El CUIT tiene que ser el mismo que el de tu perfil (20-12345678-6). Corregí el que esté mal.']);
+      assert.deepEqual([uploads.length, await rowOf()], [0, undefined]);
+      assert.equal((await submit(ngo, { cuit: '20123456786' })).status, 201);
+    });
 
     test('el CUIT se acepta sin guiones y se guarda normalizado', async () => {
       const r = await submit(ngo, { cuit: cuitOk.replace(/-/g, '') });
@@ -211,9 +227,11 @@ describe('Validación de ONG', () => {
   describe('el admin revisa', () => {
     const list = (who = admin) => call(who, '/api/admin/validaciones');
     /** Aprueba o rechaza lo que muestra la pantalla: `seen`, una validación de la lista (por defecto, la de ahora). */
-    const decide = async (id, action, body = {}, seen = undefined) => call(admin, `/api/admin/validaciones/${id}/${action}`, {
-      method: 'POST', body: { submitted_at: (seen ?? (await list()).body.validations.find((v) => v.id === id))?.submitted_at ?? '2026-12-01T10:00:00.000Z', ...body },
-    });
+    const decide = async (id, action, body = {}, seen = undefined) => {
+      const { submitted_at = '2026-12-01T10:00:00.000Z', ngo_name = 'Sustentando' } =
+        seen ?? (await list()).body.validations.find((v) => v.id === id) ?? {};
+      return call(admin, `/api/admin/validaciones/${id}/${action}`, { method: 'POST', body: { submitted_at, ngo_name, ...body } });
+    };
 
     test('solo los mails de ADMIN_EMAILS (sin importar mayúsculas ni espacios); el resto 403, sin sesión 401', async () => {
       await submit();
@@ -281,7 +299,7 @@ describe('Validación de ONG', () => {
       assert.equal(r.body.validations.length, 2);
       const mine = r.body.validations.find((v) => v.ngo_id === 'ngo-1');
       assert.ok(mine, JSON.stringify(r.body));
-      assert.deepEqual(Object.keys(mine).sort(), ['cuit', 'id', 'legal_type', 'ngo_id', 'ngo_name', 'reason', 'reviewed_at', 'status', 'submitted_at']);
+      assert.deepEqual(Object.keys(mine).sort(), ['cuit', 'id', 'legal_type', 'ngo_id', 'ngo_name', 'profile_cuit', 'reason', 'reviewed_at', 'status', 'submitted_at']);
       assert.ok(!JSON.stringify(r.body).includes('pdf-'));
       await db.run(`UPDATE ngo_validaciones SET estado='aprobada' WHERE ngo_id=$1`, [await ngoId(ngo2)]);
       assert.equal((await list()).body.validations.length, 1, 'por defecto, solo las pendientes');
@@ -345,6 +363,28 @@ describe('Validación de ONG', () => {
       assert.equal((await rowOf()).id, row.id, 'misma fila: una validación por ONG');
     });
 
+    // Lo que hace perder la insignia está en ngo-badge-changes.test.js.
+    test('si pierde la insignia por cambiar el nombre, vuelve a enviar como después de un rechazo y la pueden validar de nuevo', async () => {
+      await submit();
+      const row = await rowOf();
+      assert.equal((await decide(row.id, 'aprobar')).status, 200);
+      const change = await call(ngo, '/api/ngos/me', { method: 'PUT', body: { name: 'Fundación Luna', accept_badge_loss: true } });
+      assert.equal(change.status, 200, JSON.stringify(change.body));
+      assert.equal((await call(ngo, '/api/ngos/me/validacion')).body.validation.status, 'outdated');
+      assert.deepEqual((await list()).body.validations, [], 'no hay nada para revisar hasta que la mande de nuevo');
+      const [shown] = (await call(admin, '/api/admin/validaciones?status=all')).body.validations;
+      assert.deepEqual([shown.status, shown.reason], ['outdated', 'Cambiaste el nombre: antes era «Sustentando».']);
+
+      const again = await submit();
+      assert.equal(again.status, 201, JSON.stringify(again.body));
+      assert.deepEqual([again.body.validation.status, again.body.validation.reason], ['pending', null]);
+      assert.deepEqual(deleted.sort(), [row.estatuto_id, row.constancia_id].sort(), 'los PDF de antes se borran');
+      assert.equal((await rowOf()).id, row.id, 'misma fila: una validación por ONG');
+      assert.equal((await decide(row.id, 'aprobar')).status, 200);
+      const { name, verified } = (await call(null, `/api/ngos/${row.ngo_id}`)).body.ngo;
+      assert.deepEqual([name, verified], ['Fundación Luna', true]);
+    });
+
     test('decidir una que ya no está en revisión → 409; inexistente → 404', async () => {
       await submit();
       const id = (await rowOf()).id;
@@ -359,6 +399,7 @@ describe('Validación de ONG', () => {
     });
 
     const RESENT = 'La ONG volvió a enviar los documentos. Revisá los nuevos antes de decidir.';
+    const RELOAD = 'Recargá la página para ver lo último que envió la ONG y volvé a decidir';
 
     test('la decisión es sobre el envío que mostraba la pantalla: si la ONG volvió a enviar, 409 y sigue en revisión', async () => {
       await submit();
@@ -398,11 +439,75 @@ describe('Validación de ONG', () => {
       const { id } = await rowOf();
       for (const submitted_at of [undefined, null, '', 'ayer', {}]) {
         for (const [action, body] of [['aprobar', {}], ['rechazar', { reason: 'Falta la firma del estatuto' }]]) {
-          const r = await call(admin, `/api/admin/validaciones/${id}/${action}`, { method: 'POST', body: { ...body, submitted_at } });
-          assert.deepEqual([r.status, r.body.error], [400, 'Recargá la página para ver lo último que envió la ONG y volvé a decidir'], `${action} ${submitted_at}`);
+          const r = await call(admin, `/api/admin/validaciones/${id}/${action}`, { method: 'POST', body: { ...body, submitted_at, ngo_name: 'Sustentando' } });
+          assert.deepEqual([r.status, r.body.error], [400, RELOAD], `${action} ${submitted_at}`);
         }
       }
       assert.equal((await rowOf()).estado, 'en_revision');
+    });
+
+    test('aprobar sin decir qué nombre mostraba la pantalla: 400; para rechazar no hace falta', async () => {
+      await submit();
+      const { id } = await rowOf();
+      for (const ngo_name of [undefined, null, 42, {}, ['Sustentando']]) {
+        const r = await decide(id, 'aprobar', { ngo_name });
+        assert.deepEqual([r.status, r.body.error], [400, RELOAD], JSON.stringify(ngo_name));
+      }
+      assert.equal((await rowOf()).estado, 'en_revision');
+      assert.equal((await decide(id, 'rechazar', { ngo_name: undefined, reason: 'Falta la firma del estatuto' })).status, 200);
+    });
+
+    // La insignia vale para el nombre y el CUIT que el admin vio (lo que la hace perder después: ngo-badge-changes.test.js).
+    describe('si la ONG cambia sus datos mientras la revisan', () => {
+      const CHANGED = 'La ONG cambió sus datos mientras la revisabas. Actualizá la lista.';
+      const change = async (body) => {
+        const r = await call(ngo, '/api/ngos/me', { method: 'PUT', body });
+        assert.equal(r.status, 200, JSON.stringify(r.body));
+      };
+      /** La fila que mostraba la pantalla, con el CUIT del perfil igual al que mandó. */
+      const shown = async () => {
+        await setCuit(cuitOk);
+        await submit();
+        return (await list()).body.validations[0];
+      };
+      const refused = async (seen) => {
+        const r = await decide(seen.id, 'aprobar', {}, seen);
+        assert.deepEqual([r.status, r.body.error], [409, CHANGED]);
+        assert.deepEqual([(await rowOf()).estado, mails.length], ['en_revision', 0]);
+      };
+
+      test('el nombre: no se aprueba el que nadie vio; con la lista al día, sí', async () => {
+        const seen = await shown();
+        await change({ name: 'Fundación Luna' });
+        await refused(seen);
+        const r = await decide(seen.id, 'aprobar');
+        assert.deepEqual([r.status, r.body.validation?.ngo_name, r.body.validation?.status], [200, 'Fundación Luna', 'approved']);
+      });
+
+      test('otro CUIT en el perfil: no se puede aprobar mientras no coincida con el que mandó, y la lista trae los dos', async () => {
+        const seen = await shown();
+        assert.deepEqual([seen.cuit, seen.profile_cuit], [cuitOk, cuitOk]);
+        await change({ cuit: '20-12345678-6' });
+        await refused(seen);
+        const [now] = (await list()).body.validations;
+        assert.deepEqual([now.cuit, now.profile_cuit], [cuitOk, '20-12345678-6']);
+        await refused(now);
+        await change({ cuit: cuitOk });
+        assert.equal((await decide(seen.id, 'aprobar')).status, 200);
+      });
+
+      test('el perfil sin CUIT, o cualquier otro dato: se puede aprobar', async () => {
+        const seen = await shown();
+        await change({ cuit: '', mission: 'Otra misión' });
+        assert.equal((await list()).body.validations[0].profile_cuit, null);
+        assert.equal((await decide(seen.id, 'aprobar', {}, seen)).status, 200);
+      });
+
+      test('rechazar se puede igual', async () => {
+        const seen = await shown();
+        await change({ name: 'Fundación Luna', cuit: '20-12345678-6' });
+        assert.equal((await decide(seen.id, 'rechazar', { reason: 'El CUIT no coincide con la constancia' }, seen)).status, 200);
+      });
     });
 
     test('la base guarda la hora del envío con más detalle que la lista, y se decide igual', async () => {

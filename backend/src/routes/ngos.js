@@ -11,7 +11,7 @@ const { fmt: fmtProject } = require('./projects');
 const { acceptVersion, isVersion, STALE, AgreementError } = require('./patrocinios'); // aceptar por versión (§264)
 const { INTERVIEW_COLS, INTERVIEW_JOIN, withInterview } = require('./enrollments'); // la entrevista de cada postulación (§279)
 const { attachAssoc } = require('../lib/projectAssoc');
-const { verifiedSql } = require('../lib/ngoValidation');   // §317: la insignia
+const { BADGE_LOSS, verifiedSql, dropBadgeIfChanged } = require('../lib/ngoValidation');   // §317: la insignia
 const { notify } = require('../lib/notify');
 const { acceptsDonationsSql } = require('../lib/sellerAccounts');
 
@@ -231,10 +231,14 @@ router.get('/:id', async (req, res) => {
 
 // ── PUT /api/ngos/me ──────────────────────────────────────────────────────
 /** Guarda el perfil y la categoría juntos. Toma la fila al leerla: dos guardados a la vez van uno después del otro, y ninguno
- *  pisa lo del otro con lo que había leído antes. Devuelve false si la cuenta no tiene ONG. */
+ *  pisa lo del otro con lo que había leído antes. Devuelve 'saved' o, sin guardar nada, 'not_found' (la cuenta no tiene ONG)
+ *  o 'badge_loss' (perdería la insignia y todavía no lo aceptó). */
 async function saveProfile(tx, userId, changes) {
   const ngo = await tx.get('SELECT * FROM ngos WHERE user_id=$1 FOR UPDATE', [userId]);
-  if (!ngo) return false;
+  if (!ngo) return 'not_found';
+  const nombre = orKeep(changes.name?.trim(), ngo.nombre);
+  const cuit = orKeep(changes.cuit, ngo.cuit);
+  if (!(await dropBadgeIfChanged(tx, ngo, { nombre, cuit }, changes.accept_badge_loss === true))) return 'badge_loss';
   await tx.run(
     `UPDATE ngos SET
        nombre=$1, descripcion=$2, mision=$3, ubicacion=$4,
@@ -243,7 +247,7 @@ async function saveProfile(tx, userId, changes) {
        updated_at=CURRENT_TIMESTAMP
      WHERE id=$11`,
     [
-      orKeep(changes.name?.trim(), ngo.nombre),
+      nombre,
       orKeep(changes.description, ngo.descripcion),
       orKeep(changes.mission, ngo.mision),
       orKeep(changes.location, ngo.ubicacion),
@@ -251,7 +255,7 @@ async function saveProfile(tx, userId, changes) {
       orKeep(changes.cover_image, ngo.banner),
       orKeep(changes.alias, ngo.alias),
       orKeep(changes.founded, ngo.founded),
-      orKeep(changes.cuit, ngo.cuit),
+      cuit,
       orKeep(changes.transparency_url, ngo.transparencia_url),
       ngo.id,
     ]
@@ -262,7 +266,7 @@ async function saveProfile(tx, userId, changes) {
     await tx.run('DELETE FROM ngo_categorias WHERE ngo_id=$1', [ngo.id]);
     await tx.run('INSERT INTO ngo_categorias (ngo_id, categoria_id) VALUES ($1,$2)', [ngo.id, categoria.id]);
   }
-  return true;
+  return 'saved';
 }
 
 router.put('/me', requireAuth, requireRole('ngo'), async (req, res) => {
@@ -298,8 +302,9 @@ router.put('/me', requireAuth, requireRole('ngo'), async (req, res) => {
     }
 
     const changes = { ...req.body, cuit: cuitIn?.value, transparency_url: urlIn?.value };
-    const saved = await db.transaction((tx) => saveProfile(tx, req.user.id, changes));
-    if (!saved) return res.status(404).json({ error: 'Perfil ONG no encontrado' });
+    const result = await db.transaction((tx) => saveProfile(tx, req.user.id, changes));
+    if (result === 'not_found') return res.status(404).json({ error: 'Perfil ONG no encontrado' });
+    if (result === 'badge_loss') return res.status(409).json({ error: BADGE_LOSS, code: 'badge_loss' });
 
     const updated = await db.get(
       `SELECT n.*, COALESCE(c.nombre, '') AS categoria_nombre

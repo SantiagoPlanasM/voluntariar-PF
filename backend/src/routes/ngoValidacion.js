@@ -1,13 +1,13 @@
 // src/routes/ngoValidacion.js — la ONG pide su validación (PROJECT_ANALYSIS.md §317). Montado en
 // /api/ngos/me/validacion, antes que /api/ngos (src/index.js). Solo la dueña de la ONG (rol ngo).
 //
-//   GET  /                      → { validation: { status: 'none' } | { status, cuit, legal_type, reason, submitted_at, reviewed_at } }
-//   POST /  (multipart)         → cuit, legal_type, statute (PDF), registration (PDF) → 201 { validation }
+//   GET  /                      → { validation: { status: 'none' } | { status, cuit, legal_type, reason, submitted_at, reviewed_at }, profile_cuit }
+//   POST /  (multipart)         → cuit (el del perfil, si tiene), legal_type, statute (PDF), registration (PDF) → 201 { validation }
 //   GET  /documento/:tipo       → { url, expires_at }   (tipo: statute | registration)
 //
 // Los PDF van PRIVADOS a Cloudinary, como el CV (regla 24): sesión y rol → límite → validar todo, con la cabecera real
-// → subir → guardar → si algo falla, borrar lo subido. Se puede enviar sin pedido o después de un rechazo; en revisión
-// o aprobada → 409. Al reenviar, los PDF viejos se borran después del COMMIT.
+// → subir → guardar → si algo falla, borrar lo subido. Se puede enviar sin pedido, después de un rechazo o si perdió la
+// insignia por cambiar un dato; en revisión o aprobada → 409. Al reenviar, los PDF viejos se borran después del COMMIT.
 
 const express = require('express');
 const multer = require('multer');
@@ -49,7 +49,7 @@ function parseDocs(req, res, next) {
 const dropPdf = (publicId, where) => storage.deletePdf(publicId)
   .catch((e) => console.error(`${where}: no se pudo borrar el PDF de Cloudinary:`, forLog(e.message)));
 
-const myNgo = (userId) => db.get('SELECT id FROM ngos WHERE user_id=$1', [userId]);
+const myNgo = (userId) => db.get('SELECT id, cuit FROM ngos WHERE user_id=$1', [userId]);
 const COLS = 'id, ngo_id, cuit, personeria, estatuto_id, constancia_id, estado, motivo, revisado_at, created_at, updated_at';
 
 // ── GET / ────────────────────────────────────────────────────────────────
@@ -58,7 +58,7 @@ router.get('/', async (req, res) => {
     const ngo = await myNgo(req.user.id);
     if (!ngo) return res.status(404).json({ error: 'Perfil ONG no encontrado' });
     const v = await db.get(`SELECT ${COLS} FROM ngo_validaciones WHERE ngo_id=$1`, [ngo.id]);
-    res.json({ validation: fmtValidation(v) });
+    res.json({ validation: fmtValidation(v), profile_cuit: ngo.cuit });
   } catch (err) {
     console.error('GET /ngos/me/validacion error:', err.message);
     res.status(500).json({ error: 'Error al obtener la validación' });
@@ -93,6 +93,10 @@ router.post('/', (req, res, next) => {
     const current = await db.get(`SELECT ${COLS} FROM ngo_validaciones WHERE ngo_id=$1`, [ngo.id]);
     if (current?.estado === 'en_revision') return res.status(409).json({ error: 'La validación ya está en revisión' });
     if (current?.estado === 'aprobada') return res.status(409).json({ error: 'Tu ONG ya está validada' });
+    // La insignia vale para un solo CUIT: con dos distintos no se podría aprobar (routes/admin.js).
+    if (ngo.cuit && ngo.cuit !== cuit.value) {
+      return res.status(400).json({ error: `El CUIT tiene que ser el mismo que el de tu perfil (${ngo.cuit}). Corregí el que esté mal.` });
+    }
 
     // 2. Subir. Si la segunda falla, se borra la primera.
     const { wait } = take([SUBMITS_PER_NGO, req.user.id]);

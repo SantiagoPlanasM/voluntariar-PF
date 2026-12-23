@@ -91,6 +91,7 @@ const CASES: Case[] = [
   ['ngos.me', () => api.ngos.me(), 'GET', '/ngos/me'],
   ['ngos.get', () => api.ngos.get('n1'), 'GET', '/ngos/n1'],
   ['ngos.update', () => api.ngos.update({ name: 'ONG' }), 'PUT', '/ngos/me', { name: 'ONG' }],
+  ['ngos.update (acepta perder la insignia)', () => api.ngos.update({ name: 'ONG', accept_badge_loss: true }), 'PUT', '/ngos/me', { name: 'ONG', accept_badge_loss: true }],
   ['ngos.patrocinios.list', () => api.ngos.patrocinios.list(), 'GET', '/ngos/me/patrocinios'],
   ['ngos.patrocinios.decide (campo "estado", y la versión que se vio)', () => api.ngos.patrocinios.decide('emp1', 'p1', 'aceptado', 3), 'PATCH', '/ngos/me/patrocinios/emp1/p1', { estado: 'aceptado', version: 3 }],
   // validación de la ONG y panel de admin (§317): el motivo va en "reason", como lo lee routes/admin.js
@@ -99,8 +100,8 @@ const CASES: Case[] = [
   ['admin.validations.list (en revisión)', () => api.admin.validations.list(), 'GET', '/admin/validaciones'],
   ['admin.validations.list (todas)', () => api.admin.validations.list(true), 'GET', '/admin/validaciones?status=all'],
   ['admin.validations.document', () => api.admin.validations.document('v/1', 'registration'), 'GET', '/admin/validaciones/v%2F1/documento/registration'],
-  ['admin.validations.approve (el envío que se vio)', () => api.admin.validations.approve({ id: 'v1', submitted_at: '2026-12-01T10:00:00.123Z' }), 'POST', '/admin/validaciones/v1/aprobar',
-    { submitted_at: '2026-12-01T10:00:00.123Z' }],
+  ['admin.validations.approve (el envío y el nombre que se vieron)', () => api.admin.validations.approve({ id: 'v1', submitted_at: '2026-12-01T10:00:00.123Z', ngo_name: 'Manos' }), 'POST', '/admin/validaciones/v1/aprobar',
+    { submitted_at: '2026-12-01T10:00:00.123Z', ngo_name: 'Manos' }],
   ['admin.validations.reject (campo "reason" y el envío que se vio)', () => api.admin.validations.reject({ id: 'v1', submitted_at: '2026-12-01T10:00:00.123Z' }, 'Falta la firma del estatuto'), 'POST', '/admin/validaciones/v1/rechazar',
     { reason: 'Falta la firma del estatuto', submitted_at: '2026-12-01T10:00:00.123Z' }],
   // empresas

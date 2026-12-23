@@ -9,7 +9,8 @@ import { MemoryRouter } from 'react-router';
 import { AuthProvider } from '../../lib/AuthContext';
 import type { NGO } from '../../lib/api';
 
-vi.mock('./MomentsGrid', () => ({ MomentsGrid: () => null }));
+// Pide sus datos aparte: sin esto, su error de red podía llegar antes que el mensaje que se busca.
+vi.mock('./MercadoPagoAccount', () => ({ MercadoPagoAccountSection: () => null }));
 vi.mock('../../lib/api', async () => {
   const actual = await vi.importActual<typeof import('../../lib/api')>('../../lib/api');
   return {

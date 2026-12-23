@@ -241,6 +241,31 @@ describe('Autorización por dueño entre ONGs', () => {
 
     // §165: el CV de María (inscripta solo en proyectos de Sustentando y de TechSocial) lo ve Sustentando y no
     // Green Córdoba. Los casos completos (pendiente, rechazada, otros roles) están en cv.test.js.
+    // La insignia vale para el nombre y el CUIT revisados de cada ONG (PUT /ngos/me, siempre sobre la propia).
+    test('hacerle perder la insignia a otra ONG, aunque mande su id; la dueña cambia la suya', async () => {
+      const state = async (id) => {
+        const v = await db.get('SELECT n.nombre, v.estado, v.motivo FROM ngo_validaciones v JOIN ngos n ON n.id = v.ngo_id WHERE n.id=$1', [id]);
+        return [v.nombre, v.estado, v.motivo];
+      };
+      const body = { id: 'ngo-1', ngo_id: 'ngo-1', user_id: 'user-ngo-1', name: 'Nombre tomado', accept_badge_loss: true };
+      for (const id of ['ngo-1', 'ngo-2']) {
+        await db.run(`INSERT INTO ngo_validaciones (ngo_id, cuit, personeria, estatuto_id, constancia_id, estado, revisado_at)
+          VALUES ($1,'30-71234567-1','fundacion','doc-e','doc-c','aprobada','2026-12-01T10:00:00.000Z')`, [id]);
+      }
+      try {
+        assert.equal((await api('/api/ngos/me', { token: company, method: 'PUT', body })).status, 403);
+        const r = await api('/api/ngos/me', { token: other, method: 'PUT', body });
+        assert.deepEqual([r.status, r.body.ngo.id], [200, 'ngo-2'], 'solo cambia la suya');
+        assert.deepEqual(await state('ngo-1'), ['Sustentando', 'aprobada', null]);
+        assert.deepEqual(await state('ngo-2'), ['Nombre tomado', 'rechazada', 'Cambiaste el nombre: antes era «Green Córdoba».']);
+        assert.equal((await api('/api/ngos/me', { token: owner, method: 'PUT', body })).body.ngo.id, 'ngo-1');
+        assert.deepEqual(await state('ngo-1'), ['Nombre tomado', 'rechazada', 'Cambiaste el nombre: antes era «Sustentando».']);
+      } finally {
+        await db.run('DELETE FROM ngo_validaciones');
+        await db.run(`UPDATE ngos SET nombre = CASE id WHEN 'ngo-1' THEN 'Sustentando' ELSE 'Green Córdoba' END WHERE id IN ('ngo-1','ngo-2')`);
+      }
+    });
+
     test('ver el CV de un voluntario que no se inscribió en ningún proyecto suyo (y la dueña sí)', async () => {
       const storage = require('../../src/lib/storage');
       mock.method(storage, 'isConfigured', () => true);

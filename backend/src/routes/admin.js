@@ -1,14 +1,15 @@
 // src/routes/admin.js — panel de administración (PROJECT_ANALYSIS.md §317). Montado en /api/admin. Solo los mails de
 // ADMIN_EMAILS (lib/ngoValidation.js, requireAdmin); el resto 403.
 //
-//   GET  /validaciones?status=pending|all       → { validations: [{ id, ngo_id, ngo_name, status, cuit, legal_type, reason, submitted_at, reviewed_at }] }
+//   GET  /validaciones?status=pending|all       → { validations: [{ id, ngo_id, ngo_name, profile_cuit, status, cuit, legal_type, reason, submitted_at, reviewed_at }] }
 //   GET  /validaciones/:id/documento/:tipo      → { url, expires_at }   (link firmado al PDF privado)
-//   POST /validaciones/:id/aprobar  { submitted_at }          → { validation }
-//   POST /validaciones/:id/rechazar { submitted_at, reason }  → { validation }   (motivo de 10 a 500 caracteres)
+//   POST /validaciones/:id/aprobar  { submitted_at, ngo_name } → { validation }
+//   POST /validaciones/:id/rechazar { submitted_at, reason }   → { validation }   (motivo de 10 a 500 caracteres)
 //
 // Decidir es un compare-and-swap (regla 21) sobre 'en_revision' y sobre el envío que mostraba la pantalla (`submitted_at`,
 // como vino en la lista): dos decisiones a la vez → una gana y la otra 409, y nadie decide sobre documentos que no vio.
-// La notificación y el mail a la ONG van después (regla 21).
+// Aprobar mira también el perfil: la insignia vale para el nombre que mostraba la pantalla (`ngo_name`) y para el CUIT del
+// pedido. La notificación y el mail a la ONG van después (regla 21).
 
 const express = require('express');
 const db = require('../db');
@@ -19,6 +20,7 @@ const { requireAdmin, fmtValidation } = require('../lib/ngoValidation');
 const { ngoValidationEmail } = require('../lib/emailTemplates');
 const { checkText } = require('../lib/inputs');
 const { forLog } = require('../lib/logSafe');
+const { toMillis } = require('../lib/time');
 const { notify } = require('../lib/notify');
 const { DOCS } = require('./ngoValidacion');
 
@@ -27,9 +29,9 @@ router.use(requireAuth, requireAdmin);
 
 const APP_URL = () => process.env.APP_URL || 'http://localhost:5173';
 const COLS = `v.id, v.ngo_id, v.cuit, v.personeria, v.estatuto_id, v.constancia_id, v.estado, v.motivo, v.revisado_at,
-  v.created_at, v.updated_at, n.nombre AS ngo_name, n.user_id AS ngo_user_id`;
+  v.created_at, v.updated_at, n.nombre AS ngo_name, n.cuit AS profile_cuit, n.user_id AS ngo_user_id`;
 const load = (id) => db.get(`SELECT ${COLS} FROM ngo_validaciones v JOIN ngos n ON n.id = v.ngo_id WHERE v.id=$1`, [id]);
-const listItem = (v) => ({ id: v.id, ngo_id: v.ngo_id, ngo_name: v.ngo_name, ...fmtValidation(v) });
+const listItem = (v) => ({ id: v.id, ngo_id: v.ngo_id, ngo_name: v.ngo_name, profile_cuit: v.profile_cuit, ...fmtValidation(v) });
 
 // ── GET /validaciones ────────────────────────────────────────────────────
 router.get('/validaciones', async (req, res) => {
@@ -60,35 +62,52 @@ router.get('/validaciones/:id/documento/:tipo', async (req, res) => {
   }
 });
 
-/** Lo que manda la pantalla: el motivo, si rechaza, y cuándo se envió lo que está decidiendo. `{ reason, seen }` o `{ error }`. */
-function readDecision({ reason, submitted_at: submittedAt }, approved) {
+/** Lo que manda la pantalla: cuándo se envió lo que está decidiendo y, si rechaza, el motivo; si aprueba, el nombre que
+ *  mostraba. `{ reason, seen, ngoName }` o `{ error }`. */
+function readDecision({ reason, submitted_at: submittedAt, ngo_name: ngoName }, approved) {
   if (!approved && (typeof reason !== 'string' || checkText(reason, { label: 'El motivo', min: 10, max: 500, required: true })))
     return { error: 'Escribí el motivo del rechazo (de 10 a 500 caracteres)' };
   const seen = typeof submittedAt === 'string' ? Date.parse(submittedAt) : Number.NaN;
-  if (Number.isNaN(seen)) return { error: 'Recargá la página para ver lo último que envió la ONG y volvé a decidir' };
-  return { reason: approved ? null : reason.trim(), seen };
+  if (Number.isNaN(seen) || (approved && typeof ngoName !== 'string')) {
+    return { error: 'Recargá la página para ver lo último que envió la ONG y volvé a decidir' };
+  }
+  return { reason: approved ? null : reason.trim(), seen, ngoName: approved ? ngoName : null };
 }
 
-async function whyNot(id) {
+/**
+ * Guarda la decisión, si lo que se decide sigue siendo lo que mostraba la pantalla. Toma primero la fila de la ONG, como
+ * PUT /ngos/me: un cambio de nombre a medio guardar se espera, y el que llega después ya la encuentra validada.
+ */
+const save = (v, adminId, { approved, reason, seen, ngoName }) => db.transaction(async (tx) => {
+  await tx.get('SELECT id FROM ngos WHERE id=$1 FOR UPDATE', [v.ngo_id]);
+  // La base guarda microsegundos; la lista, milisegundos.
+  const { changes } = await tx.run(
+    `UPDATE ngo_validaciones v SET estado=$1, motivo=$2, revisado_por=$3, revisado_at=$4, updated_at=CURRENT_TIMESTAMP
+     FROM ngos n
+     WHERE v.id=$5 AND n.id = v.ngo_id AND v.estado='en_revision' AND floor(extract(epoch FROM v.updated_at) * 1000) = $6
+       AND ($1 = 'rechazada' OR (n.nombre = $7 AND COALESCE(n.cuit, '') IN ('', v.cuit)))`,
+    [approved ? 'aprobada' : 'rechazada', reason, adminId, new Date().toISOString(), v.id, seen, ngoName]);
+  return changes === 1;
+});
+
+async function whyNot(id, seen) {
   const now = await load(id);
-  return now?.estado === 'en_revision'
-    ? 'La ONG volvió a enviar los documentos. Revisá los nuevos antes de decidir.' : 'Esa validación ya no está en revisión';
+  if (now?.estado !== 'en_revision') return 'Esa validación ya no está en revisión';
+  return toMillis(now.updated_at) === seen
+    ? 'La ONG cambió sus datos mientras la revisabas. Actualizá la lista.'
+    : 'La ONG volvió a enviar los documentos. Revisá los nuevos antes de decidir.';
 }
 
 // Aprobar o rechazar: compare-and-swap, y después del cambio, el aviso.
 async function decide(req, res, approved) {
   const where = `POST /admin/validaciones/${approved ? 'aprobar' : 'rechazar'}`;
   try {
-    const { reason, seen, error } = readDecision(req.body, approved);
+    const decision = readDecision(req.body, approved);
+    const { reason, error } = decision;
     if (error) return res.status(400).json({ error });
     const v = await load(req.params.id);
     if (!v) return res.status(404).json({ error: 'Validación no encontrada' });
-    // La base guarda microsegundos; la lista, milisegundos.
-    const upd = await db.run(
-      `UPDATE ngo_validaciones SET estado=$1, motivo=$2, revisado_por=$3, revisado_at=$4, updated_at=CURRENT_TIMESTAMP
-       WHERE id=$5 AND estado='en_revision' AND floor(extract(epoch FROM updated_at) * 1000) = $6`,
-      [approved ? 'aprobada' : 'rechazada', reason, req.user.id, new Date().toISOString(), v.id, seen]);
-    if (upd.changes !== 1) return res.status(409).json({ error: await whyNot(v.id) });
+    if (!(await save(v, req.user.id, { approved, ...decision }))) return res.status(409).json({ error: await whyNot(v.id, decision.seen) });
 
     // Después del cambio (regla 21): notificación y mail. Si fallan, la decisión ya quedó.
     try {
