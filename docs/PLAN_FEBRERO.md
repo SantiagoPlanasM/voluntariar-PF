@@ -75,13 +75,9 @@
 2. **Revisión del 22/12.** Confirmado en el código y sin tocar:
    - Cancelar un voluntariado no les avisa a los inscriptos, y después se puede seguir aprobando gente.
    - Una persona aprobada no tiene cómo darse de baja en la app, y la ONG no se entera cuando alguien cancela.
-   - Con la API dormida o sin conexión, varias pantallas (el ingreso, por ejemplo) muestran el error del navegador, en
-     inglés. Ya existe `userMessage` (`lib/format.ts`) para eso.
-   - El chat no trae los mensajes que llegaron mientras estaba desconectado.
    - Chicas: una fecha de entrevista imposible y algunos parámetros con un tipo raro dan 500 en vez de 400; los avisos usan
      el nombre viejo hasta volver a entrar; el aviso y el mail de la aprobación nombran "Mis participaciones", que hoy es
-     "Mis voluntariados"; un voluntariado cancelado figura en "Realizados"; el envío de mails no tiene tiempo máximo; el
-     contador de no leídas pide la lista entera; el JavaScript va en un solo archivo de 876 kB.
+     "Mis voluntariados"; un voluntariado cancelado figura en "Realizados"; el JavaScript va en un solo archivo de 876 kB.
 3. **Empleados de empresa, paso 4:** reservar cupos desde el acuerdo de patrocinio (`PLAN_EQUIPOS.md` §2). Toca la regla de
    cupos y tiene que convivir con los cupos por rol (§360): mostrar el diseño antes de programar.
 4. **`GUION_DEFENSA.md`:** reescribirlo para la presentación final. Siempre que se cite la encuesta, decir el tamaño y la
@@ -100,8 +96,8 @@
 - [ ] Mercado Pago, Webhooks: activar los eventos **Contracargos** y **Vinculación de aplicaciones**.
 
 **Probar en producción**
-- [ ] En un celular real, Android y iPhone: instalar la app, notificaciones push, entrar con Google, volver de Mercado Pago
-  e inscribirse con el teclado abierto.
+- [ ] En un celular real, Android y iPhone: instalar la app, notificaciones push, entrar con Google, volver de Mercado Pago,
+  inscribirse con el teclado abierto y, con un chat abierto, quedarse sin internet y volver.
 - [ ] Validación de ONG: pedirla, y aprobarla o rechazarla como admin.
 - [ ] Postulaciones: filtros, decisión en lote y cupos por rol.
 - [ ] Patrocinio, como empresa y como ONG: proponer con puntos, volver a proponer después de un rechazo, guardar varios
