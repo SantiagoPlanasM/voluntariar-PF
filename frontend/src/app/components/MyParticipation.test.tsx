@@ -13,6 +13,7 @@
 //  - cada fila: foto o logo, estado (uno desconocido se ve como "No seleccionado"), horas verificadas en singular o
 //    plural solo si hay horas;
 //  - "Cancelar postulación" solo en las pendientes, con confirmación: cancelada desaparece y avisa; si falla, avisa.
+//  - "Darme de baja" en las aceptadas de un voluntariado activo (en Próximos y en Postulaciones), con su confirmación.
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
@@ -134,7 +135,7 @@ describe('MyParticipation: pestañas', () => {
     expect(pestaña(/Próximos/)).toHaveTextContent(/^Próximos$/);   // sin cantidad cuando es 0
   });
 
-  test('foto o logo, estado, horas en singular y plural, y el menú solo en las pendientes', async () => {
+  test('foto o logo, estado, horas en singular y plural, y el menú solo en lo que se puede dejar', async () => {
     vi.mocked(api.enrollments.my).mockResolvedValue({
       enrollments: [
         insc('1', 'pending'),
@@ -238,6 +239,11 @@ describe('MyParticipation: cancelar postulación', () => {
     expect(screen.getByText('Proyecto 1')).toBeInTheDocument();
   });
 
+  test('el diálogo dice que la ONG se entera', async () => {
+    montar();
+    expect(within(await pedirCancelar()).getByText('Sustentando deja de verla y le avisamos. Podés volver a postularte más adelante.')).toBeInTheDocument();
+  });
+
   test('el menú "···" se cierra con un segundo toque', async () => {
     montar();
     await within(panel()).findByText('Proyecto 2');
@@ -247,5 +253,56 @@ describe('MyParticipation: cancelar postulación', () => {
     expect(btn).toHaveAttribute('aria-expanded', 'true');
     fireEvent.click(btn);
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+});
+
+describe('MyParticipation: darse de baja', () => {
+  const pedirBaja = async () => {
+    await within(panel()).findByText('Proyecto 2');
+    fireEvent.click(screen.getByRole('button', { name: 'Opciones de Proyecto 2' }));
+    expect(screen.queryByRole('menuitem', { name: 'Cancelar postulación' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Darme de baja' }));
+    return screen.findByRole('dialog', { name: '¿Te das de baja?' });
+  };
+
+  test('desde Próximos: el diálogo dice qué pasa; confirmado, se baja, desaparece y avisa', async () => {
+    montar();
+    const d = await pedirBaja();
+    expect(within(d).getByText('Tu lugar queda libre y le avisamos a Sustentando. Si después querés volver, tenés que postularte de nuevo.')).toBeInTheDocument();
+    fireEvent.click(within(d).getByRole('button', { name: 'Darme de baja' }));
+    await waitFor(() => expect(screen.queryByText('Proyecto 2')).not.toBeInTheDocument());
+    expect(api.enrollments.cancel).toHaveBeenCalledWith('2');
+    expect(screen.getByRole('status')).toHaveTextContent('Te diste de baja de Proyecto 2');
+    expect(pestaña(/Próximos/)).toHaveTextContent(/^Próximos$/);
+  });
+
+  test('desde Postulaciones también; con "Volver" no pasa nada', async () => {
+    montar();
+    await within(panel()).findByText('Proyecto 2');
+    fireEvent.click(pestaña(/Postulaciones/));
+    const d = await pedirBaja();
+    fireEvent.click(within(d).getByRole('button', { name: 'Volver' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(api.enrollments.cancel).not.toHaveBeenCalled();
+    expect(screen.getByText('Proyecto 2')).toBeInTheDocument();
+  });
+
+  test('si no se puede, dice por qué y el voluntariado sigue', async () => {
+    vi.mocked(api.enrollments.cancel).mockRejectedValue(new Error('Este voluntariado ya terminó y tu participación quedó registrada: no te podés dar de baja.'));
+    montar();
+    const d = await pedirBaja();
+    fireEvent.click(within(d).getByRole('button', { name: 'Darme de baja' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Este voluntariado ya terminó');
+    expect(screen.getByText('Proyecto 2')).toBeInTheDocument();
+  });
+
+  test('de uno terminado no hay baja: ni en Realizados ni en Postulaciones', async () => {
+    montar();
+    await within(panel()).findByText('Proyecto 2');
+    for (const p of [/Realizados/, /Postulaciones/]) {
+      fireEvent.click(pestaña(p));
+      expect(within(panel()).getByText('Proyecto 3')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Opciones de Proyecto 3' })).not.toBeInTheDocument();
+    }
   });
 });

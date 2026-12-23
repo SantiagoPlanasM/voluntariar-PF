@@ -803,6 +803,8 @@ La cuarta pestaña. Pestañas arriba: **Próximos · Postulaciones · Seguidos �
   ícono), "Aceptado" (`people-soft`), "No seleccionado" (gris).
 - **Seguidos:** grilla de 2 columnas como en Explorar.
 - **Realizados:** lista con "Dejá tu reseña" si todavía no la dejó.
+- **Menú "···"** de cada fila: "Cancelar postulación" en las pendientes y "Darme de baja" en las
+  aceptadas de un voluntariado activo, siempre con confirmación.
 
 > **Desde §262 el chip "Entrevista" volvió:** ahora el backend tiene entrevistas (una postulación pendiente con una programada lo muestra). Lo que sigue es la nota de 1.1, cuando no existía:
 > **Corregido en 1.1:** el estado "Entrevista" no existía en el backend (`enrollments.status` es

@@ -3,7 +3,7 @@
 // (el voluntariado, el perfil) necesita que el backend la mande en `data`: hoy la lista solo trae título y texto.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useChatOptional } from '../../lib/ChatContext';
-import { Bell, Building2, CalendarCheck, CalendarClock, CalendarX, Check, Handshake, UserPlus, Users, X } from 'lucide-react';
+import { Bell, Building2, CalendarCheck, CalendarClock, CalendarX, Check, Handshake, UserMinus, UserPlus, Users, X } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
 import { api, AppNotification } from '../../lib/api';
 import { parseBackendDate, timeAgo, userMessage } from '../../lib/format';
@@ -18,6 +18,7 @@ export const KIND: Record<string, { icon: typeof Bell; badge: string }> = {
   enrollment_approved: { icon: Check,    badge: 'bg-people text-white' },
   enrollment_rejected: { icon: X,        badge: 'bg-ink-muted text-on-ink' },
   new_enrollment:      { icon: UserPlus, badge: 'bg-ink text-on-ink' },
+  enrollment_cancelled: { icon: UserMinus, badge: 'bg-ink-muted text-on-ink' },   // a la ONG: alguien se bajó
   new_follower:        { icon: UserPlus, badge: 'bg-ink text-on-ink' },
   new_project:         { icon: Bell,     badge: 'bg-ink text-on-ink' },
   // Al inscripto: la ONG canceló el voluntariado, o lo volvió a activar.
@@ -54,6 +55,7 @@ export function notificationHref(n: Pick<AppNotification, 'type' | 'data'>, role
   const project = id('project_id');
   switch (n.type) {
     case 'new_enrollment':       // a la ONG: las postulaciones de ese voluntariado
+    case 'enrollment_cancelled':
     case 'donation_received':    // a la ONG: el voluntariado que recibió la donación
     case 'donation_reversed':    // a la ONG: una donación devuelta o con contracargo (§311)
       return project ? `/ngo/dashboard/project/${project}` : '/ngo/dashboard';

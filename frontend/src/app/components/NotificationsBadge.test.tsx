@@ -15,7 +15,8 @@ describe('globito de la notificación', () => {
     }
   });
 
-  it('un voluntariado cancelado va apagado, como lo que no sigue', () => {
+  it('un voluntariado cancelado y una baja van apagados, como lo que no sigue', () => {
     expect(KIND.project_cancelled.badge).toBe(KIND.interview_cancelled.badge);
+    expect(KIND.enrollment_cancelled.badge).toBe(KIND.interview_cancelled.badge);
   });
 });

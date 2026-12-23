@@ -3,7 +3,8 @@
 //   Postulaciones → todas las inscripciones, con su estado
 //   Seguidos      → los voluntariados que sigo (grilla)
 //   Realizados    → aprobadas en voluntariados terminados (con "Dejá tu reseña")
-// "Cancelar postulación" está en el menú "···" de cada fila y pide confirmación en un diálogo propio.
+// El menú "···" de cada fila deja cancelar una postulación pendiente, o darse de baja de un voluntariado activo en el que ya
+// te aceptaron. Las dos piden confirmación en un diálogo propio.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { CalendarClock, Check, Clock, MoreHorizontal } from 'lucide-react';
@@ -29,6 +30,29 @@ const STATUS: Record<string, { label: string; tone: 'soft' | 'ok' }> = {
   rejected:  { label: 'No seleccionado', tone: 'soft' },
   cancelled: { label: 'Cancelado',       tone: 'soft' },
 };
+
+type LeaveCopy = { action: string; title: string; body: (ngo: string) => string; done: (project: string) => string; failed: string };
+const LEAVE: Record<'pending' | 'approved', LeaveCopy> = {
+  pending: {
+    action: 'Cancelar postulación',
+    title: '¿Cancelar tu postulación?',
+    body: ngo => `${ngo} deja de verla y le avisamos. Podés volver a postularte más adelante.`,
+    done: project => `Cancelaste tu postulación a ${project}`,
+    failed: 'No pudimos cancelar la postulación. Probá de nuevo.',
+  },
+  approved: {
+    action: 'Darme de baja',
+    title: '¿Te das de baja?',
+    body: ngo => `Tu lugar queda libre y le avisamos a ${ngo}. Si después querés volver, tenés que postularte de nuevo.`,
+    done: project => `Te diste de baja de ${project}`,
+    failed: 'No pudimos darte de baja. Probá de nuevo.',
+  },
+};
+/** Lo que se puede dejar desde el menú. De un voluntariado terminado no hay baja: la participación ya quedó registrada. */
+function leaveOf(item: EnrollmentWithProject): LeaveCopy | null {
+  if (item.status === 'pending') return LEAVE.pending;
+  return item.status === 'approved' && item.project_status === 'active' ? LEAVE.approved : null;
+}
 
 function StatusChip({ status, interview }: { status: string; interview?: boolean }) {
   const s = STATUS[status] || STATUS.rejected;
@@ -89,22 +113,18 @@ export function MyParticipation() {
     if (!loading && !tabChosen.current && upcoming.length > 0) setTab('upcoming');
   }, [loading, upcoming.length]);
 
-  const handleCancel = async (item: EnrollmentWithProject) => {
+  const handleLeave = async (item: EnrollmentWithProject, copy: LeaveCopy) => {
     setMenuFor(null);
     const ok = await confirm({
-      title: '¿Cancelar tu postulación?',
-      body: `${item.ngo_name} deja de verla. Podés volver a postularte más adelante.`,
-      confirmLabel: 'Cancelar postulación',
-      cancelLabel: 'Volver',
-      danger: true,
+      title: copy.title, body: copy.body(item.ngo_name), confirmLabel: copy.action, cancelLabel: 'Volver', danger: true,
     });
     if (!ok) return;
     try {
       await api.enrollments.cancel(item.id);
       setItems(prev => prev.filter(i => i.id !== item.id));
-      toast(`Cancelaste tu postulación a ${item.title}`);
+      toast(copy.done(item.title));
     } catch (e) {
-      toast(userMessage(e, 'No pudimos cancelar la postulación. Probá de nuevo.'), { kind: 'error' });
+      toast(userMessage(e, copy.failed), { kind: 'error' });
     }
   };
 
@@ -128,6 +148,7 @@ export function MyParticipation() {
     // §315: un voluntariado en el que ya me aceptaron, si tiene fecha, se puede agregar al calendario.
     const ev = item.status === 'approved'
       ? projectEvent({ ...item, title: item.title }, `${window.location.origin}/project/${item.project_id}`) : null;
+    const leave = opts.menu ? leaveOf(item) : null;
     return (
     <li key={item.id} className="relative flex flex-wrap items-center gap-3 min-h-[72px]">
       <Link to={`/project/${item.project_id}`} className="flex items-center gap-3 flex-1 min-w-0">
@@ -153,7 +174,7 @@ export function MyParticipation() {
       ) : (
         <StatusChip status={item.status} interview={!!iv} />
       )}
-      {opts.menu && item.status === 'pending' && (
+      {leave && (
         <div className="relative flex-shrink-0 -mr-3">
           <button type="button" onClick={() => setMenuFor(menuFor === item.id ? null : item.id)} aria-label={`Opciones de ${item.title}`} aria-haspopup="menu" aria-expanded={menuFor === item.id}
             className="w-11 h-11 flex-shrink-0 inline-flex items-center justify-center rounded-full text-ink-muted hover:bg-surface-soft">
@@ -162,7 +183,7 @@ export function MyParticipation() {
           {menuFor === item.id && (
             <div role="menu" className="absolute right-2 top-11 z-10 w-60 p-1.5 rounded-xl bg-surface border border-hairline shadow-[var(--elev-popover)]">
               <Link role="menuitem" to={`/project/${item.project_id}`} className="h-11 px-3 rounded-lg flex items-center text-[15px] hover:bg-surface-soft">Ver voluntariado</Link>
-              <button type="button" role="menuitem" onClick={() => handleCancel(item)} className="w-full h-11 px-3 rounded-lg text-left text-[15px] font-semibold text-critical hover:bg-surface-soft">Cancelar postulación</button>
+              <button type="button" role="menuitem" onClick={() => handleLeave(item, leave)} className="w-full h-11 px-3 rounded-lg text-left text-[15px] font-semibold text-critical hover:bg-surface-soft">{leave.action}</button>
             </div>
           )}
         </div>
@@ -225,7 +246,7 @@ export function MyParticipation() {
             ) : tab === 'upcoming' ? (
               upcoming.length === 0
                 ? <Empty text="Todavía no tenés voluntariados próximos" hint="Cuando una ONG acepte tu postulación, aparece acá." cta />
-                : <ul className="flex flex-col gap-4">{upcoming.map(i => row(i, { hours: true }))}</ul>
+                : <ul className="flex flex-col gap-4">{upcoming.map(i => row(i, { menu: true, hours: true }))}</ul>
             ) : tab === 'applications' ? (
               applications.length === 0
                 ? <Empty text="No te postulaste a ningún voluntariado" hint="Elegí uno en Explorar y tocá Inscribirme." cta />

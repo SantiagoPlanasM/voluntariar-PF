@@ -117,6 +117,19 @@ describe('Darse de baja de un voluntariado', () => {
     assert.deepEqual(await noticesAbout(id), []);
   });
 
+  test('si la aprueban justo cuando se baja: 409, y queda aceptada con su lugar', async () => {
+    const id = await scene.project();
+    const p = await scene.person(id);
+    const token = await scene.login(p.email);
+    const r = await whileRowLocked(db, `WITH e AS (UPDATE enrollments SET status='approved' WHERE id=$1 RETURNING project_id)
+      UPDATE projects SET cupos_ocupados = cupos_ocupados + 1 WHERE id = (SELECT project_id FROM e)`, [p.enrollment],
+      () => scene.call('DELETE', `/api/enrollments/${p.enrollment}`, undefined, token));
+    assert.deepEqual([r.status, r.body.error], [409, 'La inscripción cambió mientras la cancelabas. Actualizá la pantalla e intentá de nuevo.']);
+    assert.equal(await scene.statusOf(p), 'approved');
+    assert.deepEqual(await scene.slots(id), { occupied: 1, approved: 1 });
+    assert.deepEqual(await noticesAbout(id), []);
+  });
+
   test('si la aprueban mientras se baja, o la baja va dos veces, los cupos ocupados son las aceptadas y avisa una sola vez', async () => {
     const id = await scene.project({ cupos: 3 });
     await scene.person(id, 'approved');   // una fija: si se restara de más, el total bajaría de 1
