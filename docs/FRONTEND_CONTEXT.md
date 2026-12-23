@@ -108,10 +108,11 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
   - **Además:** "Patrocinado por" (`sponsors`), "Recaudado en donaciones" y `MomentsGrid`.
 - **`cardActions()`** (`volunteering/`): decide los botones de una tarjeta (Inscribirme, Postulado, Vas a ir, No seleccionado, Cupos completos, Ver cómo salió, Cancelado; Donar, Meta cumplida). Un cancelado no ofrece inscribirse ni donar. Los nombres de estado están en `volunteering/status.ts`.
 - **`MyParticipation`:** pestañas Próximos, Postulaciones, Seguidos y Realizados.
-  - Postulaciones tiene "Cancelar postulación" en el menú "···".
+  - El menú "···": "Cancelar postulación" en las pendientes y, en Próximos y Postulaciones, "Darme de baja" en las aceptadas de un voluntariado activo. Los dos con `useConfirm` y `enrollments.cancel`; la ONG recibe un aviso.
   - Una postulación con entrevista programada muestra el chip "Entrevista", con fecha, lugar, link y "Agregar a Google Calendar" / "Descargar .ics" (`lib/calendar.ts`, RFC 5545).
-  - Un voluntariado aprobado con fecha (§315) muestra cuándo es y los mismos dos links.
-  - En Realizados: "Dejá tu reseña" y "Certificado", solo si el voluntariado está `completed`.
+  - Un voluntariado aprobado con fecha (§315) muestra cuándo es y los mismos dos links. Los links, en los dos casos, solo mientras no haya pasado (`interviewPassed`, `schedulePassed`).
+  - Un voluntariado cancelado está solo en Postulaciones, con "Voluntariado cancelado" en lugar de "Aceptado" o "Pendiente", sin fecha ni entrevista.
+  - Realizados son las aprobadas de voluntariados `completed`, con "Certificado" y "Dejá tu reseña". En el celular, el estado y esas acciones van debajo del título, que se lee entero.
 - **`CertificatePage`:** "Imprimir o guardar como PDF" con `window.print()`. Muestra las horas verificadas por la ONG.
 - **Perfiles públicos:**
   - `VolunteerPublicProfile` y `NGOPublicProfile` tienen Seguir/Siguiendo. Si falla el "¿ya lo sigo?", muestran un aviso con "Reintentar", no un "Seguir" falso.
@@ -119,7 +120,7 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
   - `VolunteerPublicProfile` muestra las horas verificadas y `MomentsGrid` (por id de usuario).
 - **`VolunteerProfile`:** habilidades con nivel. Si falla una carga, muestra "—" y no pisa las habilidades al guardar. La foto de una persona es siempre `avatar`, nunca `foto_perfil`.
 - **`ProfilePhotoPicker`:** comprime (`compressImage`), sube con `api.auth.uploadPhoto` y actualiza la sesión (`updateUser`).
-- **`NotificationsScreen`:** usa `unread` del backend. Con la pantalla abierta, un aviso del servidor (`notificationTick`) trae la lista de nuevo, sin esqueleto; si ese pedido falla, queda lo que se veía. `notificationHref(n, role)` lleva a la pantalla de cada aviso: entrevistas a `/participation`, donaciones recibidas o revertidas (`donation_reversed`) al voluntariado en el panel de la ONG acuerdos a su pantalla según el rol y la validación de la ONG (`ngo_validation_approved`/`_rejected`) a `/ngo/validacion`.
+- **`NotificationsScreen`:** usa `unread` del backend. Con la pantalla abierta, un aviso del servidor (`notificationTick`) trae la lista de nuevo, sin esqueleto; si ese pedido falla, queda lo que se veía. `notificationHref(n, role)` lleva a la pantalla de cada aviso: entrevistas y un voluntariado cancelado a `/participation` (si lo vuelven a activar, al voluntariado), una postulación o una baja (`enrollment_cancelled`) al voluntariado en el panel de la ONG, donaciones recibidas o revertidas (`donation_reversed`) al voluntariado en el panel de la ONG acuerdos a su pantalla según el rol y la validación de la ONG (`ngo_validation_approved`/`_rejected`) a `/ngo/validacion`.
 - **`ReviewsModal`:** reseñas y formulario, en una `Sheet` titulada "Reseñas". Cada vez que se abre pide `GET /api/projects/:id`. Arriba el promedio en grande; la lista, "Reseñas de personas que participaron", con `Avatar` y "Participó en <voluntariado> · <mes y año>" (`formatMonthYear` sobre la fecha de la reseña). Estrellas con el token `star` y nombre accesible ("4 de 5").
 - **`DonateModal`:** monto inicial $ 2.500, con atajos de $ 1.000 a $ 10.000 y "Otro monto". Valida con `checkDonationAmount` y redirige a `checkout_url`. Con `destinations` (§359), una línea "Tu aporte se destina a: a, b y c."; sin destinos, no hay línea.
 - **`DonationReturn`:** lo que muestra lo decide el backend, que concilia el pago. Si está pendiente, vuelve a preguntar hasta 5 veces cada 3 s.
@@ -160,6 +161,8 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
   - Acciones: aprobar o rechazar, cargar horas, "Ver CV" (solo con `has_cv`) e `InterviewPanel`. Los errores de aprobar, rechazar y guardar horas salen como aviso (`useToast`).
   - Filtros por estado con `aria-pressed`; cada inscripto con `Avatar`.
   - Botones "Editar" e "Impacto" (va a `NGOKPIs`), y "Estado del voluntariado": Finalizar y Cancelar con `useConfirm`; "Volver a activar" sin confirmación.
+  - Cancelado: sin "Aprobar" ni agendar o reprogramar entrevistas (el backend responde 409), con una línea que dice por qué. Rechazar, cargar horas y cancelar una entrevista siguen.
+  - La postulación de quien mira (`is_mine`: coordina y además se postuló): sin acciones, con "Es tu postulación: la resuelve otra persona de la ONG." (`OWN_APPLICATION`). Lo mismo en `NGOApplications`, donde tampoco se puede elegir para el lote.
   - Con `?postulacion=<id>`, resalta esa fila, la lleva a la vista y abre el formulario de la entrevista.
 - **`InterviewPanel`:** agendar, reprogramar, cancelar o marcar realizada (`interviewPassed`, en UTC-3). Los mensajes del backend se muestran tal cual.
 - **`NGOOwnProfile`:** edita el perfil, con CUIT y "Link a balances y documentos". Incluye `MercadoPagoAccountSection` (de `MercadoPagoAccount.tsx`; ancla `#mercadopago`; vincular, volver a vincular o desvincular, con confirmación en la página).
@@ -170,7 +173,7 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
 - **`NGOApplications`** (§319; lógica en `lib/applications.ts`): todas las postulaciones de la ONG (`enrollments.manage`), para cientos.
   - Pestañas por estado con su cantidad debajo del nombre, para que las cuatro entren a 375 px (§364; "Pendientes" por defecto; "Todas" incluye canceladas) y filtros: voluntariado (con sus cupos), entrevista, "Solo con CV", búsqueda (nombre, mail o voluntariado, sin tildes) y orden. Se ven de a 50 ("Mostrar más").
   - Cambiar un filtro vacía la selección. La barra "Elegidas" aprueba o rechaza con `useConfirm`: manda de la más vieja a la más nueva (`bulkOrder`), en tandas de 500, recarga y muestra el resumen (`summaryText`).
-  - Por fila: Aprobar/Rechazar sin preguntar, CV, Entrevista (al detalle del voluntariado, con `?postulacion=`) y teléfono.
+  - Por fila: Aprobar/Rechazar sin preguntar, CV, Entrevista (al detalle del voluntariado, con `?postulacion=`) y teléfono. Las de un voluntariado cancelado dicen por qué no se pueden aprobar y solo ofrecen "Rechazar" y el CV.
   - Cupos por rol (§360, `RoleControls`): en las pendientes y aprobadas de un voluntariado con roles, el selector "Rol" ("Donde haga falta" o cada rol con `aprobados/lugares`; `enrollments.setRole`). Una pendiente sin lugar dice "Rol completo" o "Voluntariado completo" y ofrece "Sumar un cupo" (`projects.addSlot`, al rol si tiene); con roles y sin rol, pide elegir uno primero.
   - Del lado del voluntario, `ProjectDetails` muestra el selector "Rol" junto al teléfono en la caja de escritorio; en el celular los dos van en la hoja "Inscribirte" que abre "Inscribirme" de la barra fija (§364; sin sesión, pide entrar). `JoinButton` recibe `roleName`: "Postulado · Guía" / "Vas a ir · Guía" ("Donde haga falta" por defecto; cada rol con los lugares que le quedan; uno completo deshabilitado salvo `accepts_when_full`). En `CreateVoluntariado`, paso 3, cada rol tiene sus lugares (`RoleSlotsBlock`; con roles, el total es la suma y no se escribe) y la casilla "Recibir postulaciones aunque esté completo".
   - Accesos: el primero de `NGOShortcuts`, "Ver todas las postulaciones" en el Panel y, para la coordinación, en `TeamPanel`.

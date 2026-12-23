@@ -106,6 +106,8 @@ describe('Notificaciones instantáneas por el WebSocket', () => {
       await until(() => mariaWs.received.length > 0);
       assert.deepEqual(mariaWs.received, [{ type: 'notification', kind }]);
     }
+    const approved = await db.get(`SELECT body FROM notifications WHERE user_id=$1 AND type='enrollment_approved' ORDER BY created_at DESC, id LIMIT 1`, [maria.id]);
+    assert.equal(approved.body, 'Ya podés ver los detalles en "Mis voluntariados".', 'nombra la pantalla como se llama');
     assert.deepEqual(ngoWs.received.map((m) => m.kind), ['new_enrollment', 'new_enrollment'], 'a la ONG, solo las postulaciones');
   });
 

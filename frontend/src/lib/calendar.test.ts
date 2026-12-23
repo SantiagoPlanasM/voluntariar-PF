@@ -4,7 +4,7 @@
 // con una hora de duración. El .ics es un VCALENDAR/VEVENT válido (CRLF, UID, DTSTAMP) con título, lugar, link y nota,
 // y escapa `\`, `;`, `,` y los saltos de línea. El link de Google Calendar lleva las mismas fechas y textos.
 import { describe, test, expect } from 'vitest';
-import { interviewEvent, projectEvent, toIcs, googleCalendarUrl } from './calendar';
+import { interviewEvent, projectEvent, schedulePassed, toIcs, googleCalendarUrl } from './calendar';
 
 const iv = { id: 'int-1', date: '2026-11-10', time: '18:00', link: 'https://meet.google.com/abc', place: 'Sede; piso 2, oficina', note: 'Traé el DNI\nY el CV' };
 
@@ -126,5 +126,22 @@ describe('calendario del voluntariado', () => {
     const ics = toIcs(interviewEvent(iv, 'X', 'Y'), 'int-1', new Date(0));
     expect(ics).toContain('UID:entrevista-int-1@voluntariar');
     expect(ics).toContain('DTSTART:20261110T210000Z');
+  });
+});
+
+// "Agregar al calendario" se ofrece hasta que termina. Las horas y los días son de Argentina (UTC-3), corra donde corra.
+describe('schedulePassed: ¿el voluntariado ya terminó?', () => {
+  const at = (iso: string) => Date.parse(iso);
+  test.each([
+    ['sin fecha, nunca', {}, '2030-01-01T00:00:00Z', false],
+    ['sin hora: el mismo día a la noche, todavía no', { start_date: '2026-12-23' }, '2026-12-23T23:30:00-03:00', false],
+    ['sin hora: al empezar el día siguiente, sí', { start_date: '2026-12-23' }, '2026-12-24T00:00:00-03:00', true],
+    ['de varios días: cuenta el último', { start_date: '2026-12-20', end_date: '2026-12-23' }, '2026-12-23T20:00:00-03:00', false],
+    ['de varios días: después del último', { start_date: '2026-12-20', end_date: '2026-12-23' }, '2026-12-24T00:00:00-03:00', true],
+    ['con hora de fin: un rato antes', { start_date: '2026-12-23', start_time: '09:00', end_time: '12:00' }, '2026-12-23T11:59:00-03:00', false],
+    ['con hora de fin: un minuto después', { start_date: '2026-12-23', start_time: '09:00', end_time: '12:00' }, '2026-12-23T12:01:00-03:00', true],
+    ['solo con hora de inicio: hasta que termina el día', { start_date: '2026-12-23', start_time: '09:00' }, '2026-12-23T18:00:00-03:00', false],
+  ])('%s', (_, schedule, now, expected) => {
+    expect(schedulePassed(schedule, at(now))).toBe(expected);
   });
 });

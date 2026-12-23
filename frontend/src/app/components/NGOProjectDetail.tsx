@@ -2,6 +2,7 @@ import { useParams, useNavigate, useLocation, Link } from 'react-router';
 import { useEffect, useId, useState } from 'react';
 import { ArrowLeft, Check, FileText, MessageCircle, Pencil, X } from 'lucide-react';
 import { api, ApiError, Project, EnrollmentWithVolunteer } from '../../lib/api';
+import { OWN_APPLICATION } from '../../lib/applications';
 import { openCv } from '../../lib/cv';
 import { userMessage } from '../../lib/format';
 import { useLatestRequest } from '../../lib/useLatestRequest';
@@ -25,11 +26,15 @@ const STATUS_CONFIRM = {
   },
   cancelled: {
     title: '¿Cancelar este voluntariado?',
-    body: 'Deja de aparecer en Explorar y de recibir inscripciones y donaciones. Lo podés volver a activar.',
+    body: 'Les avisamos a las personas que aceptaste y a las que esperan tu respuesta. Deja de aparecer en Explorar y de recibir inscripciones y donaciones. Lo podés volver a activar.',
     confirmLabel: 'Cancelar voluntariado',
     danger: true,
   },
 } as const;
+
+// Cancelar el voluntariado cancela también sus entrevistas programadas (PUT /projects/:id).
+const withoutInterview = (e: EnrollmentWithVolunteer): EnrollmentWithVolunteer =>
+  (e.interview?.status === 'scheduled' ? { ...e, interview: { ...e.interview, status: 'cancelled' } } : e);
 
 type Filter = 'all' | 'pending' | 'approved' | 'rejected';
 const FILTERS: [Filter, string][] = [['all', 'Todos'], ['pending', 'Pendientes'], ['approved', 'Aprobados'], ['rejected', 'Rechazados']];
@@ -100,6 +105,7 @@ export function NGOProjectDetail({ team = false }: { team?: boolean } = {}) {
     try {
       const { project: p } = await api.projects.update(projectId!, { status });
       setProject(prev => (prev ? { ...prev, status: p.status } : prev));
+      if (p.status === 'cancelled') setEnrollments(prev => prev.map(withoutInterview));
     } catch (e) {
       setStatusError(userMessage(e, 'No pudimos guardar el cambio. Revisá tu conexión y probá de nuevo.'));
     } finally {
@@ -153,6 +159,8 @@ export function NGOProjectDetail({ team = false }: { team?: boolean } = {}) {
 
   const typeLabel = TYPE_STYLE[project.type as keyof typeof TYPE_STYLE]?.label ?? project.type;
   const countOf = (f: Filter) => (f === 'all' ? enrollments.length : enrollments.filter(e => e.status === f).length);
+  // Cancelado: el backend no deja aceptar a nadie ni programar entrevistas (409).
+  const cancelled = project.status === 'cancelled';
 
   return (
     <div className="min-h-screen bg-canvas-soft pb-28">
@@ -216,6 +224,11 @@ export function NGOProjectDetail({ team = false }: { team?: boolean } = {}) {
                 </button>
               ))}
             </div>
+            {cancelled && countOf('pending') > 0 && (
+              <p className="text-[13px] text-ink-soft">
+                Este voluntariado está cancelado. Para aceptar gente o programar entrevistas, hay que volver a activarlo.
+              </p>
+            )}
           </div>
 
           {filtered.length === 0 ? (
@@ -253,19 +266,24 @@ export function NGOProjectDetail({ team = false }: { team?: boolean } = {}) {
                       {cvError[e.id] && <p role="alert" className="text-[13px] text-critical mt-1">{cvError[e.id]}</p>}
                     </div>
                   </div>
-                  {e.status === 'pending' && (
+                  {e.is_mine && e.status !== 'rejected' && <p className="text-[13px] text-ink-soft mt-3 ml-13">{OWN_APPLICATION}</p>}
+                  {!e.is_mine && e.status === 'pending' && (
                     <div className="flex gap-2 mt-3 ml-13">
-                      <Button variant="primary" className="flex-1" busy={processing === e.id} onClick={() => handle(e.id, 'approved')}>
-                        <Check size={16} strokeWidth={2.25} aria-hidden="true" />Aprobar
-                      </Button>
+                      {!cancelled && (
+                        <Button variant="primary" className="flex-1" busy={processing === e.id} onClick={() => handle(e.id, 'approved')}>
+                          <Check size={16} strokeWidth={2.25} aria-hidden="true" />Aprobar
+                        </Button>
+                      )}
                       <Button variant="secondary" className="flex-1" disabled={processing === e.id} onClick={() => handle(e.id, 'rejected')}>
                         <X size={16} strokeWidth={2} aria-hidden="true" />Rechazar
                       </Button>
                     </div>
                   )}
-                  <InterviewPanel enrollment={e} startOpen={e.id === marked}
-                    onChange={iv => setEnrollments(prev => prev.map(x => (x.id === e.id ? { ...x, interview: iv } : x)))} />
-                  {e.status === 'approved' && (
+                  {!e.is_mine && (
+                    <InterviewPanel enrollment={e} startOpen={e.id === marked} projectCancelled={cancelled}
+                      onChange={iv => setEnrollments(prev => prev.map(x => (x.id === e.id ? { ...x, interview: iv } : x)))} />
+                  )}
+                  {!e.is_mine && e.status === 'approved' && (
                     <div className="flex items-center gap-2 mt-3 ml-13">
                       <input
                         type="number" min="0" step="0.5"

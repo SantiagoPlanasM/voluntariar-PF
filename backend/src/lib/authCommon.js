@@ -36,9 +36,9 @@ function validatePassword(v) {
 }
 
 // 429 de los límites de intentos (lib/rateLimit), con Retry-After.
-const tooMany = (res, seconds) => {
+const tooMany = (res, seconds, error = 'Demasiados intentos. Probá de nuevo en unos minutos.') => {
   res.set('Retry-After', String(seconds));
-  return res.status(429).json({ error: 'Demasiados intentos. Probá de nuevo en unos minutos.' });
+  return res.status(429).json({ error });
 };
 
 // Los códigos de un solo uso (borrar la cuenta, recuperar la contraseña) se guardan como hash, nunca en claro.

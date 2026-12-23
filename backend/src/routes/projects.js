@@ -3,7 +3,7 @@ const express = require('express');
 const db = require('../db');
 const { requireAuth, optionalAuth, requireRole } = require('../middleware/auth');
 const { randomUUID } = require('node:crypto');
-const { toMillis } = require('../lib/time');
+const { toMillis, isIsoDate } = require('../lib/time');
 const { checkText, firstError, clampInt, toStrictInt } = require('../lib/inputs');
 const { hasBadWord } = require('../lib/badWords');
 const sellerAccounts = require('../lib/sellerAccounts');
@@ -12,6 +12,8 @@ const { verifiedSql } = require('../lib/ngoValidation');   // §317: la insignia
 const { SKILL_TO_ROLE, compatibleRoles, scoreProject, rankRecommendations } = require('../lib/recommender');
 const { roleSlots, managedProjects, MANAGED_PROJECT_COLS, ENROLLMENT_ROLE_COLS, ENROLLMENT_ROLE_JOIN } = require('../lib/roleSlots');
 const { projectAccess, canManageEnrollments } = require('../lib/ngoAccess');
+const { statusNotice, notifyPeople, emailsOf } = require('../lib/projectNotices');
+const { sendSpaced } = require('./enrollments');
 
 const router = express.Router();
 
@@ -42,13 +44,6 @@ const PROJECT_EXTRAS = ['ratings', 'recent_comments', 'comments_count', 'my_enro
 // 'texto' ya no se acepta al crear ni editar (F3, decisión del usuario, §90): kpis.valor es numérica y un KPI
 // de texto se guardaba vacío. El CHECK de la base lo sigue permitiendo para los que ya existían.
 const KPI_TIPOS = ['numero', 'porcentaje', 'booleano'];
-// 'AAAA-MM-DD' de una fecha que exista (2026-02-30 no). Se compara contra Date.UTC para no depender del huso horario.
-function isIsoDate(v) {
-  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
-  const [y, m, d] = v.split('-').map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d));
-  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
-}
 
 function validateKpi({ nombre, descripcion, valor, tipo_valor, unidad, fecha }) {
   const err = firstError(
@@ -323,9 +318,6 @@ async function insertRoles(tx, projectId, list) {
     await tx.run('INSERT INTO project_roles (project_id, rol_id, cantidad) VALUES ($1,$2,$3)', [projectId, rol.id, slots]);
   }
 }
-
-// Se lanza dentro de la transacción del PUT para el ROLLBACK cuando un rol quedaría con menos lugares que aprobados.
-class RoleBelowApprovedError extends Error {}
 
 // Roles, requisitos y categoría de un proyecto, leídos de sus tablas, en la forma que espera fmt().
 // `q` es db o tx. Lo usan GET /:id y PUT /:id (antes el PUT respondía con lo que mandaba el body).
@@ -835,160 +827,163 @@ router.post('/', requireAuth, requireRole('ngo'), async (req, res) => {
 });
 
 // ── PUT /api/projects/:id ─────────────────────────────────────────────────
+// Un 400 o un 404 de la edición: se lanza dentro de la transacción, para el ROLLBACK, y lo responde el handler.
+class EditError extends Error {
+  constructor(message, status = 400) { super(message); this.status = status; }
+}
+const failIf = (message) => { if (message) throw new EditError(message); };
+// Para lo que devuelven parseMoney, cleanTextList y las demás: el valor ya validado o { error }.
+const valid = (parsed) => { failIf(parsed.error); return parsed; };
+
+// Los roles (§360): si vienen se validan como en el alta y REEMPLAZAN a los actuales, y el total es la suma de sus lugares.
+// Si no vienen (null) no se tocan; y si el voluntariado tiene roles, el total no se escribe suelto.
+async function editedRoles(tx, b, projectId) {
+  if (b.roles_needed !== undefined) return valid(cleanRoleList(b.roles_needed)).list;
+  if (b.volunteers_needed != null
+    && await tx.get('SELECT 1 AS x FROM project_roles WHERE project_id=$1 LIMIT 1', [projectId])) {
+    throw new EditError('Con roles, el cupo total es la suma de los lugares de cada rol: cambiá los lugares de los roles');
+  }
+  return null;
+}
+
+// Un campo que no viene (undefined) conserva el valor que ya estaba.
+const pick = (b, k, current) => (b[k] === undefined ? current : b[k]);
+const pickText = (b, k, current) => (b[k] === undefined ? current : b[k]?.trim() || null);   // null o '' lo borran
+
+// Coordenadas (`latitude` o, si no viene, `latitud`; null o '' las borra) y montos (null = 0), con las reglas del alta.
+function editedNumbers(b, project) {
+  const coord = (value, current, parse) => (value === undefined ? current : valid(parse(value)).value);
+  const money = (k, current, label) => (b[k] === undefined ? current : valid(parseMoney(b[k], label)).value);
+  return {
+    latitud: coord(pick(b, 'latitude', b.latitud), project.latitud, parseLat),
+    longitud: coord(pick(b, 'longitude', b.longitud), project.longitud, parseLng),
+    meta_financiera: money('funding_goal', project.meta_financiera, 'La meta de financiamiento'),
+    costo: money('cost_per_person', project.costo, 'El costo por persona'),
+  };
+}
+
+// Las columnas que quedan: lo que viene en el body + lo que ya estaba. El resultado tiene que cumplir lo mismo que un alta.
+function editedColumns(b, project, roles) {
+  const accepts = valid(parseAcceptsWhenFull(b, Boolean(project.recibe_si_completo)));
+  const m = {
+    title: pick(b, 'title', project.titulo),
+    description: pick(b, 'description', project.descripcion),
+    location: pick(b, 'location', project.ubicacion),
+    tipo: pick(b, 'type', project.tipo),   // fuera de la lista o null: lo rechaza validateProject
+    duracion: pickText(b, 'duration', project.duracion),
+    horas_semanales: pick(b, 'hours_per_week', project.horas_semanales),
+    // Capacidad: con roles, la suma; omitida o null, la que ya estaba.
+    volunteers_needed: roles?.length ? sumSlots(roles) : b.volunteers_needed ?? project.cupos,
+  };
+  failIf(validateProject(m) || modalityError(b));
+  const when = readSchedule(b, project);   // §315
+  failIf(scheduleError(when));
+  const numbers = editedNumbers(b, project);
+  const position = valid(parseImagePosition(b, project.foto_posicion || 'centro'));   // §297
+  const place = m.location.toLowerCase();
+
+  return {
+    ...when, ...numbers,
+    titulo: m.title.trim(), descripcion: m.description.trim(), ubicacion: m.location.trim(),
+    descripcion_full: pickText(b, 'full_description', project.descripcion_full),
+    foto_perfil: pick(b, 'image', project.foto_perfil) || null, foto_posicion: position.value,
+    tipo: m.tipo, status: b.status ?? project.status, duracion: m.duracion,
+    cupos: toStrictInt(m.volunteers_needed), recibe_si_completo: accepts.value,
+    horas_semanales: m.tipo === 'sostenido' ? toStrictInt(m.horas_semanales) : null,
+    modalidad: b.modality || b.modalidad || project.modalidad
+      || (place.includes('remoto') || place.includes('virtual') ? 'remoto' : 'presencial'),
+  };
+}
+
+// Requisitos, destinos del dinero (§359) y categoría: si vienen se validan como en el alta y REEMPLAZAN a los actuales
+// (null o vacíos los borran). null acá = no vino, no se toca.
+function editedLists(b) {
+  const reqs = b.requirements === undefined ? null
+    : valid(cleanTextList(b.requirements, { label: 'Requisitos', min: 3, max: 100, maxItems: 20 })).list;
+  const uses = b.money_uses === undefined ? null : valid(parseMoneyUses(b.money_uses)).list;
+  const { category } = b;
+  if (category != null && (typeof category !== 'string' || category.trim().length > 60)) throw new EditError('Categoría inválida');
+  return { reqs, uses, category: category === undefined ? null : category?.trim() || '' };
+}
+
+async function saveEditedLists(tx, projectId, { roles, reqs, uses, category }) {
+  if (category !== null) {
+    await tx.run('DELETE FROM project_categorias WHERE project_id=$1', [projectId]);
+    if (category) {
+      await tx.run('INSERT INTO categorias (nombre) VALUES ($1) ON CONFLICT (nombre) DO NOTHING', [category]);
+      const cat = await tx.get('SELECT id FROM categorias WHERE nombre=$1', [category]);
+      await tx.run('INSERT INTO project_categorias (project_id, categoria_id) VALUES ($1,$2)', [projectId, cat.id]);
+    }
+  }
+  if (roles) {
+    await tx.run('DELETE FROM project_roles WHERE project_id=$1', [projectId]);
+    await insertRoles(tx, projectId, roles);
+    // Invariante por rol (§360): ningún rol con menos lugares que aprobados. La fila del proyecto ya está tomada, así que
+    // una aprobación simultánea espera y este conteo la ve (lib/roleSlots.js). Las postulaciones de un rol que se sacó no
+    // se reescriben: se leen sin rol (tocarlas acá podía trabarse con una aprobación).
+    const below = (await roleSlots(tx, projectId)).find((r) => r.filled > r.slots);
+    if (below) throw new EditError(
+      `No podés bajar los lugares de "${below.name}" a ${below.slots}: ya hay ${below.filled} aprobados con ese rol.`);
+  }
+  if (reqs) {
+    await tx.run('DELETE FROM requisitos WHERE project_id=$1', [projectId]);
+    for (const desc of reqs)
+      await tx.run('INSERT INTO requisitos (project_id, descripcion) VALUES ($1,$2)', [projectId, desc]);
+  }
+  if (uses) await saveMoneyUses(tx, projectId, uses);
+}
+
+// La edición entera, en UNA transacción (regla 21): si algo falla, no queda nada a medias. Devuelve a quién hay que
+// avisarle si con esto se canceló o se volvió a activar (lib/projectNotices); si no, null.
+async function editProject(tx, projectId, ngo, b) {
+  // FOR UPDATE: la edición escribe todas las columnas, también las que no vienen. Con la fila tomada, "lo que ya estaba"
+  // no puede cambiar en el medio: una aprobación, un cupo que se suma u otra edición esperan (o ya se ven acá). Toma
+  // primero la fila del proyecto y después sus roles, igual que POST /:id/slots, para que no se traben entre sí.
+  const [project] = await tx.all('SELECT * FROM projects WHERE id=$1 AND ngo_id=$2 FOR UPDATE', [projectId, ngo?.id]);
+  if (!project) throw new EditError('Proyecto no encontrado o sin permiso', 404);
+
+  failIf(projectTextError(b));
+  if (b.status != null && !['active', 'completed', 'cancelled'].includes(b.status))
+    throw new EditError('Estado inválido: tiene que ser active, completed o cancelled');
+  const roles = await editedRoles(tx, b, projectId);
+  const next = editedColumns(b, project, roles);
+  const lists = editedLists(b);
+
+  // `AND cupos_ocupados <= $9`: no se puede bajar la capacidad por debajo de las inscripciones ya aprobadas (AI_RULES
+  // regla 20).
+  const upd = await tx.run(
+    `UPDATE projects SET titulo=$1, descripcion=$2, descripcion_full=$3, foto_perfil=$4,
+     ubicacion=$5, tipo=$6, status=$7, duracion=$8, cupos=$9, meta_financiera=$10,
+     costo=$11, horas_semanales=$12, latitud=$13, longitud=$14, modalidad=$15, foto_posicion=$16,
+     fecha_inicio=$18, fecha_fin=$19, hora_inicio=$20, hora_fin=$21,
+     recibe_si_completo=$22, updated_at=CURRENT_TIMESTAMP
+     WHERE id=$17 AND cupos_ocupados <= $9`,
+    [next.titulo, next.descripcion, next.descripcion_full, next.foto_perfil,
+     next.ubicacion, next.tipo, next.status, next.duracion, next.cupos, next.meta_financiera,
+     next.costo, next.horas_semanales, next.latitud, next.longitud, next.modalidad, next.foto_posicion,
+     projectId, next.start_date, next.end_date, next.start_time, next.end_time, next.recibe_si_completo]
+  );
+  if (upd.changes === 0)
+    throw new EditError(`No podés bajar la capacidad a ${next.cupos}: ya hay ${project.cupos_ocupados} voluntarios aprobados.`);
+  await saveEditedLists(tx, projectId, { roles, ...lists });
+  return statusNotice(tx, { project: { id: projectId, title: next.titulo }, ngo, before: project.status, after: next.status });
+}
+
 router.put('/:id', requireAuth, requireRole('ngo'), async (req, res) => {
   try {
-    const ngo = await db.get('SELECT id FROM ngos WHERE user_id=$1', [req.user.id]);
-    const project = await db.get('SELECT * FROM projects WHERE id=$1 AND ngo_id=$2', [req.params.id, ngo?.id]);
-    if (!project) return res.status(404).json({ error: 'Proyecto no encontrado o sin permiso' });
-
-    // PARCIAL (deuda conocida resuelta con OK del usuario, PROJECT_ANALYSIS.md §95): un campo que no viene
-    // (undefined) conserva su valor. Antes se pisaba: título/descripción/ubicación a NULL (500 por NOT NULL),
-    // status a 'active' (reactivaba un proyecto terminado), montos a 0, horas y textos opcionales a NULL.
-    const b = req.body || {};
-    const has = (k) => b[k] !== undefined;
-
-    const textErr = projectTextError(b);
-    if (textErr) return res.status(400).json({ error: textErr });
-    // Un `type` fuera de la lista (o null) lo rechaza validateProject, más abajo, con el mismo mensaje que el alta.
-    // Antes un status fuera de la lista reventaba en el CHECK de la base (500). REVISION B11.
-    if (b.status != null && !['active', 'completed', 'cancelled'].includes(b.status))
-      return res.status(400).json({ error: 'Estado inválido: tiene que ser active, completed o cancelled' });
-
-    // Roles (§360): si vienen se validan como en el alta y REEMPLAZAN a los actuales, y con roles el total es la suma de
-    // sus lugares. Si no vienen, no se tocan; y si el voluntariado tiene roles, el total no se escribe suelto.
-    const roles = has('roles_needed') ? cleanRoleList(b.roles_needed) : null;
-    if (roles?.error) return res.status(400).json({ error: roles.error });
-    if (!roles && b.volunteers_needed != null
-      && await db.get('SELECT 1 AS x FROM project_roles WHERE project_id=$1 LIMIT 1', [project.id])) {
-      return res.status(400).json({ error: 'Con roles, el cupo total es la suma de los lugares de cada rol: cambiá los lugares de los roles' });
-    }
-    const accepts = parseAcceptsWhenFull(b, Boolean(project.recibe_si_completo));
-    if (accepts.error) return res.status(400).json({ error: accepts.error });
-
-    // El resultado (lo que viene + lo que ya estaba) tiene que cumplir lo mismo que un alta.
-    const m = {
-      titulo:      has('title') ? b.title : project.titulo,
-      descripcion: has('description') ? b.description : project.descripcion,
-      ubicacion:   has('location') ? b.location : project.ubicacion,
-      tipo:        has('type') ? b.type : project.tipo,
-      duracion:    has('duration') ? (b.duration?.trim() || null) : project.duracion,
-      horas:       has('hours_per_week') ? b.hours_per_week : project.horas_semanales,
-      // Capacidad: omitida o null se CONSERVA (antes `parseInt(undefined) || 0` la pisaba con 0).
-      cupos:       roles?.list.length ? sumSlots(roles.list)
-        : b.volunteers_needed != null ? b.volunteers_needed : project.cupos,
-    };
-    const invalid = validateProject({ title: m.titulo, description: m.descripcion, location: m.ubicacion, tipo: m.tipo,
-      duracion: m.duracion, horas_semanales: m.horas, volunteers_needed: m.cupos });
-    if (invalid) return res.status(400).json({ error: invalid });
-    const newCupos = toStrictInt(m.cupos);
-    const modErr = modalityError(b);
-    if (modErr) return res.status(400).json({ error: modErr });
-    // Cuándo (§315): lo que viene + lo que ya estaba, con las mismas reglas que el alta.
-    const when = readSchedule(b, project);
-    const whenErr = scheduleError(when);
-    if (whenErr) return res.status(400).json({ error: whenErr });
-    // Coordenadas: si vienen (`latitude` o, si no, `latitud`) se validan como en el alta y null/'' las borra; si
-    // no viene ninguna, se conserva la actual.
-    const coord = (en, es, current, parse) => (b[en] !== undefined ? parse(b[en])
-      : b[es] !== undefined ? parse(b[es]) : { value: current });
-    const lat = coord('latitude', 'latitud', project.latitud, parseLat);
-    if (lat.error) return res.status(400).json({ error: lat.error });
-    const lng = coord('longitude', 'longitud', project.longitud, parseLng);
-    if (lng.error) return res.status(400).json({ error: lng.error });
-
-    // Montos: si vienen, número finito >= 0 (null = 0); si no, se conservan.
-    const money = (k, current, label) => (has(k) ? parseMoney(b[k], label) : { value: current });
-    const meta = money('funding_goal', project.meta_financiera, 'La meta de financiamiento');
-    if (meta.error) return res.status(400).json({ error: meta.error });
-    const costo = money('cost_per_person', project.costo, 'El costo por persona');
-    if (costo.error) return res.status(400).json({ error: costo.error });
-    // Encuadre de la foto (§297): si viene, de la lista; si no, se conserva.
-    const pos = parseImagePosition(b, project.foto_posicion || 'centro');
-    if (pos.error) return res.status(400).json({ error: pos.error });
-
-    // Requisitos y categoría: si vienen se validan como en el alta (REVISION B5) y REEMPLAZAN a los actuales; si no
-    // vienen, no se tocan. Antes no se guardaban y la respuesta los inventaba del body. Los roles, más arriba.
-    const reqs = has('requirements') ? cleanTextList(b.requirements, { label: 'Requisitos', min: 3, max: 100, maxItems: 20 }) : null;
-    if (reqs?.error) return res.status(400).json({ error: reqs.error });
-    // §359: si viene, reemplaza la lista entera (null o [] la vacían); si no viene, no se toca.
-    const uses = has('money_uses') ? parseMoneyUses(b.money_uses) : null;
-    if (uses?.error) return res.status(400).json({ error: uses.error });
-    if (has('category') && b.category !== null && (typeof b.category !== 'string' || b.category.trim().length > 60))
-      return res.status(400).json({ error: 'Categoría inválida' });
-
-    const mod = b.modality || b.modalidad || project.modalidad ||
-              (m.ubicacion && (m.ubicacion.toLowerCase().includes('remoto') || m.ubicacion.toLowerCase().includes('virtual')) ? 'remoto' : 'presencial');
-
-    // Proyecto + asociaciones en UNA transacción (regla 21): si algo falla, no queda nada a medias.
-    const result = await db.transaction(async (tx) => {
-      // `AND cupos_ocupados <= $9`: no se puede bajar la capacidad por debajo de las inscripciones ya
-      // aprobadas (AI_RULES regla 20), atómico en el propio UPDATE (§40).
-      const upd = await tx.run(
-        `UPDATE projects SET titulo=$1, descripcion=$2, descripcion_full=$3, foto_perfil=$4,
-         ubicacion=$5, tipo=$6, status=$7, duracion=$8, cupos=$9, meta_financiera=$10,
-         costo=$11, horas_semanales=$12, latitud=$13, longitud=$14, modalidad=$15, foto_posicion=$16,
-         fecha_inicio=$18, fecha_fin=$19, hora_inicio=$20, hora_fin=$21,
-         recibe_si_completo=$22, updated_at=CURRENT_TIMESTAMP
-         WHERE id=$17 AND cupos_ocupados <= $9`,
-        [m.titulo.trim(), m.descripcion.trim(),
-         has('full_description') ? (b.full_description?.trim() || null) : project.descripcion_full,
-         has('image') ? (b.image || null) : project.foto_perfil,
-         m.ubicacion.trim(), m.tipo, b.status != null ? b.status : project.status, m.duracion,
-         newCupos, meta.value, costo.value,
-         m.tipo === 'sostenido' ? toStrictInt(m.horas) : null,
-         lat.value, lng.value, mod, pos.value,
-         req.params.id,
-         when.start_date, when.end_date, when.start_time, when.end_time, accepts.value]
-      );
-      if (upd.changes === 0) return { capacity: true };
-
-      if (has('category')) {
-        await tx.run('DELETE FROM project_categorias WHERE project_id=$1', [req.params.id]);
-        const name = b.category?.trim() || '';
-        if (name) {
-          await tx.run('INSERT INTO categorias (nombre) VALUES ($1) ON CONFLICT (nombre) DO NOTHING', [name]);
-          const cat = await tx.get('SELECT id FROM categorias WHERE nombre=$1', [name]);
-          await tx.run('INSERT INTO project_categorias (project_id, categoria_id) VALUES ($1,$2)', [req.params.id, cat.id]);
-        }
-      }
-      if (roles) {
-        await tx.run('DELETE FROM project_roles WHERE project_id=$1', [req.params.id]);
-        await insertRoles(tx, req.params.id, roles.list);
-        // Invariante por rol (§360): ningún rol con menos lugares que aprobados. El UPDATE de arriba ya tomó la fila del
-        // proyecto, así que una aprobación simultánea espera y este conteo la ve (lib/roleSlots.js). Las postulaciones de
-        // un rol que se sacó no se reescriben: se leen sin rol (tocarlas acá podía trabarse con una aprobación).
-        const below = (await roleSlots(tx, req.params.id)).find((r) => r.filled > r.slots);
-        if (below) throw new RoleBelowApprovedError(
-          `No podés bajar los lugares de "${below.name}" a ${below.slots}: ya hay ${below.filled} aprobados con ese rol.`);
-      }
-      if (reqs) {
-        await tx.run('DELETE FROM requisitos WHERE project_id=$1', [req.params.id]);
-        for (const desc of reqs.list)
-          await tx.run('INSERT INTO requisitos (project_id, descripcion) VALUES ($1,$2)', [req.params.id, desc]);
-      }
-      if (uses) await saveMoneyUses(tx, req.params.id, uses.list);
-      return { capacity: false };
-    }).catch((err) => {
-      if (err instanceof RoleBelowApprovedError) return { roleError: err.message };
-      throw err;
-    });
-
-    if (result.roleError) return res.status(400).json({ error: result.roleError });
-    if (result.capacity) {
-      // O el proyecto desapareció, o la nueva capacidad quedaría por debajo de las aprobadas.
-      const fresh = await db.get('SELECT cupos_ocupados FROM projects WHERE id=$1', [req.params.id]);
-      if (!fresh) return res.status(404).json({ error: 'Proyecto no encontrado o sin permiso' });
-      return res.status(400).json({
-        error: `No podés bajar la capacidad a ${newCupos}: ya hay ${fresh.cupos_ocupados} voluntarios aprobados.`,
-      });
-    }
+    const ngo = await db.get('SELECT id, nombre AS name FROM ngos WHERE user_id=$1', [req.user.id]);
+    const notice = await db.transaction((tx) => editProject(tx, req.params.id, ngo, req.body || {}));
+    if (notice) await notifyPeople(notice);
 
     // La respuesta sale de la base (lo guardado), no del body.
     const updated = await db.get('SELECT * FROM projects WHERE id=$1', [req.params.id]);
     Object.assign(updated, await loadAssoc(db, req.params.id));
     updated.roles_detail = await roleSlots(db, req.params.id);
     res.json({ project: fmt(updated) });
+
+    if (notice) void sendSpaced(emailsOf(notice));   // de a uno y sin que la respuesta los espere; nunca rechaza
   } catch (err) {
+    if (err instanceof EditError) return res.status(err.status).json({ error: err.message });
     console.error('PUT /projects error:', err);
     res.status(500).json({ error: 'Error al actualizar proyecto' });
   }

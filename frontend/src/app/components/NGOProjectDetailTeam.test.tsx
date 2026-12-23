@@ -42,6 +42,24 @@ describe('NGOProjectDetail desde el equipo', () => {
     await waitFor(() => expect(update).toHaveBeenCalledWith('e1', 'approved'));
   });
 
+  test('la propia postulación: sin decidirla, entrevistarse ni cargarse horas; dice quién la resuelve', async () => {
+    const mine = (over: object) => ({
+      user_id: 'yo', project_id: 'proj-1', volunteer_email: 's@x.com', is_mine: true, ...over }) as unknown as EnrollmentWithVolunteer;
+    vi.mocked(api.enrollments.byProject).mockResolvedValue({ enrollments: [
+      mine({ id: 'm1', status: 'pending', volunteer_name: 'Sofía Pendiente',
+        interview: { id: 'i1', enrollment_id: 'm1', date: '2030-05-04', time: '10:00', status: 'scheduled' } }),
+      mine({ id: 'm2', status: 'approved', volunteer_name: 'Sofía Aprobada' }),
+      mine({ id: 'm3', status: 'rejected', volunteer_name: 'Sofía Rechazada' }),
+    ] });
+    mount(true);
+    expect(await screen.findByText('Sofía Pendiente')).toBeInTheDocument();
+    expect(screen.getAllByText('Es tu postulación: la resuelve otra persona de la ONG.')).toHaveLength(2);
+    for (const name of [/Aprobar$/, /Rechazar/, /entrevista/i, /Reprogramar/, /Marcar realizada/, /Guardar/]) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
+    expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();   // las horas
+  });
+
   test('"Mensaje" abre el chat del voluntario', async () => {
     mount(true);
     fireEvent.click(await screen.findByTitle('Mensaje a Ana'));

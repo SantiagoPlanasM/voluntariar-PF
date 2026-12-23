@@ -60,8 +60,8 @@ function enrollmentApprovedEmail({ volunteerName, projectTitle, ngoName, appUrl 
       '¡Buenas noticias!',
       `<p>Hola ${esc(volunteerName) || ''},</p>
        <p><strong>${esc(ngoName)}</strong> aprobó tu inscripción a <strong>"${esc(projectTitle)}"</strong>.</p>
-       <p>Ya podés ver los detalles y coordinar con la ONG desde "Mis participaciones".</p>`,
-      'Ver mis participaciones',
+       <p>Ya podés ver los detalles y coordinar con la ONG desde "Mis voluntariados".</p>`,
+      'Ver mis voluntariados',
       appUrl ? `${appUrl}/participation` : undefined
     ),
   };
@@ -97,6 +97,38 @@ function enrollmentRejectedEmail({ volunteerName, projectTitle, ngoName, appUrl 
        <p>Hay muchos otros proyectos esperando tu ayuda.</p>`,
       'Explorar otros proyectos',
       appUrl ? `${appUrl}/explore` : undefined
+    ),
+  };
+}
+
+/** Se manda a quien ya estaba aceptado cuando la ONG cancela el voluntariado. */
+function projectCancelledEmail({ volunteerName, projectTitle, ngoName, appUrl }) {
+  return {
+    subject: `Se canceló "${projectTitle}"`,
+    html: wrapper(
+      'Se canceló un voluntariado',
+      `<p>Hola ${esc(volunteerName) || ''},</p>
+       <p><strong>${esc(ngoName)}</strong> canceló <strong>"${esc(projectTitle)}"</strong>, donde te habían aceptado:
+       ya no hace falta que vayas.</p>
+       <p>Si lo vuelve a activar, te avisamos.</p>`,
+      'Buscar otros voluntariados',
+      appUrl ? `${appUrl}/explore` : undefined
+    ),
+  };
+}
+
+/** Se manda a quien estaba aceptado cuando la ONG vuelve a activar un voluntariado que había cancelado. */
+function projectReactivatedEmail({ volunteerName, projectTitle, projectId, ngoName, appUrl }) {
+  return {
+    subject: `Vuelve "${projectTitle}"`,
+    html: wrapper(
+      'Volvió un voluntariado',
+      `<p>Hola ${esc(volunteerName) || ''},</p>
+       <p><strong>${esc(ngoName)}</strong> volvió a activar <strong>"${esc(projectTitle)}"</strong> y seguís teniendo tu
+       lugar.</p>
+       <p>Revisá cuándo y dónde es antes de ir. Si no podés, date de baja desde "Mis voluntariados".</p>`,
+      'Ver el voluntariado',
+      appUrl ? `${appUrl}/project/${projectId}` : undefined
     ),
   };
 }
@@ -205,6 +237,7 @@ function ngoValidationEmail({ ngoName, approved, reason, appUrl }) {
 
 module.exports = {
   newEnrollmentEmail, enrollmentApprovedEmail, enrollmentRejectedEmail, interviewScheduledEmail,
+  projectCancelledEmail, projectReactivatedEmail,
   sponsorProposalEmail, sponsorDecisionEmail, accountDeletionEmail, passwordResetEmail, passwordChangedEmail,
   ngoValidationEmail,
   esc, // lo reusa lib/email.js para el aviso del modo prueba

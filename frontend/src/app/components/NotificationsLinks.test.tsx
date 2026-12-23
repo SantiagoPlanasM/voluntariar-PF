@@ -8,6 +8,9 @@ describe('notificationHref', () => {
   it('una solicitud de inscripción lleva al voluntariado en el panel de la ONG', () => {
     expect(notificationHref(n('new_enrollment', { project_id: 'p1', user_id: 'u1' }))).toBe('/ngo/dashboard/project/p1');
   });
+  it('si alguien se da de baja, también: ahí la ONG ve a quiénes puede aceptar', () => {
+    expect(notificationHref(n('enrollment_cancelled', { project_id: 'p1', user_id: 'u1' }))).toBe('/ngo/dashboard/project/p1');
+  });
   it('una donación recibida lleva al voluntariado que la recibió', () => {
     expect(notificationHref(n('donation_received', { project_id: 'p2', donation_id: 'd1' }))).toBe('/ngo/dashboard/project/p2');
   });
@@ -24,6 +27,11 @@ describe('notificationHref', () => {
   it('la respuesta a una postulación lleva a Mis voluntariados', () => {
     expect(notificationHref(n('enrollment_approved', { project_id: 'p1' }))).toBe('/participation');
     expect(notificationHref(n('enrollment_rejected', { project_id: 'p1' }))).toBe('/participation');
+  });
+  it('un voluntariado cancelado lleva a Mis voluntariados; si vuelve, al voluntariado', () => {
+    expect(notificationHref(n('project_cancelled', { project_id: 'p1', ngo_id: 'n1' }))).toBe('/participation');
+    expect(notificationHref(n('project_reactivated', { project_id: 'p1', ngo_id: 'n1' }))).toBe('/project/p1');
+    expect(notificationHref(n('project_reactivated', {}))).toBeNull();
   });
   it('un seguidor nuevo lleva a su perfil', () => {
     expect(notificationHref(n('new_follower', { follower_id: 'u9' }))).toBe('/volunteer/u9');

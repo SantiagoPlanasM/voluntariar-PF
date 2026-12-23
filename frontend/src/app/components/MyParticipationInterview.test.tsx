@@ -66,6 +66,14 @@ describe('Mis voluntariados: la entrevista', () => {
     expect(decodeURIComponent(ics.getAttribute('href')!)).toContain('SUMMARY:Entrevista: Huerta comunitaria (ONG Verde)');
   });
 
+  test('si ya pasó: se ve cuándo fue, sin los links para agregarla al calendario', async () => {
+    mount([item({ interview: interview({ date: '2021-05-05' }) })]);
+    const fila = await filaDe('Huerta comunitaria');
+    expect(within(fila).getByText(/05 de may.*18:00/)).toBeInTheDocument();
+    expect(within(fila).queryByRole('link', { name: 'Agregar a Google Calendar' })).not.toBeInTheDocument();
+    expect(within(fila).queryByRole('link', { name: 'Descargar .ics' })).not.toBeInTheDocument();
+  });
+
   test('entrevista cancelada: sigue "Pendiente" y sin datos de la entrevista', async () => {
     mount([item({ interview: interview({ status: 'cancelled' }) })]);
     const fila = await filaDe('Huerta comunitaria');
