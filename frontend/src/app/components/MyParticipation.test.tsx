@@ -8,6 +8,7 @@
 //  - pestañas: Próximos (aprobadas en voluntariados activos), Postulaciones (todas menos las canceladas),
 //    Seguidos (los voluntariados que sigo) y Realizados (aprobadas en voluntariados terminados, con "Dejá tu
 //    reseña"); cada una con su cantidad. Si hay algo próximo, se empieza por Próximos; si no, por Postulaciones;
+//  - un voluntariado cancelado no es "Realizado": sale solo en Postulaciones, con "Voluntariado cancelado" en vez del estado;
 //  - vacío: el mensaje de cada pestaña (y "Explorar voluntariados" salvo en Realizados); si falla la carga, el
 //    error con "Reintentar" (no la lista vacía);
 //  - cada fila: foto o logo, estado (uno desconocido se ve como "No seleccionado"), horas verificadas en singular o
@@ -155,6 +156,38 @@ describe('MyParticipation: pestañas', () => {
     expect(screen.getAllByRole('button', { name: /^Opciones de/ })).toHaveLength(1);
     expect(screen.getByRole('link', { name: /Proyecto 1/ })).toHaveAttribute('href', '/project/p-1');
     expect(screen.getAllByText('Sustentando · Córdoba')).toHaveLength(4);   // solo la ciudad
+  });
+
+  test('un voluntariado cancelado sale solo en Postulaciones, con su cartel en lugar de "Aceptado" o "Pendiente"', async () => {
+    const cancelado = { project_status: 'cancelled', start_date: '2030-05-04' };
+    vi.mocked(api.enrollments.my).mockResolvedValue({
+      enrollments: [insc('1', 'approved', cancelado), insc('2', 'pending', cancelado), insc('3', 'rejected', cancelado)],
+    } as never);
+    montar();
+    await within(panel()).findByText('Proyecto 1');
+    expect(pestaña(/Próximos/)).toHaveTextContent(/^Próximos$/);
+    expect(pestaña(/Realizados/)).toHaveTextContent(/^Realizados$/);
+    const fila = (n: number) => within(screen.getByText(`Proyecto ${n}`).closest('li')!);
+    for (const n of [1, 2]) expect(fila(n).getByText('Voluntariado cancelado')).toBeInTheDocument();
+    expect(fila(3).getByText('No seleccionado')).toBeInTheDocument();
+    expect(screen.queryByText('Aceptado')).not.toBeInTheDocument();
+    expect(screen.queryByText('Pendiente')).not.toBeInTheDocument();
+    // No va a pasar: ni la fecha ni "Agregar a Google Calendar".
+    expect(screen.queryByText(/2030/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Agregar a Google Calendar' })).not.toBeInTheDocument();
+    // La pendiente se puede sacar de la lista; de la aceptada no hace falta darse de baja.
+    expect(screen.getAllByRole('button', { name: /^Opciones de/ }).map(b => b.getAttribute('aria-label'))).toEqual(['Opciones de Proyecto 2']);
+  });
+
+  test('en Realizados, las acciones van en su propio renglón en el celular y el título no se corta', async () => {
+    montar();
+    await within(panel()).findByText('Proyecto 2');
+    fireEvent.click(pestaña(/Realizados/));
+    const acciones = screen.getByRole('button', { name: 'Dejá tu reseña' }).parentElement!;
+    expect(acciones).toContainElement(screen.getByRole('link', { name: 'Certificado de Proyecto 3' }));
+    expect(acciones.className).toMatch(/(^| )basis-full( |$)/);
+    expect(acciones.className).toMatch(/sm:basis-auto/);
+    expect(screen.getByText('Proyecto 3').className).not.toMatch(/line-clamp/);
   });
 
   test('un estado desconocido se ve como "No seleccionado"; sin horas no hay línea de horas', async () => {

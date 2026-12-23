@@ -45,6 +45,14 @@ describe('Mis voluntariados: agregar al calendario (§315)', () => {
     expect(screen.getByRole('link', { name: 'Descargar .ics' })).toHaveAttribute('download', 'voluntariado.ics');
   });
 
+  test('si ya pasó: se ve cuándo fue, sin los links para agregarlo al calendario', async () => {
+    mount([item({ project_status: 'completed', start_date: '2021-03-10', start_time: '09:00', end_time: '12:00' })]);
+    fireEvent.click(await screen.findByRole('tab', { name: /Realizados/ }));
+    expect(await screen.findByText(`${formatDateOnly('2021-03-10')}, de 09:00 a 12:00 h`)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Agregar a Google Calendar' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Descargar .ics' })).toBeNull();
+  });
+
   test('aceptado sin fecha, o pendiente con fecha: sin links de calendario', async () => {
     mount([
       item({ id: 'enr-a', project_id: 'p-a', title: 'Sin fecha' }),

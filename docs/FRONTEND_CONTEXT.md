@@ -110,8 +110,9 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
 - **`MyParticipation`:** pestañas Próximos, Postulaciones, Seguidos y Realizados.
   - El menú "···": "Cancelar postulación" en las pendientes y, en Próximos y Postulaciones, "Darme de baja" en las aceptadas de un voluntariado activo. Los dos con `useConfirm` y `enrollments.cancel`; la ONG recibe un aviso.
   - Una postulación con entrevista programada muestra el chip "Entrevista", con fecha, lugar, link y "Agregar a Google Calendar" / "Descargar .ics" (`lib/calendar.ts`, RFC 5545).
-  - Un voluntariado aprobado con fecha (§315) muestra cuándo es y los mismos dos links.
-  - En Realizados: "Dejá tu reseña" y "Certificado", solo si el voluntariado está `completed`.
+  - Un voluntariado aprobado con fecha (§315) muestra cuándo es y los mismos dos links. Los links, en los dos casos, solo mientras no haya pasado (`interviewPassed`, `schedulePassed`).
+  - Un voluntariado cancelado está solo en Postulaciones, con "Voluntariado cancelado" en lugar de "Aceptado" o "Pendiente", sin fecha ni entrevista.
+  - Realizados son las aprobadas de voluntariados `completed`, con "Certificado" y "Dejá tu reseña". En el celular, el estado y esas acciones van debajo del título, que se lee entero.
 - **`CertificatePage`:** "Imprimir o guardar como PDF" con `window.print()`. Muestra las horas verificadas por la ONG.
 - **Perfiles públicos:**
   - `VolunteerPublicProfile` y `NGOPublicProfile` tienen Seguir/Siguiendo. Si falla el "¿ya lo sigo?", muestran un aviso con "Reintentar", no un "Seguir" falso.

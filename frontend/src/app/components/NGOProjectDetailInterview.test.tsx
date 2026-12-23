@@ -175,6 +175,7 @@ describe('Panel de la ONG: una entrevista programada', () => {
     const update = vi.spyOn(api.enrollments, 'updateInterview').mockResolvedValue({ interview: interview({ date: '2021-05-05', status: 'done' }) });
     mount(enrollment({ interview: interview({ date: '2021-05-05' }) }));
     fireEvent.click(await screen.findByRole('button', { name: 'Marcar realizada' }));
+    expect(screen.queryByRole('link', { name: 'Agregar a Google Calendar' })).not.toBeInTheDocument();   // ya pasó
     await waitFor(() => expect(update).toHaveBeenCalledWith('enr-1', { status: 'done' }));
     expect(await within(fila()).findByText('Entrevista realizada')).toBeInTheDocument();
   });

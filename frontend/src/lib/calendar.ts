@@ -1,7 +1,7 @@
 // src/lib/calendar.ts — "Agregar al calendario" de una entrevista (§268): un .ics para cualquier calendario y el link
 // de Google Calendar. Sin dependencias. La fecha y la hora de la entrevista son de Argentina (UTC-3 todo el año, como
 // en el backend, routes/enrollments.js); el evento va en UTC para que cada calendario lo muestre en su zona.
-import type { Interview } from './api';
+import type { Interview, ProjectSchedule } from './api';
 
 /** `allDay` (§315): `start`/`end` son fechas sin hora (AAAAMMDD) y `end` es EXCLUSIVO (el día después del último). */
 export interface CalendarEvent { title: string; start: string; end: string; location: string; description: string; allDay?: boolean }
@@ -52,6 +52,13 @@ export function projectEvent(
     return { ...base, allDay: false, start: icsDate(start), end: icsDate(end) };
   }
   return { ...base, allDay: true, start: plusDays(p.start_date, 0), end: plusDays(lastDay, 1) };
+}
+
+/** ¿El voluntariado ya terminó? Con hora de fin, a esa hora; sin ella, cuando termina su último día. En hora de Argentina
+ *  escrita a mano: una fecha sin hora no tiene zona y `new Date(fecha)` la tomaría como UTC. */
+export function schedulePassed(p: ProjectSchedule, now = Date.now()): boolean {
+  if (!p.start_date) return false;
+  return Date.parse(`${p.end_date || p.start_date}T${p.end_time || '23:59'}:59-03:00`) < now;
 }
 
 /** Texto de iCalendar (RFC 5545 §3.3.11): se escapan la barra invertida, `;`, `,` y los saltos de línea. */

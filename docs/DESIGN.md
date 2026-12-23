@@ -800,9 +800,10 @@ La cuarta pestaña. Pestañas arriba: **Próximos · Postulaciones · Seguidos �
 
 - **Próximos:** tarjetas grandes con la fecha destacada ("Sáb 26 · 9 h"), lugar y "Cómo llegar".
 - **Postulaciones:** lista con el estado como chip: "Pendiente" (gris), "Entrevista" (gris con
-  ícono), "Aceptado" (`people-soft`), "No seleccionado" (gris).
+  ícono), "Aceptado" (`people-soft`), "No seleccionado" (gris), "Voluntariado cancelado" (gris).
 - **Seguidos:** grilla de 2 columnas como en Explorar.
-- **Realizados:** lista con "Dejá tu reseña" si todavía no la dejó.
+- **Realizados:** lista con "Certificado" y "Dejá tu reseña". Un voluntariado cancelado no va acá.
+- **En el celular,** el estado y las acciones van debajo del título, para que se lea entero.
 - **Menú "···"** de cada fila: "Cancelar postulación" en las pendientes y "Darme de baja" en las
   aceptadas de un voluntariado activo, siempre con confirmación.
 

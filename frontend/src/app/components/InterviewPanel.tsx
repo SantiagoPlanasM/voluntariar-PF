@@ -35,8 +35,9 @@ export function InterviewPanel({ enrollment, onChange, startOpen = false, projec
   const [error, setError] = useState('');
   const iv = enrollment.interview;
   const scheduled = iv?.status === 'scheduled' ? iv : null;
-  // §271: la entrevista en el calendario de la ONG, con el nombre de quien se postuló.
-  const calendarEvent = scheduled && { ...interviewEvent(scheduled, '', ''), title: `Entrevista con ${enrollment.volunteer_name}` };
+  // §271: la entrevista en el calendario de la ONG, con el nombre de quien se postuló. Si ya pasó, no se ofrece.
+  const calendarEvent = scheduled && !interviewPassed(scheduled)
+    && { ...interviewEvent(scheduled, '', ''), title: `Entrevista con ${enrollment.volunteer_name}` };
 
   const canSchedule = enrollment.status === 'pending' && !projectCancelled;
   if (iv?.status !== 'done' && !canSchedule && !(scheduled && enrollment.status === 'pending')) return null;

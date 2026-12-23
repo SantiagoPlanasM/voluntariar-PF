@@ -1,6 +1,6 @@
 // Mis voluntariados (DESIGN.md → Mis voluntariados): cuatro pestañas.
 //   Próximos      → inscripciones aprobadas de voluntariados que siguen activos
-//   Postulaciones → todas las inscripciones, con su estado
+//   Postulaciones → todas las inscripciones, con su estado (o "Voluntariado cancelado": esas están solo acá)
 //   Seguidos      → los voluntariados que sigo (grilla)
 //   Realizados    → aprobadas en voluntariados terminados (con "Dejá tu reseña")
 // El menú "···" de cada fila deja cancelar una postulación pendiente, o darse de baja de un voluntariado activo en el que ya
@@ -18,8 +18,8 @@ import { useConfirm, useToast } from '../ui/UiProvider';
 import { VolunteeringTile } from '../volunteering/VolunteeringTile';
 import { VerifiedBadge } from '../ui/VerifiedBadge';
 import { userMessage } from '../../lib/format';
-import { interviewWhen } from './InterviewPanel';
-import { googleCalendarUrl, icsHref, interviewEvent, projectEvent, toIcs } from '../../lib/calendar';
+import { interviewPassed, interviewWhen } from './InterviewPanel';
+import { CalendarEvent, googleCalendarUrl, icsHref, interviewEvent, projectEvent, schedulePassed, toIcs } from '../../lib/calendar';
 import { scheduleLabel } from '../volunteering/projectFacts';
 
 type TabKey = 'upcoming' | 'applications' | 'following' | 'done';
@@ -29,6 +29,7 @@ const STATUS: Record<string, { label: string; tone: 'soft' | 'ok' }> = {
   approved:  { label: 'Aceptado',        tone: 'ok' },
   rejected:  { label: 'No seleccionado', tone: 'soft' },
   cancelled: { label: 'Cancelado',       tone: 'soft' },
+  project_cancelled: { label: 'Voluntariado cancelado', tone: 'soft' },   // la ONG lo canceló: tapa "Aceptado" y "Pendiente"
 };
 
 type LeaveCopy = { action: string; title: string; body: (ngo: string) => string; done: (project: string) => string; failed: string };
@@ -71,6 +72,21 @@ function StatusChip({ status, interview }: { status: string; interview?: boolean
   );
 }
 
+/** "Agregar al calendario": Google, o el .ics para cualquier otro. */
+function CalendarLinks({ event, id, kind }: { event: CalendarEvent; id: string; kind: 'entrevista' | 'voluntariado' }) {
+  return (
+    <span className="flex flex-wrap gap-x-3 gap-y-1 mt-0.5">
+      <a href={googleCalendarUrl(event)} target="_blank" rel="noopener noreferrer" className="font-semibold text-ink underline">Agregar a Google Calendar</a>
+      <a href={icsHref(toIcs(event, id, new Date(), kind))} download={`${kind}.ics`} className="font-semibold text-ink underline">Descargar .ics</a>
+    </span>
+  );
+}
+
+// En el celular, el estado, los datos y las acciones van debajo del título, en ese orden, para que se lea entero. Desde
+// `sm`, el estado y las acciones quedan a la derecha.
+const BELOW = 'basis-full pl-[68px] sm:order-none sm:basis-auto sm:pl-0 sm:mt-0';
+const DETAILS = 'order-2 basis-full pl-[68px] -mt-1 pb-1 flex flex-col gap-0.5 text-[13px]';
+
 export function MyParticipation() {
   const { user, openAuthModal } = useAuth();
   const navigate = useNavigate();
@@ -105,7 +121,7 @@ export function MyParticipation() {
   }, [user]);
 
   const upcoming = useMemo(() => items.filter(i => i.status === 'approved' && i.project_status === 'active'), [items]);
-  const done = useMemo(() => items.filter(i => i.status === 'approved' && i.project_status !== 'active'), [items]);
+  const done = useMemo(() => items.filter(i => i.status === 'approved' && i.project_status === 'completed'), [items]);
   const applications = useMemo(() => items.filter(i => (i.status as string) !== 'cancelled'), [items]);
 
   // La primera vez, si hay algo próximo, se empieza por ahí.
@@ -144,10 +160,11 @@ export function MyParticipation() {
   ];
 
   const row = (item: EnrollmentWithProject, opts: { menu?: boolean; review?: boolean; hours?: boolean } = {}) => {
-    const iv = item.status === 'pending' && item.interview?.status === 'scheduled' ? item.interview : null;
-    // §315: un voluntariado en el que ya me aceptaron, si tiene fecha, se puede agregar al calendario.
-    const ev = item.status === 'approved'
-      ? projectEvent({ ...item, title: item.title }, `${window.location.origin}/project/${item.project_id}`) : null;
+    const off = item.project_status === 'cancelled' && item.status !== 'rejected';   // aceptada o pendiente, pero ya no va
+    const iv = !off && item.status === 'pending' && item.interview?.status === 'scheduled' ? item.interview : null;
+    // §315: un voluntariado en el que ya me aceptaron, si tiene fecha, dice cuándo es y se puede agregar al calendario.
+    const when = !off && item.status === 'approved' ? scheduleLabel(item) : null;
+    const ev = when ? projectEvent(item, `${window.location.origin}/project/${item.project_id}`) : null;
     const leave = opts.menu ? leaveOf(item) : null;
     return (
     <li key={item.id} className="relative flex flex-wrap items-center gap-3 min-h-[72px]">
@@ -156,7 +173,7 @@ export function MyParticipation() {
           ? <img src={item.image} alt="" className="w-14 h-14 rounded-xl object-cover flex-shrink-0 bg-surface-soft" />
           : <span className="w-14 h-14 rounded-xl bg-surface-soft flex items-center justify-center flex-shrink-0 opacity-70" aria-hidden="true"><LogoMark size={28} /></span>}
         <span className="min-w-0 flex flex-col gap-0.5">
-          <span className="text-[15px] font-semibold leading-snug line-clamp-2">{item.title}</span>
+          <span className="text-[15px] font-semibold leading-snug break-words">{item.title}</span>
           <span className="text-[13px] text-ink-muted truncate">{item.ngo_name}{item.ngo_verified && <VerifiedBadge size={14} className="ml-1 align-text-bottom" />}{item.location ? ` · ${item.location.split(',')[0]}` : ''}</span>
           {opts.hours && !!item.hours_logged && (
             <span className="text-[13px] font-semibold text-people-text">{item.hours_logged} {item.hours_logged === 1 ? 'hora verificada' : 'horas verificadas'} por la ONG</span>
@@ -164,15 +181,14 @@ export function MyParticipation() {
         </span>
       </Link>
       {opts.review ? (
-        <span className="flex items-center gap-3 flex-shrink-0">
-          {/* §269: el certificado, solo si el voluntariado terminó bien (no en uno cancelado). */}
-          {item.project_status === 'completed' && (
-            <Link to={`/certificado/${item.id}`} aria-label={`Certificado de ${item.title}`} className="h-11 px-1 inline-flex items-center text-[13px] font-semibold">Certificado</Link>
-          )}
+        <span className={`order-3 -mt-3 flex items-center gap-3 flex-shrink-0 ${BELOW}`}>
+          <Link to={`/certificado/${item.id}`} aria-label={`Certificado de ${item.title}`} className="h-11 pr-1 sm:pl-1 inline-flex items-center text-[13px] font-semibold">Certificado</Link>
           <button type="button" onClick={() => setReviewTarget({ id: item.project_id, title: item.title })} className="h-11 px-1 text-[13px] font-semibold">Dejá tu reseña</button>
         </span>
       ) : (
-        <StatusChip status={item.status} interview={!!iv} />
+        <span className={`order-1 -mt-1 flex flex-shrink-0 ${BELOW}`}>
+          <StatusChip status={off ? 'project_cancelled' : item.status} interview={!!iv} />
+        </span>
       )}
       {leave && (
         <div className="relative flex-shrink-0 -mr-3">
@@ -190,7 +206,7 @@ export function MyParticipation() {
       )}
       {iv && (
         // Fuera del <Link> de la fila: el link de la videollamada no puede ir adentro de otro enlace.
-        <div className="basis-full pl-[68px] -mt-1 pb-1 flex flex-col gap-0.5 text-[13px]">
+        <div className={DETAILS}>
           <span className="font-semibold">Entrevista: {interviewWhen(iv)}</span>
           {iv.place && <span className="text-ink-soft">{iv.place}</span>}
           {iv.link && (
@@ -198,23 +214,13 @@ export function MyParticipation() {
               className="font-semibold text-ink underline break-all">{iv.link}</a>
           )}
           {iv.note && <span className="text-ink-muted italic">{iv.note}</span>}
-          {/* §268: agregar al calendario (Google, o el .ics para cualquier otro). */}
-          <span className="flex flex-wrap gap-x-3 gap-y-1 mt-0.5">
-            <a href={googleCalendarUrl(interviewEvent(iv, item.title, item.ngo_name))} target="_blank" rel="noopener noreferrer"
-              className="font-semibold text-ink underline">Agregar a Google Calendar</a>
-            <a href={icsHref(toIcs(interviewEvent(iv, item.title, item.ngo_name), iv.id))} download="entrevista.ics"
-              className="font-semibold text-ink underline">Descargar .ics</a>
-          </span>
+          {!interviewPassed(iv) && <CalendarLinks event={interviewEvent(iv, item.title, item.ngo_name)} id={iv.id} kind="entrevista" />}
         </div>
       )}
       {ev && (
-        <div className="basis-full pl-[68px] -mt-1 pb-1 flex flex-col gap-0.5 text-[13px]">
-          <span className="font-semibold">{scheduleLabel(item)}</span>
-          <span className="flex flex-wrap gap-x-3 gap-y-1 mt-0.5">
-            <a href={googleCalendarUrl(ev)} target="_blank" rel="noopener noreferrer" className="font-semibold text-ink underline">Agregar a Google Calendar</a>
-            <a href={icsHref(toIcs(ev, item.project_id, new Date(), 'voluntariado'))} download="voluntariado.ics"
-              className="font-semibold text-ink underline">Descargar .ics</a>
-          </span>
+        <div className={DETAILS}>
+          <span className="font-semibold">{when}</span>
+          {!schedulePassed(item) && <CalendarLinks event={ev} id={item.project_id} kind="voluntariado" />}
         </div>
       )}
     </li>
