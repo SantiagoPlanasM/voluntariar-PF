@@ -160,8 +160,10 @@ describe('MyParticipation: pestañas', () => {
 
   test('un voluntariado cancelado sale solo en Postulaciones, con su cartel en lugar de "Aceptado" o "Pendiente"', async () => {
     const cancelado = { project_status: 'cancelled', start_date: '2030-05-04' };
+    // Una entrevista que quedó programada de antes de que cancelar el voluntariado las cancelara.
+    const interview = { id: 'i', enrollment_id: '2', date: '2030-05-05', time: '18:00', status: 'scheduled' };
     vi.mocked(api.enrollments.my).mockResolvedValue({
-      enrollments: [insc('1', 'approved', cancelado), insc('2', 'pending', cancelado), insc('3', 'rejected', cancelado)],
+      enrollments: [insc('1', 'approved', cancelado), insc('2', 'pending', { ...cancelado, interview }), insc('3', 'rejected', cancelado)],
     } as never);
     montar();
     await within(panel()).findByText('Proyecto 1');
@@ -172,7 +174,7 @@ describe('MyParticipation: pestañas', () => {
     expect(fila(3).getByText('No seleccionado')).toBeInTheDocument();
     expect(screen.queryByText('Aceptado')).not.toBeInTheDocument();
     expect(screen.queryByText('Pendiente')).not.toBeInTheDocument();
-    // No va a pasar: ni la fecha ni "Agregar a Google Calendar".
+    // No va a pasar: ni la fecha, ni la entrevista, ni "Agregar a Google Calendar".
     expect(screen.queryByText(/2030/)).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Agregar a Google Calendar' })).not.toBeInTheDocument();
     // La pendiente se puede sacar de la lista; de la aceptada no hace falta darse de baja.
