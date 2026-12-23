@@ -1,6 +1,7 @@
 const { randomUUID } = require('node:crypto');
 const { test, expect, CLAVE } = require('../app');
 
+// La API acepta 20 cuentas nuevas por hora: si después de muchas corridas seguidas esta falla, hay que reiniciarla.
 test('Crear una cuenta, salir y volver a entrar', async ({ abrir }) => {
   const email = `e2e-${randomUUID()}@example.com`;
   const pagina = await abrir();
