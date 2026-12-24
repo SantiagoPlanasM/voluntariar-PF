@@ -4,7 +4,7 @@ const db = require('../db');
 const { requireAuth, optionalAuth, requireRole } = require('../middleware/auth');
 const { randomUUID } = require('node:crypto');
 const { toMillis, isIsoDate } = require('../lib/time');
-const { checkText, firstError, clampInt, toStrictInt, moneyError, fitsReal } = require('../lib/inputs');
+const { checkText, firstError, clampInt, toNumber, toStrictInt, moneyError, fitsReal } = require('../lib/inputs');
 const { hasBadWord } = require('../lib/badWords');
 const { createLimiter, take } = require('../lib/rateLimit');
 const { tooMany } = require('../lib/authCommon');
@@ -64,7 +64,7 @@ function validateKpi({ nombre, descripcion, valor, tipo_valor, unidad, fecha }) 
   return null;
 }
 // null/''/ausente → null; si no, el número (validateKpi mira que lo sea y que entre en la base).
-const kpiValor = (valor) => (valor === undefined || valor === null || valor === '' ? null : Number(valor));
+const kpiValor = (valor) => (valor === undefined || valor === null || valor === '' ? null : toNumber(valor));
 
 // Columnas de un KPI que devuelve la API (todas las de hoy, pero elegidas: regla 8, REVISION B21).
 const KPI_COLS = 'id, project_id, nombre, descripcion, valor, tipo_valor, unidad, fecha, created_at';
@@ -158,8 +158,7 @@ const modalityError = (b) => ([b.modality, b.modalidad].some((m) => m != null &&
 // Antes `parseFloat`: "abc" o {} quedaban null sin aviso y 500 se guardaba (B3).
 function parseCoord(value, label, lim) {
   if (value === null || value === '') return { value: null };
-  // Number('  ') es 0: un texto en blanco no es una coordenada.
-  const n = typeof value === 'number' || (typeof value === 'string' && value.trim() !== '') ? Number(value) : Number.NaN;
+  const n = toNumber(value);
   // NaN e ±Infinity no pasan el rango (NaN >= x es false), así que no hace falta Number.isFinite.
   if (!(n >= -lim && n <= lim)) return { error: `${label} tiene que ser un número entre -${lim} y ${lim}` };
   return fitsReal(n) ? { value: n } : { error: `${label} tiene demasiados decimales` };
@@ -170,7 +169,7 @@ const parseLng = (v) => parseCoord(v, 'La longitud', 180);
 // Un monto del body: null o '' = 0; si no, 0 o lo que acepta `moneyError`. Lo usan el alta y la edición.
 function parseMoney(value, label) {
   if (value === null || value === '') return { value: 0 };
-  const n = Number(value);
+  const n = toNumber(value);
   const error = moneyError(n, { label, invalid: `${label} tiene que ser un número mayor o igual a 0`, zero: true });
   return error ? { error } : { value: n };
 }
@@ -267,9 +266,7 @@ function parseMoneyUses(val) {
     const concept = typeof item?.concept === 'string' ? item.concept.trim() : '';
     if (concept.length < MONEY_USE_CONCEPT.min || concept.length > MONEY_USE_CONCEPT.max)
       return { error: `Cada destino del dinero tiene que tener un concepto de entre ${MONEY_USE_CONCEPT.min} y ${MONEY_USE_CONCEPT.max} caracteres` };
-    const { amount } = item;
-    // Texto vacío o de espacios: Number('') es 0, y acá el 0 no vale.
-    const n = typeof amount === 'number' || typeof amount === 'string' ? Number(amount) : Number.NaN;
+    const n = toNumber(item.amount);
     const error = moneyError(n, MONEY_USE_AMOUNT);
     if (error) return { error };
     list.push({ concepto: concept, monto: n });

@@ -9,8 +9,9 @@
 - **Altas:** id con `crypto.randomUUID()`, insertar y releer por id (regla 23).
 - **Respuestas:** pasan por las listas blancas `fmt`/`fmtNgo`/`fmtEmpresa` (regla 8).
 - **Cuerpo:** solo JSON, de hasta 100 KB (**413**); los archivos van por multipart, con su propio límite.
-- **Carácter nulo** (U+0000, `%00`): Postgres no lo acepta. En la dirección o en el JSON de cualquier ruta, y en los campos de `POST /api/posts` → **400** "Hay un carácter que no se puede guardar. Borralo y probá de nuevo." (`middleware/nullChar.js`).
+- **Carácter nulo** (U+0000, `%00`): Postgres no lo acepta. En la dirección o en el JSON de cualquier ruta, y en los campos de `POST /api/posts` → **400** "Hay un carácter que no se puede guardar. Borralo y probá de nuevo." (`middleware/nullChar.js`). Medio emoji (un sustituto UTF-16 suelto) en el JSON, lo mismo.
 - **Textos libres:** `checkText` (`lib/inputs.js`). Si no es texto → 400 "<Campo> tiene que ser un texto"; si se pasa del largo → 400 "<Campo> puede tener hasta N caracteres".
+- **Números:** en el body, un número o un texto de número (`toNumber`, `lib/inputs.js`); otra cosa (`true`, `[5]`, un objeto) → 400 con el texto del campo. Un `limit` o un `offset` que no es un entero válido vale lo de siempre (`clampInt`).
 - **Límites de frecuencia:** en memoria y por proceso (`lib/rateLimit.js`); responden **429** con `Retry-After`. Valen también para pedidos simultáneos: cada intento se cuenta antes de mirar la base y, donde solo cuentan los fallidos, se descuenta si salió bien. Los que son por IP usan `lib/clientIp.js`.
 - **Fotos:** JPEG, PNG o WebP de hasta 8.000.000 bytes, validadas por la cabecera real.
 - **CORS:** solo desde los orígenes de `CORS_ORIGINS` (fuera de producción, cualquiera). El permiso previo (`OPTIONS`) vale 2 horas (`maxAge`): el navegador lo pide una vez por dirección.
@@ -94,7 +95,7 @@
   - `role` es `volunteer` (por defecto), `ngo` o `company`; otro valor → 400 "Rol inválido".
   - `apellido` es opcional (hasta 50, misma regla que el nombre). Si falta, se toma del nombre completo. Solo se guarda en `voluntarios`.
 - Crea `users` y el perfil del rol **en una transacción**.
-- **Respuesta 201:** `{ message, token, user }`.
+- **Respuesta 201:** `{ message, token, user }`. `user` es el mismo que en `GET /me`, acá y en todo lo que devuelve la cuenta (ingreso, Google, `PUT /me`, foto): la app se queda con el último que recibe.
 - **Errores:** 400 validación · 409 "Ya existe una cuenta con ese email" (también si llegan dos a la vez, por el UNIQUE) · 429 pasados 20 registros por IP por hora (cuentan todos los intentos).
 
 ### `POST /login`
@@ -373,7 +374,7 @@
 - `{ status: 'cancelled' }` → aviso `interview_cancelled`.
 - `{ status: 'done' }` solo si ya pasó; si no, 409 "La entrevista todavía no pasó".
 - Sin `status`, la reprograma con las validaciones del alta → aviso `interview_rescheduled`.
-- Es un compare-and-swap sobre `programada` (409).
+- Si cambió en el medio, 409 "La entrevista cambió mientras la editabas. Actualizá la pantalla."; si la persona se baja o borra su cuenta en ese momento, el mismo 409 que al agendarla.
 - **200:** `{ interview }`.
 
 ### `PATCH /api/enrollments/:id/horas` — ngo dueña o coordinación

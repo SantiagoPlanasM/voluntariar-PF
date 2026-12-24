@@ -30,7 +30,7 @@ const NAME_RE = /^[a-zA-ZáéíóúÁÉÍÓÚñÑüÜ\s'-]{2,50}$/;
 const NIVEL_LABELS: Record<string, string> = { basico: 'Básico', intermedio: 'Intermedio', avanzado: 'Avanzado' };
 
 export function VolunteerProfile() {
-  const { user } = useAuth();
+  const { user, updateUser } = useAuth();
   const navigate = useNavigate();
   const toast = useToast();
   const [enrollments, setEnrollments] = useState<EnrollmentWithProject[]>([]);
@@ -39,12 +39,16 @@ export function VolunteerProfile() {
   const [editing, setEditing]         = useState(false);
   const [saving, setSaving]           = useState(false);
   const [saveErr, setSaveErr]         = useState('');
-  const [form, setForm] = useState({ name: '', bio: '', location: '' });
+  // Lo que se cambió en "Editar perfil". Lo demás sigue a la cuenta, que la API puede contestar después, con otra cosa: así no se
+  // pisa lo escrito, y al guardar no viaja (ni se borra) lo que no se tocó.
+  const [draft, setDraft] = useState<{ name?: string; bio?: string; location?: string }>({});
+  const form = { name: user?.name || '', bio: user?.bio || '', location: user?.location || '', ...draft };
   const [tab, setTab] = useState<TabKey>('volunteering');
 
   const [skillCatalog, setSkillCatalog] = useState<SkillCatalogItem[]>([]);
   const [mySkills, setMySkills]         = useState<VolunteerSkill[]>([]);
-  const [draftSkills, setDraftSkills]   = useState<{ habilidad_id: string; nivel: string }[]>([]);
+  const [draftSkills, setDraftSkills]   = useState<{ habilidad_id: string; nivel: string }[] | null>(null);   // null: sin tocar
+  const skills = draftSkills ?? mySkills.map(s => ({ habilidad_id: s.id, nivel: s.nivel }));
 
   const [myFollowerCount, setMyFollowerCount] = useState(0);
   const [myFollowingCount, setMyFollowingCount] = useState(0);
@@ -92,27 +96,22 @@ export function VolunteerProfile() {
       navigate('/company/profile', { replace: true });
       return;
     }
-    setForm({ name: user.name || '', bio: user.bio || '', location: user.location || '' });
     loadAll();
-  }, [user]);
+  }, [user?.id]);
 
-  // Sin el catálogo o sin mis habilidades, el borrador arrancaría vacío y guardar las borraría todas.
+  // Sin el catálogo o sin mis habilidades no se pueden elegir, y guardarlas las borraría todas.
   const skillsUnavailable = failed.has('skills') || failed.has('catalog');
 
-  useEffect(() => {
-    if (editing) setDraftSkills(mySkills.map(s => ({ habilidad_id: s.id, nivel: s.nivel })));
-  }, [editing, mySkills]);
+  /** Abre o cierra "Editar perfil", siempre sin nada cambiado. */
+  const showEditor = (open: boolean) => { setEditing(open); setDraft({}); setDraftSkills(null); setSaveErr(''); };
 
-  const toggleSkill = (habilidad_id: string) => {
-    setDraftSkills(ds =>
-      ds.some(s => s.habilidad_id === habilidad_id)
-        ? ds.filter(s => s.habilidad_id !== habilidad_id)
-        : [...ds, { habilidad_id, nivel: 'basico' }]
-    );
-  };
-  const setSkillNivel = (habilidad_id: string, nivel: string) => {
-    setDraftSkills(ds => ds.map(s => (s.habilidad_id === habilidad_id ? { ...s, nivel } : s)));
-  };
+  const toggleSkill = (habilidad_id: string) => setDraftSkills(
+    skills.some(s => s.habilidad_id === habilidad_id)
+      ? skills.filter(s => s.habilidad_id !== habilidad_id)
+      : [...skills, { habilidad_id, nivel: 'basico' }]
+  );
+  const setSkillNivel = (habilidad_id: string, nivel: string) =>
+    setDraftSkills(skills.map(s => (s.habilidad_id === habilidad_id ? { ...s, nivel } : s)));
 
   const handleSave = async () => {
     if (!form.name.trim() || !NAME_RE.test(form.name.trim())) {
@@ -120,14 +119,11 @@ export function VolunteerProfile() {
     }
     setSaving(true); setSaveErr('');
     try {
-      await api.auth.updateMe({ name: form.name.trim(), bio: form.bio, location: form.location });
-      if (!skillsUnavailable) {
-        const { habilidades } = await api.voluntarios.habilidades.update(draftSkills);
-        setMySkills(habilidades);
-      }
-      setEditing(false);
-      // Refrescar el usuario en contexto
-      window.location.reload();
+      const { user: saved } = await api.auth.updateMe({ ...draft, ...(draft.name === undefined ? {} : { name: draft.name.trim() }) });
+      updateUser(saved);
+      if (draftSkills && !skillsUnavailable) setMySkills((await api.voluntarios.habilidades.update(draftSkills)).habilidades);
+      showEditor(false);
+      toast('Guardaste los cambios de tu perfil');
     } catch (e: any) { setSaveErr(e.message); }
     finally { setSaving(false); }
   };
@@ -204,7 +200,7 @@ export function VolunteerProfile() {
           </div>
 
           <div className="px-4 pt-4 flex gap-2">
-            <Button variant="secondary" className="flex-1" onClick={() => { setEditing(e => !e); setSaveErr(''); }} aria-label={editing ? 'Cancelar edición' : 'Editar perfil'}>
+            <Button variant="secondary" className="flex-1" onClick={() => showEditor(!editing)} aria-label={editing ? 'Cancelar edición' : 'Editar perfil'}>
               {editing ? 'Cancelar' : 'Editar perfil'}
             </Button>
             <Button variant="secondary" className="flex-1" onClick={handleShare}>Compartir perfil</Button>
@@ -225,20 +221,20 @@ export function VolunteerProfile() {
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="perfil-nombre" className="text-xs font-semibold text-ink-soft">Nombre completo *</label>
                 <input id="perfil-nombre" className={inp} aria-label="Nombre completo" value={form.name}
-                  onChange={e => { setForm(f => ({ ...f, name: e.target.value })); setSaveErr(''); }} />
+                  onChange={e => { setDraft(d => ({ ...d, name: e.target.value })); setSaveErr(''); }} />
               </div>
 
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="perfil-bio" className="text-xs font-semibold text-ink-soft">Sobre mí</label>
                 <textarea id="perfil-bio" className={inp + ' h-auto py-3 resize-none'} rows={3}
                   placeholder="Contá quién sos y por qué querés ser voluntario"
-                  aria-label="Sobre mí" value={form.bio} onChange={e => setForm(f => ({ ...f, bio: e.target.value }))} />
+                  aria-label="Sobre mí" value={form.bio} onChange={e => setDraft(d => ({ ...d, bio: e.target.value }))} />
               </div>
 
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="perfil-ubicacion" className="text-xs font-semibold text-ink-soft">Ubicación</label>
                 <input id="perfil-ubicacion" className={inp} placeholder="Ej: Córdoba Capital"
-                  aria-label="Ubicación" value={form.location} onChange={e => setForm(f => ({ ...f, location: e.target.value }))} />
+                  aria-label="Ubicación" value={form.location} onChange={e => setDraft(d => ({ ...d, location: e.target.value }))} />
               </div>
 
               <div className="flex flex-col gap-2">
@@ -248,7 +244,7 @@ export function VolunteerProfile() {
                 ) : (<>
                   <div className="flex flex-wrap gap-1.5">
                     {skillCatalog.map(s => {
-                      const selected = draftSkills.find(d => d.habilidad_id === s.id);
+                      const selected = skills.find(d => d.habilidad_id === s.id);
                       return (
                         <button key={s.id} type="button" onClick={() => toggleSkill(s.id)} aria-pressed={!!selected}
                           className={`h-8 px-3 rounded-full text-xs font-semibold transition-colors ${selected ? 'bg-ink text-on-ink' : 'bg-surface hover:bg-surface-pressed'}`}>
@@ -257,9 +253,9 @@ export function VolunteerProfile() {
                       );
                     })}
                   </div>
-                  {draftSkills.length > 0 && (
+                  {skills.length > 0 && (
                     <div className="flex flex-col gap-2">
-                      {draftSkills.map(d => {
+                      {skills.map(d => {
                         const skill = skillCatalog.find(s => s.id === d.habilidad_id);
                         if (!skill) return null;
                         return (

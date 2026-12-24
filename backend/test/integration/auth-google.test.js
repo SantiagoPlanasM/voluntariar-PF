@@ -47,7 +47,6 @@ describe('Login con Google', () => {
   }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => ({})) }));
   const me = (token) => fetch(`${baseUrl}/api/auth/me`, { headers: { Authorization: `Bearer ${token}` } }).then((r) => r.json());
   const userByEmail = (email) => db.get('SELECT id, role, google_sub, password FROM users WHERE email=$1', [email]);
-  const USER_KEYS = ['avatar', 'email', 'id', 'name', 'role'];
 
   describe('POST /api/auth/google', () => {
     test('mail verificado de una cuenta que ya existe → entra a ESA cuenta y la vincula', async () => {
@@ -55,9 +54,8 @@ describe('Login con Google', () => {
       const r = await post('/google', { credential: 'cred-1' });
       assert.equal(r.status, 200);
       assert.deepEqual(credentials, ['cred-1']);
-      assert.deepEqual(Object.keys(r.body.user).sort(), USER_KEYS, 'misma forma que /login');
       assert.equal(r.body.user.email, 'maria@example.com');
-      assert.equal((await me(r.body.token)).user.email, 'maria@example.com', 'el token sirve');
+      assert.deepEqual(r.body.user, (await me(r.body.token)).user, 'el token sirve, y user es el mismo que en /auth/me');
       assert.equal((await userByEmail('maria@example.com')).google_sub, 'sub-maria');
     });
 
@@ -190,7 +188,7 @@ describe('Login con Google', () => {
     test('voluntario: crea la cuenta vinculada, con su perfil, y entra', async () => {
       const r = await post('/google/register', { credential: 'c', role: 'volunteer', name: 'Lucía', apellido: 'Gómez' });
       assert.equal(r.status, 201);
-      assert.deepEqual(Object.keys(r.body.user).sort(), USER_KEYS);
+      assert.deepEqual(r.body.user, (await me(r.body.token)).user);
       assert.equal(r.body.user.role, 'volunteer');
       assert.equal(r.body.user.email, verified.email);
       const u = await userByEmail(verified.email);

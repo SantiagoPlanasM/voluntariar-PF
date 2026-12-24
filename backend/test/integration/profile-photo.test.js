@@ -17,7 +17,7 @@ const jpg = () => ({ data: Buffer.concat([JPEG_HEAD, Buffer.alloc(200, 1)]), typ
 // Dice ser JPEG pero la cabecera es de un PDF: la cabecera real manda, no el tipo declarado.
 const fakeJpg = () => ({ data: Buffer.from('%PDF-1.4 no soy una foto'), type: 'image/jpeg', name: 'yo.jpg' });
 
-const USER_KEYS = ['avatar', 'bio', 'email', 'id', 'location', 'name', 'role'];
+const USER_KEYS = ['avatar', 'bio', 'created_at', 'email', 'id', 'location', 'name', 'role'];   // los de /auth/me
 
 describe('PUT /api/auth/me/photo: foto de perfil', () => {
   let server, baseUrl, db, storage;

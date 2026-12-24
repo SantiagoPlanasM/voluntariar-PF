@@ -20,7 +20,7 @@ const OLD = {
 };
 const STALE = [/Mi Participación/, /lápiz/, /"Nuevo Voluntariado"/];
 const CURRENT = {
-  '¿Cómo cancelo mi inscripción?': /"Mis voluntariados".*"Cancelar postulación"/,
+  '¿Cómo cancelo mi inscripción?': /"Mis voluntariados".*"Cancelar postulación".*"Darme de baja"/,   // pendiente y aceptada
   '¿Cómo edito mi perfil?': /"Editar perfil"/,
   '¿Cómo creo un nuevo voluntariado?': /"Crear voluntariado"/,
 };

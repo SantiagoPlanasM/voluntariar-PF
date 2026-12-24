@@ -18,7 +18,7 @@ const { closingNotices, vacatedProjects, notifyPeople, notifyOwners, emailsOf } 
 const { sendSpaced } = require('./enrollments');
 const { forLog } = require('../lib/logSafe');   // S5145 (§202)
 const { EMAIL_RE, validateEmail, validateName, validatePassword, tooMany, sha256, appUrl } = require('../lib/authCommon');   // §290
-const { validateSignup, createAccount } = require('../lib/accounts');   // §314: compartido con el registro de Google
+const { ACCOUNT_COLS, validateSignup, createAccount } = require('../lib/accounts');   // §314: compartido con Google
 const { isAdmin } = require('../lib/ngoValidation');   // §317
 
 const router = express.Router();
@@ -67,12 +67,7 @@ router.post('/register', async (req, res) => {
       throw err;
     }
 
-    const token = signToken(user);
-    res.status(201).json({
-      message: 'Cuenta creada',
-      token,
-      user: { id: user.id, name: user.name, email: user.email, role: user.role, avatar: user.avatar }
-    });
+    res.status(201).json({ message: 'Cuenta creada', token: signToken(user), user });
   } catch (err) {
     console.error('register error:', err);
     res.status(500).json({ error: 'Error interno del servidor' });
@@ -94,25 +89,20 @@ router.post('/login', async (req, res) => {
     const accountKey = `${email.trim().toLowerCase()}|${ip}`;
     const { wait, value: user } = await countFailures([[LOGIN_FAILS_PER_ACCOUNT, accountKey], [LOGIN_FAILS_PER_IP, ip]], async () => {
       const row = await db.get(
-        'SELECT id, name, email, password, role, avatar, bio, location FROM users WHERE email=$1',
+        `SELECT password, ${ACCOUNT_COLS} FROM users WHERE email=$1`,
         [email.trim().toLowerCase()]
       );
       // Mismo mensaje y mismo trabajo exista o no la cuenta (REVISION B20, decisión del usuario): antes decía
       // 'No encontramos una cuenta…' o 'Contraseña incorrecta', y un email inexistente ni calculaba el hash, así
       // que el texto y el tiempo de respuesta permitían averiguar qué emails tienen cuenta.
-      const valid = await bcrypt.compare(password, row ? row.password : DUMMY_HASH);
-      return row && valid ? row : null;
+      const { password: hash, ...account } = row ?? { password: DUMMY_HASH };
+      return (await bcrypt.compare(password, hash)) && row ? account : null;
     });
     if (wait) return tooMany(res, wait);
     if (!user) return res.status(401).json({ error: 'Email o contraseña incorrectos' });
     LOGIN_FAILS_PER_ACCOUNT.reset(accountKey);
 
-    const token = signToken(user);
-    res.json({
-      message: 'Sesión iniciada',
-      token,
-      user: { id: user.id, name: user.name, email: user.email, role: user.role, avatar: user.avatar }
-    });
+    res.json({ message: 'Sesión iniciada', token: signToken(user), user });
   } catch (err) {
     console.error('login error:', err);
     res.status(500).json({ error: 'Error interno del servidor' });
@@ -122,10 +112,7 @@ router.post('/login', async (req, res) => {
 // ── GET /api/auth/me ───────────────────────────────────────────────────────
 router.get('/me', requireAuth, async (req, res) => {
   try {
-    const user = await db.get(
-      'SELECT id, name, email, role, avatar, bio, location, created_at FROM users WHERE id=$1',
-      [req.user.id]
-    );
+    const user = await db.get(`SELECT ${ACCOUNT_COLS} FROM users WHERE id=$1`, [req.user.id]);
     if (!user) return res.status(404).json({ error: 'Usuario no encontrado' });
 
     // Perfil extendido según rol. Lista blanca (regla 8, §153): antes `SELECT *`, y una columna nueva de
@@ -198,11 +185,7 @@ router.put('/me', requireAuth, async (req, res) => {
     const saved = await db.transaction((tx) => saveProfile(tx, req.user, { name, bio, location, avatar }));
     if (!saved) return res.status(404).json({ error: 'Usuario no encontrado' });
     await discardPhoto(saved.unused, 'PUT /auth/me');
-    const updated = await db.get(
-      'SELECT id, name, email, role, avatar, bio, location FROM users WHERE id=$1',
-      [req.user.id]
-    );
-    res.json({ user: updated });
+    res.json({ user: await db.get(`SELECT ${ACCOUNT_COLS} FROM users WHERE id=$1`, [req.user.id]) });
   } catch (err) {
     console.error('PUT /auth/me error:', err);
     res.status(500).json({ error: 'Error interno' });
@@ -266,8 +249,7 @@ router.put('/me/photo', requireAuth, (req, res, next) => {
     await discardPhoto(saved ? saved.unused : uploaded.publicId, 'PUT /auth/me/photo');
     if (!saved) return res.status(404).json({ error: 'Perfil no encontrado' });
 
-    const user = await db.get('SELECT id, name, email, role, avatar, bio, location FROM users WHERE id=$1', [req.user.id]);
-    res.json({ user });
+    res.json({ user: await db.get(`SELECT ${ACCOUNT_COLS} FROM users WHERE id=$1`, [req.user.id]) });
   } catch (err) {
     console.error('PUT /auth/me/photo error:', err);
     res.status(500).json({ error: 'Error interno' });

@@ -23,10 +23,10 @@ function checkText(value, { label, max, min = 0, required = false, nullable = !r
   return null;
 }
 
-/** Entero de un query param, acotado: inválido o menor que `min` → `fallback`; mayor que `max` → `max`.
+/** Entero de un query param, acotado: inválido, repetido o menor que `min` → `fallback`; mayor que `max` → `max`.
  *  Lo usan los listados paginados (posts, proyectos) para que `limit=abc` no llegue al SQL como NaN. */
 const clampInt = (value, fallback, min, max) => {
-  const n = Number.parseInt(value, 10);
+  const n = typeof value === 'string' ? Number.parseInt(value, 10) : Number.NaN;
   if (Number.isNaN(n) || n < min) return fallback;
   return Math.min(n, max);
 };
@@ -40,20 +40,29 @@ const toStrictInt = (value) => {
   return Number.NaN;
 };
 
+/** El número de un dato del body: un número, o un texto de número ("1500.5"). Cualquier otra cosa → NaN. `Number()` solo no
+ *  alcanza: con true da 1, con [5] da 5, con un texto en blanco da 0, y con un objeto como { toString: 1 } falla. */
+const toNumber = (value) =>
+  (typeof value === 'number' || (typeof value === 'string' && value.trim() !== '') ? Number(value) : Number.NaN);
+
 /** La regla de los montos en pesos que carga una persona (meta, costo, destinos del dinero, puntos de un patrocinio): un
  *  número finito, desde un centavo (o 0, con `zero`) y hasta mil millones. Las columnas son REAL: lo que no les entra
  *  (1e39, 1e-50) hace fallar la consulta. `invalid` es el texto de cada campo. Devuelve el error o null. */
 const MIN_MONEY = 0.01;
 const MAX_MONEY = 1e9;
 function moneyError(n, { label, invalid, zero = false }) {
-  const enough = n >= MIN_MONEY || (zero && n === 0);
-  if (!Number.isFinite(n) || !enough) return invalid;
+  if (!Number.isFinite(n)) return invalid;   // antes de comparar: `n` puede no ser un número
+  if (n < MIN_MONEY && !(zero && n === 0)) return invalid;
   return n > MAX_MONEY ? `${label} puede ser hasta 1.000.000.000` : null;
 }
 
 /** Si una columna REAL puede guardar el número. Lo que se pasa de grande (1e39) o de chico (1e-50: sin ser 0, quedaría
  *  en 0) hace fallar la consulta. `Math.fround` da lo mismo que guardaría la base. */
 const fitsReal = (n) => Number.isFinite(Math.fround(n)) && (n === 0 || Math.fround(n) !== 0);
+
+/** El valor de `table` para la clave que mandó la persona, o undefined si no está. No alcanza con `table[key]`: a
+ *  'constructor' o 'toString' les contesta con lo que hereda todo objeto, y pasaría por un valor de la tabla. */
+const fromTable = (table, key) => (typeof key === 'string' && Object.hasOwn(table, key) ? table[key] : undefined);
 
 /** El primer error de una lista de chequeos, o null. */
 const firstError = (...errors) => errors.find(Boolean) || null;
@@ -76,4 +85,4 @@ function parsePhone(value) {
   return { value: phone };
 }
 
-module.exports = { checkText, firstError, orKeep, clampInt, toStrictInt, moneyError, fitsReal, parsePhone };
+module.exports = { checkText, firstError, fromTable, orKeep, clampInt, toNumber, toStrictInt, moneyError, fitsReal, parsePhone };

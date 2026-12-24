@@ -1,7 +1,7 @@
 // test/unit/inputs.test.js
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
-const { checkText, firstError, moneyError, fitsReal } = require('../../src/lib/inputs');
+const { checkText, clampInt, firstError, fromTable, moneyError, fitsReal, toNumber } = require('../../src/lib/inputs');
 
 describe('checkText()', () => {
   const opt = { label: 'La bio', max: 5 };                                   // opcional, se puede borrar
@@ -54,12 +54,32 @@ describe('moneyError()', () => {
   });
 
   test('menos de un centavo, negativo o que no es un número: el texto del campo, también donde vale el 0', () => {
-    for (const n of [1e-50, 0.009, -0.01, -5, Number.NaN, Infinity, -Infinity, undefined, null, '500', true])
-      for (const zero of [false, true]) assert.equal(moneyError(n, { ...field, zero }), 'Poné un monto', `${n} ${zero}`);
+    for (const n of [1e-50, 0.009, -0.01, -5, Number.NaN, Infinity, -Infinity, undefined, null, '500', true, [500], { toString: 1 }])
+      for (const zero of [false, true]) assert.equal(moneyError(n, { ...field, zero }), 'Poné un monto', `${JSON.stringify(n)} ${zero}`);
   });
 
   test('más de mil millones: el tope', () => {
     for (const n of [1e9 + 1, 1e39]) assert.equal(moneyError(n, field), 'El monto puede ser hasta 1.000.000.000', String(n));
+  });
+});
+
+describe('toNumber(): el número de un dato del body', () => {
+  test('un número, o un texto de número', () => {
+    for (const [value, n] of [[5, 5], [0, 0], [-1.5, -1.5], ['1500.5', 1500.5], [' 7 ', 7], ['1e400', Infinity], [Infinity, Infinity]]) assert.equal(toNumber(value), n, String(value));
+  });
+
+  test('cualquier otra cosa, y un texto en blanco: NaN', () => {
+    for (const value of ['', '   ', 'mucho', '12abc', true, false, null, undefined, [], [5], {}, { toString: 1 }]) assert.equal(toNumber(value), Number.NaN, JSON.stringify(value));
+  });
+});
+
+describe('clampInt(): la página que pide la dirección', () => {
+  test('dentro de los límites', () => {
+    assert.deepEqual(['7', '1', '50', '51', '999999999999999999999'].map((v) => clampInt(v, 20, 1, 50)), [7, 1, 50, 50, 50]);
+  });
+
+  test('lo que no es un número, es menor que el mínimo o no es un texto: el valor de siempre', () => {
+    for (const value of [undefined, '', 'abc', '0', '-5', ['5'], { x: '5' }, { toString: '5' }]) assert.equal(clampInt(value, 20, 1, 50), 20, JSON.stringify(value));
   });
 });
 
@@ -70,6 +90,19 @@ describe('fitsReal(): si una columna REAL puede guardar el número', () => {
 
   test('el 0, los comunes y los bordes entran', () => {
     for (const n of [0, -0, 0.1, -31.42, 16777217, 1e30, 3.4028235e38, -3.4028235e38, 1e-45]) assert.equal(fitsReal(n), true, String(n));
+  });
+});
+
+describe('fromTable(): el valor de una tabla para la clave que mandó la persona', () => {
+  const TABLE = { foundation: 'fundacion', other: 'otra' };
+
+  test('si la clave está escrita en la tabla, su valor', () => {
+    assert.deepEqual([fromTable(TABLE, 'foundation'), fromTable(TABLE, 'other')], ['fundacion', 'otra']);
+  });
+
+  test('lo que hereda todo objeto no está en la tabla, y una clave que no es un texto tampoco', () => {
+    for (const key of ['constructor', '__proto__', 'toString', 'fundacion', '', undefined, null, 0, ['other'], { toString: 1 }])
+      assert.equal(fromTable(TABLE, key), undefined, JSON.stringify(key));
   });
 });
 

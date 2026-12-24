@@ -13,7 +13,7 @@ import { MemoryRouter } from 'react-router';
 vi.mock('../../lib/AuthContext', () => {
   const auth = {
     user: { id: 'u-me', name: 'María', email: 'm@x.com', role: 'volunteer' },
-    openAuthModal: vi.fn(), logout: vi.fn(), login: vi.fn(), initializing: false,
+    openAuthModal: vi.fn(), logout: vi.fn(), login: vi.fn(), updateUser: vi.fn(), initializing: false,
   };
   return { useAuth: () => auth };
 });
@@ -169,8 +169,9 @@ describe('perfil propio: errores de carga (REVISION S1)', () => {
     mount();
     expect(await screen.findByText('Primeros auxilios · Básico')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Editar perfil' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Nivel de Primeros auxilios' }), { target: { value: 'avanzado' } });
     fireEvent.click(await screen.findByRole('button', { name: /Guardar cambios/ }));
-    await vi.waitFor(() => expect(api.voluntarios.habilidades.update).toHaveBeenCalledWith([{ habilidad_id: 'h1', nivel: 'basico' }]));
+    await vi.waitFor(() => expect(api.voluntarios.habilidades.update).toHaveBeenCalledWith([{ habilidad_id: 'h1', nivel: 'avanzado' }]));
   });
 
   test('mientras "Reintentar" carga las participaciones no dice "Todavía no participaste…"', async () => {

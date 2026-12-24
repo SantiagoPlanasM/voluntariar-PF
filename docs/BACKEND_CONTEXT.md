@@ -13,7 +13,7 @@ backend/
 │   ├── index.js          # cabeceras de seguridad, cors, json, carácter nulo, rutas, catálogos (/api/categorias, /roles, /habilidades), 404, errorHandler, listen
 │   ├── db/index.js       # único acceso a la base (PostgreSQL): consultas y transacciones
 │   ├── middleware/auth.js# requireAuth, optionalAuth, requireRole, signToken
-│   ├── middleware/nullChar.js # rejectNullChar: 400 si llega un carácter nulo. Una vez para toda la API; un formulario con archivos que guarda un campo lo repite detrás de multer
+│   ├── middleware/nullChar.js # rejectNullChar: 400 si llega un carácter nulo o medio emoji. Una vez para toda la API; un formulario con archivos que guarda un campo lo repite detrás de multer
 │   ├── ws/index.js       # WebSocket (chat y aviso de notificaciones), en el mismo puerto; se autentica con el JWT
 │   ├── routes/           # ver la tabla
 │   └── lib/              # ver la tabla
@@ -53,7 +53,7 @@ validaciones; lo controla `test/unit/async-handlers.test.js`. Por lo mismo, el W
 | Biblioteca (`src/lib/`) | Qué hace |
 |---|---|
 | `accountName.js` | `displayNameSql`: con qué nombre aparece una cuenta ante los demás (chat, comentarios, acuerdo, publicaciones). Una ONG o una empresa, con el de su perfil; una persona, con `users.name` |
-| `accounts.js` | Alta de una cuenta (usuario y perfil de su rol), compartida por el registro con contraseña y el de Google |
+| `accounts.js` | Alta de una cuenta (usuario y perfil de su rol), compartida por el registro con contraseña y el de Google. `ACCOUNT_COLS`: la cuenta como la ve su dueño, igual en todo lo que la devuelve (`/auth/me`, registro, ingreso, Google, foto) |
 | `googleAuth.js` | `verifyCredential`: verifica el ID token de Google. Sin `GOOGLE_CLIENT_ID`, 503 |
 | `ngoValidation.js` | Estados de la validación, `verifiedSql` (la insignia se calcula, no se guarda), `dropBadgeIfChanged` (se pierde al cambiar el nombre o el CUIT revisados) y `requireAdmin` |
 | `roleSlots.js` | Cupos por rol: lugares, aprobadas y el bloqueo contra dos aprobaciones a la vez (§360) |
@@ -63,7 +63,7 @@ validaciones; lo controla `test/unit/async-handlers.test.js`. Por lo mismo, el W
 | `projectNotices.js` | A quién avisarle al cancelar un voluntariado, volver a activarlo o finalizarlo, y cuando borra su cuenta la ONG o alguien aceptado: `statusNotice`, `closingNotices` y `vacatedProjects` (dentro de la transacción), `notifyPeople`, `notifyOwners` y `emailsOf` (después) |
 | `recommender.js` | Puntaje de `/projects/recommended`: 9 señales puras, `scoreProject`, `rankRecommendations` |
 | `projectAssoc.js` | `attachAssoc`: roles, requisitos y categoría de varios proyectos en 3 consultas |
-| `inputs.js` | `checkText()`/`firstError()`: tipo, vacío y largo de textos libres. `orKeep()`: en una edición parcial, lo que no vino queda como está. `moneyError()`: la regla de los montos que carga una persona (meta, costo, destinos del dinero y puntos de patrocinio) |
+| `inputs.js` | `checkText()`/`firstError()`: tipo, vacío y largo de textos libres. `orKeep()`: en una edición parcial, lo que no vino queda como está. `fromTable()`: el valor de una tabla (`LEGAL_TYPES`, `ROLE_TO_DB`…) para una clave que mandó la persona; nunca `TABLA[clave]` directo. `toNumber()`: el número de un dato del body; nunca `Number(valor)` directo. `moneyError()`: la regla de los montos que carga una persona (meta, costo, destinos del dinero y puntos de patrocinio) |
 | `badWords.js` | `hasBadWord`: palabras completas, sin mayúsculas ni acentos; igual a `frontend/src/lib/badWords.ts` (lo controla un test) |
 | `errorHandler.js` | 400/413/415/403 con mensaje fijo en español; el resto, 500 genérico |
 | `dbErrors.js` | `isUniqueViolation(err)` → 409; `connectionMessage(err)`, qué mostrar si no se puede usar la base |

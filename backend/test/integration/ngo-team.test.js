@@ -162,6 +162,17 @@ describe('Equipo de la ONG', () => {
     assert.equal(await row(v.id), undefined);
   });
 
+  test('un rol que no está en la lista: 400 al invitar y al cambiarlo, y no queda nada', async () => {
+    const [v, other] = [await volunteer(), await volunteer()];
+    const { member: { id } } = (await invite(owner, v.email)).body;
+    for (const role of ['jefe', 'constructor', '__proto__', '', null, ['coordinator'], { toString: 1 }]) {
+      for (const r of [await invite(owner, other.email, role), await call('PATCH', `/api/equipo/miembros/${id}`, { role }, owner.token)]) {
+        assert.deepEqual([r.status, r.body.error], [400, 'El rol tiene que ser coordinator o communicator'], JSON.stringify(role));
+      }
+    }
+    assert.deepEqual([await row(other.id), await row(v.id)], [undefined, { rol: 'coordinador', estado: 'invitado' }]);
+  });
+
   test('se puede estar en dos ONG con roles distintos', async () => {
     const v = await volunteer();
     await invite(owner, v.email, 'coordinator');
