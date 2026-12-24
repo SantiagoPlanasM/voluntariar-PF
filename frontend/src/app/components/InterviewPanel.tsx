@@ -22,6 +22,9 @@ export const interviewWhen = (iv: Interview) => `${formatDateOnly(iv.date)} · $
 export const hasInterviewPanel = ({ status, interview }: { status: string; interview?: Interview | null }, projectCancelled: boolean) =>
   interview?.status === 'done' || (status === 'pending' && (!projectCancelled || interview?.status === 'scheduled'));
 
+const INTERVIEW_KEYS = ['id', 'date', 'time', 'link', 'place', 'note'] as const;
+const sameInterview = (a: Interview | null, b: Interview | null) => INTERVIEW_KEYS.every(k => a?.[k] === b?.[k]);
+
 const EMPTY = { date: '', time: '', link: '', place: '', note: '' };
 type Values = typeof EMPTY;
 const smallBtn = 'py-2 px-3 rounded-xl text-xs font-semibold transition-colors disabled:opacity-50';
@@ -97,9 +100,9 @@ export function InterviewPanel({ enrollment, onChange, startOpen = false, projec
   projectCancelled?: boolean;
 }) {
   const confirm = useConfirm();
-  // Con qué arranca el formulario; null, cerrado.
-  const [form, setForm] = useState<Values | null>(() =>
-    (startOpen && enrollment.status === 'pending' && enrollment.interview?.status !== 'scheduled' ? EMPTY : null));
+  // Con qué arranca el formulario y qué entrevista había al abrirlo; null, cerrado.
+  const [form, setForm] = useState<{ initial: Values; from: Interview | null } | null>(() =>
+    (startOpen && enrollment.status === 'pending' && enrollment.interview?.status !== 'scheduled' ? { initial: EMPTY, from: null } : null));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const iv = enrollment.interview;
@@ -125,7 +128,15 @@ export function InterviewPanel({ enrollment, onChange, startOpen = false, projec
     }
   };
 
-  const save = (values: Values) => {
+  const save = (from: Interview | null, values: Values) => {
+    // La fila se actualiza sola: si otra persona del equipo la cambió con el formulario abierto, no se la pisa sin decirlo.
+    if (!sameInterview(from, scheduled)) {
+      setForm({ initial: values, from: scheduled });
+      setError(scheduled
+        ? `Mientras completabas, otra persona del equipo la dejó para el ${interviewWhen(scheduled)}. Para cambiarla igual, guardá de nuevo.`
+        : 'Mientras completabas, otra persona del equipo la canceló. Para agendarla igual, guardá de nuevo.');
+      return;
+    }
     // Solo lo cargado: un campo vacío no se manda (el backend lo toma como "sin link" o "sin lugar").
     const body: InterviewInput = { date: values.date, time: values.time };
     for (const k of ['link', 'place', 'note'] as const) if (values[k].trim()) body[k] = values[k].trim();
@@ -171,8 +182,8 @@ export function InterviewPanel({ enrollment, onChange, startOpen = false, projec
           )}
           <div className="flex flex-wrap gap-2 mt-1">
             {!projectCancelled && (
-              <button type="button" disabled={busy} onClick={() => setForm({ ...EMPTY, date: scheduled.date, time: scheduled.time,
-                link: scheduled.link ?? '', place: scheduled.place ?? '', note: scheduled.note ?? '' })}
+              <button type="button" disabled={busy} onClick={() => setForm({ from: scheduled, initial: { date: scheduled.date, time: scheduled.time,
+                link: scheduled.link ?? '', place: scheduled.place ?? '', note: scheduled.note ?? '' } })}
                 className={`${smallBtn} bg-surface hover:bg-surface-pressed text-ink`}>Reprogramar</button>
             )}
             <button type="button" disabled={busy} onClick={() => void cancel()}
@@ -186,14 +197,14 @@ export function InterviewPanel({ enrollment, onChange, startOpen = false, projec
       )}
 
       {!scheduled && !form && canSchedule && (
-        <button type="button" onClick={() => setForm(EMPTY)}
+        <button type="button" onClick={() => setForm({ initial: EMPTY, from: null })}
           className={`${smallBtn} self-start bg-surface-soft hover:bg-surface-pressed text-ink flex items-center gap-1.5`}>
           <CalendarClock className="w-3.5 h-3.5" aria-hidden="true" />Agendar entrevista
         </button>
       )}
 
       {form && canSchedule && (
-        <InterviewForm initial={form} busy={busy} onSave={save} onCancel={() => { setForm(null); setError(''); }} />
+        <InterviewForm initial={form.initial} busy={busy} onSave={values => save(form.from, values)} onCancel={() => { setForm(null); setError(''); }} />
       )}
 
       {error && <p role="alert" className="text-xs text-critical">{error}</p>}

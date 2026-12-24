@@ -75,6 +75,9 @@ async function loadAgreement(q, empresaId, projectId, userId) {
   return { ...a, side };
 }
 
+/** La cuenta de la otra parte (`a`, de loadAgreement). */
+const otherUser = (a) => (a.side === 'empresa' ? a.ngo_user_id : a.empresa_user_id);
+
 async function formatAgreement(a) {
   const points = await db.all(
     `SELECT pp.id, pp.lado, pp.tipo, pp.detalle, pp.monto, pp.created_at, pp.updated_at, pp.editor_id,
@@ -107,7 +110,7 @@ async function formatAgreement(a) {
     project_title: a.titulo, project_status: a.project_status, status: a.estado, version, message: a.mensaje,
     // En qué versión arrancó esta propuesta: 1, o la que sigue a la última que la empresa retiró.
     first_version: Number(a.first_version),
-    my_side: SIDE[a.side],
+    my_side: SIDE[a.side], other_user_id: otherUser(a),
     accepted: { company: hasAccepted(a, 'empresa'), ngo: hasAccepted(a, 'ong') },
     accepted_versions: acceptedVersions,
     accepted_at: { company: acceptedAt('empresa'), ngo: acceptedAt('ong') },
@@ -259,8 +262,7 @@ router.get('/:empresaId/:projectId', requireAuth, agreementParty, async (req, re
 
 /** Aviso in-app a la otra parte (después del COMMIT; si falla, no corta nada). */
 function notifyOther(a, type, title, body) {
-  const to = a.side === 'empresa' ? a.ngo_user_id : a.empresa_user_id;
-  return notify(to, type, title, body, { project_id: a.project_id, empresa_id: a.empresa_id }).catch(() => {});
+  return notify(otherUser(a), type, title, body, { project_id: a.project_id, empresa_id: a.empresa_id }).catch(() => {});
 }
 const who = (a) => (a.side === 'empresa' ? a.empresa_name : a.ngo_name);
 

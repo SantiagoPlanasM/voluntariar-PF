@@ -83,7 +83,7 @@
 
 ## Auth (`routes/auth.js` y `routes/authPassword.js`)
 
-**Sesiones cerradas** (`lib/sessions.js`, §358): `users.sesiones_desde` marca desde cuándo valen los tokens de la cuenta (el token lleva `iat_ms`). Uno anterior da 401 "Tu sesión se cerró. Volvé a entrar." en todo endpoint con sesión; con `optionalAuth`, cuenta como sin sesión; en el WebSocket, cierre `4001`. Se cierran al vincular Google a una cuenta con contraseña, al cambiar la contraseña, al recuperarla y al borrar la cuenta (sin cuenta no hay sesión).
+**Sesiones cerradas** (`lib/sessions.js`, §358): `users.sesiones_desde` marca desde cuándo valen los tokens de la cuenta (el token lleva `iat_ms`). Uno anterior da 401 "Tu sesión se cerró. Volvé a ingresar." en todo endpoint con sesión (sin token, "Iniciá sesión para seguir."; con uno vencido o inválido, "Tu sesión venció. Volvé a ingresar."); con `optionalAuth`, cuenta como sin sesión; en el WebSocket, cierre `4001`. Se cierran al vincular Google a una cuenta con contraseña, al cambiar la contraseña, al recuperarla y al borrar la cuenta (sin cuenta no hay sesión).
 
 **Validaciones comunes** (`lib/authCommon.js`, iguales en `AuthModal.tsx`):
 - `validateName`: letras y espacios, de 2 a 50.
@@ -203,6 +203,7 @@
   - `roles: [{ id, name, slots, filled }]` (§360): cada rol con sus lugares y sus aprobados. También en el alta y la edición; las listas no lo traen (tienen `roles_needed`, solo los nombres).
   - `accepts_when_full` (§360, también en las listas): si la ONG recibe postulaciones aunque esté completo.
   - `can_manage`: si quien pide es la ONG dueña.
+  - `my_sponsorship: { company_id, status } | null`: la propuesta o el acuerdo de la empresa que pide. `null` para cualquier otro: una propuesta pendiente o rechazada la ven solo sus partes.
   - `accepts_donations`: si la ONG recibe donaciones (tiene Mercado Pago activo). También en los listados que traen `ngo_verified`.
   - `sponsors: [{ id, name, logo }]`: solo los acuerdos aceptados, sin puntos ni montos.
   - `money_uses: [{ concept, amount }]` (§359): a qué se destina el dinero, en el orden en que lo cargó la ONG (`project_destinos`, columnas elegidas). `amount` es un número. `[]` si no cargó nada. Solo sale acá.
@@ -450,7 +451,7 @@ Una por ONG (tabla `ngo_validaciones`). Estados en la API: `none` (sin pedido) �
 - **`GET /me`** (company): 404 si no tiene perfil.
 - **`PUT /me`** (company): `{ name?, description?, mission?, location?, logo?, cover_image?, industry? (≤ 100), category? }`, parcial y con los mismos topes que la ONG → `{ empresa }`.
 - **`GET /me/dashboard`** (company): 4 consultas fijas.
-  - **200:** `{ stats: { sponsored_projects, pending_proposals, rejected_proposals }, impact: { total_hours, volunteers_reached }, projects: [{ project_id, title, image, project_status, volunteers_needed, current_volunteers, ngo_id, ngo_name, ngo_logo, sponsorship_status, my_accepted, decided_at, hours_logged, volunteers_count }] }`. `my_accepted`: si la empresa ya aceptó la versión vigente del acuerdo.
+  - **200:** `{ stats: { sponsored_projects, pending_proposals, rejected_proposals }, impact: { total_hours, volunteers_reached }, projects: [{ company_id, project_id, title, image, project_status, volunteers_needed, current_volunteers, ngo_id, ngo_name, ngo_logo, sponsorship_status, my_accepted, decided_at, hours_logged, volunteers_count }] }`. `company_id` y `project_id` son la dirección del acuerdo. `my_accepted`: si la empresa ya aceptó la versión vigente.
   - Solo cuenta como patrocinado lo `aceptado`. El impacto son las horas y personas distintas de los proyectos aceptados.
   - No hay `aporte_total`, porque `aporte` siempre vale 0.
   - Todos los números pasan por `Number()`.
@@ -477,10 +478,11 @@ Una por ONG (tabla `ngo_validaciones`). Estados en la API: `none` (sin pedido) �
 
 ### Acuerdo negociado (`routes/patrocinios.js`)
 - **Quién:** solo las dos partes. Para cualquier otro, 404 "Acuerdo no encontrado".
-- **Forma:** `agreement = { company_id, project_id, company_name, ngo_name, project_title, project_status, status, version, first_version, message, my_side, accepted: { company, ngo }, accepted_versions: { company, ngo }, accepted_at: { company, ngo }, points[], messages[] }`.
+- **Forma:** `agreement = { company_id, project_id, company_name, ngo_name, project_title, project_status, status, version, first_version, message, my_side, other_user_id, accepted: { company, ngo }, accepted_versions: { company, ngo }, accepted_at: { company, ngo }, points[], messages[] }`.
   - `points[] = { id, side, type, detail, amount, created_at, updated_at, created_by_name, edited_by_name, edited_at }`, con `type` igual a `money`, `supplies`, `volunteers`, `outreach` u `other`.
   - §324: `created_by_name` es quién lo agregó; `edited_by_name`/`edited_at`, quién y cuándo lo editó por última vez (null si nadie lo editó desde §324). Los nombres, también los del historial, son los del perfil de cada parte; null si la cuenta ya no existe.
   - `first_version`: en qué versión arrancó esta propuesta (1, o la que sigue a la última que la empresa retiró).
+  - `other_user_id`: la cuenta de la otra parte, para escribirle por el chat.
   - `accepted_versions.*`: la última versión que aceptó cada parte (null si ninguna); `accepted_at.*`: cuándo aceptó la vigente (null si no la aceptó).
   - `amount` va solo en `money` (de 0,01 a 1.000.000.000) y es privado.
   - `accepted.*` cuenta solo la versión vigente.

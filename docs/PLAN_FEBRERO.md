@@ -76,17 +76,15 @@
    - **Sitio de prueba (QA)** y aprobar a mano el paso a producción, con la misma imagen de Docker, tomada por su digest.
      Ahí corren end to end, smoke y el E2E de Mercado Pago; en producción, un smoke. Antes, decidir dónde: Render y Neon, como
      hoy, o Railway (ver "Para decidir").
-2. **Revisión del 22/12.** Confirmado en el código y sin tocar:
-   - Chicas: algunos parámetros con un tipo raro dan 500 en vez de 400.
-3. **Empleados de empresa, paso 4:** reservar cupos desde el acuerdo de patrocinio (`PLAN_EQUIPOS.md` §2). Toca la regla de
+2. **Empleados de empresa, paso 4:** reservar cupos desde el acuerdo de patrocinio (`PLAN_EQUIPOS.md` §2). Toca la regla de
    cupos y tiene que convivir con los cupos por rol (§360): mostrar el diseño antes de programar.
-4. **`GUION_DEFENSA.md`:** reescribirlo para la presentación final. Siempre que se cite la encuesta, decir el tamaño y la
+3. **`GUION_DEFENSA.md`:** reescribirlo para la presentación final. Siempre que se cite la encuesta, decir el tamaño y la
    calidad de la muestra: 106 respuestas, del 20/03 al 07/04/2026, con sesgo (el 80,2 % ya había hecho voluntariado).
-5. **Del diseño (`DESIGN.md`):** en "Impacto", el gráfico por mes y "Publicar como dato de impacto"; en el mapa, marcadores
+4. **Del diseño (`DESIGN.md`):** en "Impacto", el gráfico por mes y "Publicar como dato de impacto"; en el mapa, marcadores
    con la foto; mirar si falta la insignia de ONG validada en empresa, patrocinio, equipo, mapa y certificado.
-6. **Mostrarle a la ONG cuánto recibe** de una donación según el plazo de acreditación. Depende de su provincia: cada una ve sus
+5. **Mostrarle a la ONG cuánto recibe** de una donación según el plazo de acreditación. Depende de su provincia: cada una ve sus
    tasas en "Costos y cuotas" de Mercado Pago.
-7. **Si sobra tiempo:** paginar los listados. **No hacer:** escalar a varias instancias.
+6. **Si sobra tiempo:** paginar los listados. **No hacer:** escalar a varias instancias.
 
 ## Te toca a vos
 

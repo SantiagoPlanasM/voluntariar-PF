@@ -94,7 +94,7 @@ export function CompanyDashboard() {
       ) : (
         <div className="bg-surface rounded-xl border border-hairline divide-y divide-hairline overflow-hidden">
           {projects.map((p) => (
-            <Link key={p.project_id} to={`/project/${p.project_id}`}
+            <Link key={p.project_id} to={`/company/patrocinios/${p.company_id}/${p.project_id}`}
               className="flex items-center gap-3 p-4 hover:bg-surface-soft transition-colors">
               <Photo src={p.image} className="w-12 h-12 rounded-xl flex-shrink-0" />
               <div className="min-w-0 flex-1">

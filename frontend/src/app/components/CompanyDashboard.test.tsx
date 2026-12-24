@@ -19,7 +19,7 @@ vi.mock('../../lib/api', async () => {
 import { api } from '../../lib/api';
 
 const project = (over: Partial<CompanyDashboardProject> = {}): CompanyDashboardProject => ({
-  project_id: 'proj-1', title: 'Reforestación Urbana', image: null, project_status: 'active',
+  company_id: 'emp-1', project_id: 'proj-1', title: 'Reforestación Urbana', image: null, project_status: 'active',
   volunteers_needed: 50, current_volunteers: 23,
   ngo_id: 'ngo-1', ngo_name: 'Sustentando', ngo_logo: null,
   sponsorship_status: 'aceptado', my_accepted: true, decided_at: '2026-09-01 10:00:00',
@@ -61,12 +61,12 @@ describe('<CompanyDashboard />', () => {
     expect(within(kpi('Voluntarios alcanzados')).getByText('1')).toBeInTheDocument();
   });
 
-  test('proyecto aceptado: muestra horas, voluntarios y cupos, y enlaza al detalle', async () => {
+  test('proyecto aceptado: muestra horas, voluntarios y cupos, y lleva a su acuerdo', async () => {
     vi.mocked(api.empresas.dashboard).mockResolvedValue(dashboard());
     renderIt();
 
     const row = (await screen.findByText('Reforestación Urbana')).closest('a') as HTMLAnchorElement;
-    expect(row).toHaveAttribute('href', '/project/proj-1');
+    expect(row).toHaveAttribute('href', '/company/patrocinios/emp-1/proj-1');
     expect(within(row).getByText('Aceptado')).toBeInTheDocument();
     expect(within(row).getByText(/10 h verificadas · 1 voluntario · 23\/50 cupos/)).toBeInTheDocument();
     expect(within(row).getByText('Sustentando')).toBeInTheDocument();

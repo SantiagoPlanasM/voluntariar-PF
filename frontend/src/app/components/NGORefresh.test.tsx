@@ -2,7 +2,8 @@
 //
 // Lo que la ONG tiene abierto se actualiza sin pasar por "cargando" (el esqueleto achicaba la página y la ONG aparecía arriba de
 // todo): después de aceptar o rechazar a alguien, y cuando llega un aviso en vivo porque se postuló alguien más. En Postulaciones, lo
-// elegido sigue a la lista: no se decide sobre quien ya no se ve. En el detalle, un refresco que venía en camino no pisa lo recién guardado.
+// elegido sigue a la lista: no se decide sobre quien ya no se ve. En el detalle, un refresco que venía en camino no pisa lo recién guardado,
+// y una entrevista que agendó otra persona del equipo no se pisa sin avisar.
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router';
@@ -229,6 +230,54 @@ describe('El detalle: se guarda algo mientras viene en camino un refresco con lo
     expect(await screen.findByText('Entrevista realizada')).toBeInTheDocument();
     await llega(1);
     expect(screen.getByText('Entrevista realizada')).toBeInTheDocument();
+  });
+});
+
+describe('El detalle: otra persona del equipo cambia la entrevista mientras completo el formulario', () => {
+  const p = PANTALLAS.detalle;
+  const entrevista = (over: object = {}) => ({ id: 'i1', enrollment_id: 'maria', date: '2030-03-29', time: '18:00', link: null, place: 'Plaza', note: null, status: 'scheduled', ...over });
+  const con = (interview: object | null) => p.con([{ ...MARIA, interview }]);
+  const campo = (label: string) => screen.getByLabelText(label);
+  const guardar = () => fireEvent.click(screen.getByRole('button', { name: 'Guardar entrevista' }));
+  /** Abro el formulario con `antes`, lo completo para el 27 y, sin guardar, la entrevista pasa a ser `despues`. */
+  const mientras = async (antes: object | null, boton: string, despues: object | null) => {
+    const pedido = p.pedido().mockResolvedValueOnce(con(antes)).mockResolvedValue(con(despues));
+    const mandado = {
+      agendar: vi.spyOn(api.enrollments, 'scheduleInterview').mockResolvedValue({ interview: entrevista({ date: '2030-03-27' }) } as never),
+      cambiar: vi.spyOn(api.enrollments, 'updateInterview').mockResolvedValue({ interview: entrevista({ date: '2030-03-27' }) } as never),
+    };
+    const { avisar } = abrir(p);
+    fireEvent.click(await screen.findByRole('button', { name: boton }));
+    fireEvent.change(campo('Fecha de la entrevista'), { target: { value: '2030-03-27' } });
+    fireEvent.change(campo('Hora de la entrevista'), { target: { value: '10:00' } });
+    fireEvent.change(campo('Lugar de la entrevista'), { target: { value: 'Sede' } });
+    avisar();
+    await waitFor(() => expect(pedido).toHaveBeenCalledTimes(2));
+    await act(async () => {});
+    return mandado;
+  };
+  const NUEVA = { date: '2030-03-27', time: '10:00', place: 'Sede' };
+
+  test.each([
+    ['la agendó: lo dice y no la pisa', null, 'Agendar entrevista', entrevista(), /otra persona del equipo.*29 de mar.*18:00/, 'cambiar'],
+    ['la cambió de día: lo mismo', entrevista({ date: '2030-03-28' }), 'Reprogramar', entrevista(), /otra persona del equipo.*29 de mar.*18:00/, 'cambiar'],
+    ['la canceló: lo mismo', entrevista(), 'Reprogramar', entrevista({ status: 'cancelled' }), /otra persona del equipo.*canceló/, 'agendar'],
+  ] as const)('%s; si se guarda de nuevo, vale lo mío', async (_, antes, boton, despues, dice, manda) => {
+    const mandado = await mientras(antes, boton, despues);
+    guardar();
+    expect(await screen.findByRole('alert')).toHaveTextContent(dice);
+    expect(mandado.agendar).not.toHaveBeenCalled();
+    expect(mandado.cambiar).not.toHaveBeenCalled();
+    expect(campo('Fecha de la entrevista')).toHaveValue('2030-03-27');   // lo que completé sigue ahí
+
+    guardar();
+    await waitFor(() => expect(mandado[manda]).toHaveBeenCalledWith('maria', NUEVA));
+  });
+
+  test('si no cambió nada, guarda de una', async () => {
+    const mandado = await mientras(entrevista(), 'Reprogramar', { ...entrevista() });
+    guardar();
+    await waitFor(() => expect(mandado.cambiar).toHaveBeenCalledWith('maria', NUEVA));
   });
 });
 

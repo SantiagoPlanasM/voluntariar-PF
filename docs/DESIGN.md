@@ -1292,12 +1292,14 @@ izquierda del título (en el acuerdo y el historial, "Volver" es texto con flech
     y "Guardar cambios" (primario): todos los cambios juntos son una versión.
   - Aceptación: una línea que explica que se cierra cuando las dos partes aceptan la misma versión,
     "Aceptar" (primario, deshabilitado con cambios sin guardar) o "Ya aceptaste esta
-    versión" en `people-text`, y "Rechazar acuerdo" (texto `critical`).
+    versión" en `people-text`, y "Rechazar acuerdo" (texto `critical`). Cerrado: el estado, una línea
+    con cómo sigue y "Escribirle a <la otra parte>" (primario; secundario si se rechazó).
   - Charla: lista de mensajes, un campo de dos renglones y "Enviar".
   - Lo que hace la otra parte aparece solo, sin tocar lo que se está escribiendo. Si cambió la versión, un aviso al pie
     lo dice; al guardar, otro recuerda que la versión nueva la tienen que aceptar las dos partes.
   - Formulario de un punto (`SponsorshipPointForm`, también en "Proponer" del perfil de la empresa):
-    tipo, detalle y monto si es dinero; "Listo" (primario) y "Cancelar".
+    tipo, detalle y, si es dinero, el monto con su etiqueta a la vista ("Monto en pesos"); "Listo" (primario) y
+    "Cancelar". Si falta algo, "Listo" no lo cierra: el error va debajo de su campo, con el borde `critical`.
 - **Historial de versiones** (`…/historial`): desde 1024px, la lista de versiones en una columna de
   320px y el detalle a la derecha; en el celular, una debajo de la otra y al elegir baja al detalle.
   La versión vigente lleva un chip `ink` "Vigente". Cada cambio muestra "Antes:" en `ink-muted` y

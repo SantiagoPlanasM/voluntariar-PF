@@ -6,7 +6,7 @@
 // aviso. Por REST, el error vuelve en la misma respuesta: se muestra y el borrador se restaura.
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { MemoryRouter, Routes, Route } from 'react-router';
+import { MemoryRouter, Routes, Route, useLocation } from 'react-router';
 
 const { socketSend } = vi.hoisted(() => ({ socketSend: vi.fn(() => true) }));
 vi.mock('../../lib/AuthContext', () => {
@@ -30,9 +30,11 @@ vi.mock('../../lib/api', async () => {
 import { api, ApiError } from '../../lib/api';
 import { ChatThread } from './ChatThread';
 
-const mount = () => render(
-  <MemoryRouter initialEntries={['/messages/u-juan']}>
-    <Routes><Route path="/messages/:userId" element={<ChatThread />} /></Routes>
+/** El `state` de la dirección, que el navegador conserva al recargar. */
+const State = () => <output>{JSON.stringify(useLocation().state)}</output>;
+const mount = (state?: { draft: string }) => render(
+  <MemoryRouter initialEntries={[{ pathname: '/messages/u-juan', state }]}>
+    <Routes><Route path="/messages/:userId" element={<><ChatThread /><State /></>} /></Routes>
   </MemoryRouter>
 );
 const write = (text: string) => fireEvent.change(screen.getByRole('textbox', { name: 'Mensaje' }), { target: { value: text } });
@@ -64,5 +66,13 @@ describe('ChatThread: enviar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Enviar mensaje' }));
     expect(await screen.findByText('Estás enviando mensajes muy rápido. Esperá unos segundos.')).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Mensaje' })).toHaveValue('Mensaje importante');
+  });
+
+  test('se abre con lo que quedó sin mandar en otra pantalla, y al recargar no vuelve (se podría mandar dos veces)', async () => {
+    mount({ draft: 'Nos vemos el sábado' });
+    expect(await screen.findByRole('textbox', { name: 'Mensaje' })).toHaveValue('Nos vemos el sábado');
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('null'));
+    expect(screen.getByRole('textbox', { name: 'Mensaje' })).toHaveValue('Nos vemos el sábado');
+    expect(api.messages.send).not.toHaveBeenCalled();
   });
 });

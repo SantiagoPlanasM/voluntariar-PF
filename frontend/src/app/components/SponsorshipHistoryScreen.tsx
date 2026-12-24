@@ -98,7 +98,8 @@ export function SponsorshipHistoryScreen() {
   };
   const acceptLine = (v: SponsorshipVersion) => {
     const who = v.accepted_by.map(x => party(x.side));
-    return who.length ? `La aceptó ${who.join(' y ')}` : 'Nadie la aceptó';
+    if (who.length === 0) return 'Nadie la aceptó';
+    return `${who.length === 1 ? 'La aceptó' : 'La aceptaron'} ${who.join(' y ')}`;
   };
 
   const snapshot = (s: SponsorshipPointSnapshot, struck = false) => (

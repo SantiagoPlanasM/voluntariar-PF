@@ -4,7 +4,10 @@ const jwt = require('jsonwebtoken');
 const { resolveJwtSecret, JWT_CHECKS } = require('../lib/jwtSecret');
 const { currentSession } = require('../lib/sessions');
 
-const SESSION_CLOSED = 'Tu sesión se cerró. Volvé a entrar.';
+// Se muestran tal cual a la persona.
+const NO_SESSION = 'Iniciá sesión para seguir.';
+const SESSION_EXPIRED = 'Tu sesión venció. Volvé a ingresar.';
+const SESSION_CLOSED = 'Tu sesión se cerró. Volvé a ingresar.';
 
 // Obligatoria en producción: si falta, el servidor no arranca (§94). Antes tenía un default inseguro.
 const JWT_SECRET = resolveJwtSecret();
@@ -16,14 +19,14 @@ const JWT_SECRET = resolveJwtSecret();
 async function requireAuth(req, res, next) {
   const header = req.headers.authorization;
   if (!header || !header.startsWith('Bearer ')) {
-    return res.status(401).json({ error: 'Token requerido' });
+    return res.status(401).json({ error: NO_SESSION });
   }
 
   let payload;
   try {
     payload = jwt.verify(header.slice(7), JWT_SECRET, JWT_CHECKS);
   } catch (err) {
-    return res.status(401).json({ error: 'Token inválido o expirado' });
+    return res.status(401).json({ error: SESSION_EXPIRED });
   }
   let session;
   try {
@@ -60,7 +63,7 @@ async function optionalAuth(req, res, next) {
 function requireRole(...roles) {
   const allowed = roles.flat();
   return (req, res, next) => {
-    if (!req.user) return res.status(401).json({ error: 'No autenticado' });
+    if (!req.user) return res.status(401).json({ error: NO_SESSION });
     if (!allowed.includes(req.user.role)) {
       return res.status(403).json({ error: `Requiere rol: ${allowed.join(' o ')}` });
     }

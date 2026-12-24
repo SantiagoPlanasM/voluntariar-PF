@@ -699,6 +699,14 @@ router.get('/:id', optionalAuth, async (req, res) => {
       [req.params.id]
     );
 
+    // La propuesta o el acuerdo de la empresa que pide, para ofrecerle verlo y no proponer de nuevo. Solo el suyo: que
+    // una empresa propuso queda entre las partes hasta que se acepta (`sponsors`).
+    const mySponsorship = req.user?.role === 'company' && await db.get(
+      `SELECT ev.empresa_id AS company_id, ev.estado AS status FROM empresa_voluntariados ev
+       JOIN empresas e ON e.id = ev.empresa_id WHERE ev.project_id = $1 AND e.user_id = $2`,
+      [req.params.id, req.user.id]
+    );
+
     // ¿Quien pide es la ONG dueña? Lo usa ProjectDetails para ofrecer "Ver en panel ONG" solo a ella (antes se
     // ofrecía a cualquier ONG y el panel daba 403; REVISION F16). Consulta aparte: n.user_id no hace falta en
     // la respuesta.
@@ -716,6 +724,7 @@ router.get('/:id', optionalAuth, async (req, res) => {
         money_uses: await loadMoneyUses(db, req.params.id),
         avg_rating: Math.round(avgRating * 10) / 10,
         my_enrollment: myEnrollment,
+        my_sponsorship: mySponsorship || null,
         can_manage: canManage,
         // Marketplace (§217): solo una ONG con su cuenta de Mercado Pago vinculada y activa recibe donaciones.
         accepts_donations: await sellerAccounts.acceptsDonations(project.ngo_id),

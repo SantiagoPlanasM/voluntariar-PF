@@ -74,13 +74,24 @@ describe('Cerrar las sesiones de una cuenta', () => {
     assert.equal((await db.get('SELECT sesiones_desde FROM users WHERE id=$1', [u.id])).sesiones_desde, null);
   });
 
+  // Se muestran tal cual al guardar algo con la sesión caída: decían "Token inválido o expirado".
+  test('sin sesión o con una vencida, el motivo se entiende y dice qué hacer', async () => {
+    const { resolveJwtSecret } = require('../../src/lib/jwtSecret');
+    const vencida = jwt.sign({ id: 'user-vol-1', role: 'volunteer' }, resolveJwtSecret(), { expiresIn: -10 });
+    const guardar = (token) => call('/api/auth/me', { method: 'PUT', token, body: { name: 'Otro' } });
+    assert.deepEqual(await guardar(), { status: 401, body: { error: 'Iniciá sesión para seguir.' } });
+    for (const token of [vencida, 'cualquiera']) {
+      assert.deepEqual(await guardar(token), { status: 401, body: { error: 'Tu sesión venció. Volvé a ingresar.' } });
+    }
+  });
+
   test('vincular Google cierra las sesiones de antes (API y WebSocket); la de Google sirve', async () => {
     const intruso = await register();
     assert.equal(await wsResult(intruso.token), 'connected', 'control');
     const r = await call('/api/auth/google', { method: 'POST', body: { credential: `sub-${intruso.email}|${intruso.email}` } });
     assert.equal(r.status, 200, JSON.stringify(r.body));
     assert.deepEqual(await call('/api/auth/me', { token: intruso.token }),
-      { status: 401, body: { error: 'Tu sesión se cerró. Volvé a entrar.' } });
+      { status: 401, body: { error: 'Tu sesión se cerró. Volvé a ingresar.' } });
     assert.equal(await wsResult(intruso.token), 4001);
     assert.equal(await meStatus(r.body.token), 200);
     assert.equal(await wsResult(r.body.token), 'connected');
@@ -240,7 +251,7 @@ describe('Cerrar las sesiones de una cuenta', () => {
     const r = await call('/api/auth/delete-account', { method: 'POST', body: { token: raw } });
     assert.equal(r.status, 200, JSON.stringify(r.body));
     assert.deepEqual(await call('/api/auth/me', { token: u.token }),
-      { status: 401, body: { error: 'Tu sesión se cerró. Volvé a entrar.' } });
+      { status: 401, body: { error: 'Tu sesión se cerró. Volvé a ingresar.' } });
     assert.equal((await call('/api/notifications', { token: u.token })).status, 401);
     assert.equal(await optionalUser(u.token), undefined);
     assert.equal(await wsResult(u.token), 4001);

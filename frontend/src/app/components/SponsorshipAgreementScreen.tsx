@@ -18,6 +18,7 @@ import {
 import { Draft, addPoint, draftCount, editPoint, emptyDraft, newId, removePoint, toChanges, undoRemove } from '../../lib/sponsorshipDraft';
 import { useLatestRequest } from '../../lib/useLatestRequest';
 import { useLiveRefresh } from '../../lib/useLiveRefresh';
+import { ButtonLink } from '../ui/Button';
 import { useConfirm, useToast } from '../ui/UiProvider';
 import { LoadError, describeLoadError } from './LoadError';
 import { SponsorshipPointForm } from './SponsorshipPointForm';
@@ -31,6 +32,38 @@ type Row = SponsorshipPoint & { pending?: 'new' | 'edited' | 'removing' };
 const field = 'w-full px-3 py-2 bg-surface border border-hairline rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500';
 const btn = 'h-10 px-4 rounded-[10px] text-sm font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-40';
 const card = 'bg-surface rounded-2xl border border-hairline';
+
+/** Los cambios que no llegaron a guardarse cuando se cerró el acuerdo, con el punto que se estaba editando. */
+const leftOut = (d: Draft, form: Form | null, points: SponsorshipPoint[]) => [
+  ...[...d.adds, ...Object.values(d.edits), ...(form ? [form] : [])].map(x => x.detail.trim()),
+  ...points.filter(pt => d.removes.includes(pt.id)).map(pt => `quitar ${pt.detail}`),
+].filter(Boolean).join(', ');
+
+const otherName = (a: SponsorshipAgreement) => (a.my_side === 'company' ? a.ngo_name : a.company_name);
+/** El chat con la otra parte. `unsent`: lo que quedó escrito en la charla cuando se cerró el acuerdo; va como borrador. */
+const chatWithOther = (a: SponsorshipAgreement, unsent: string) =>
+  ({ to: `/${a.my_side}/messages/${a.other_user_id}`, state: unsent ? { draft: unsent } : null });
+
+/** Cómo sigue un acuerdo cerrado, para la parte que mira. */
+function nextStep(a: SponsorshipAgreement) {
+  if (a.status === 'aceptado') return 'Lo que sigue se coordina por mensajes: la app todavía no cobra el patrocinio.';
+  return a.my_side === 'company'
+    ? 'Podés volver a proponer desde la página del voluntariado, mientras esté activo.'
+    : 'La empresa puede volver a proponer mientras el voluntariado esté activo.';
+}
+
+/** Lo que dice la barra de aceptación con el acuerdo cerrado: cómo quedó, cómo sigue y con quién hablar. */
+function Closed({ a, unsent }: { a: SponsorshipAgreement; unsent: string }) {
+  return (
+    <>
+      <p className="text-sm font-semibold">Acuerdo cerrado: {SPONSORSHIP_LABEL[a.status]}</p>
+      <p className="text-[13px] text-ink-soft">{nextStep(a)}</p>
+      <ButtonLink {...chatWithOther(a, unsent)} variant={a.status === 'aceptado' ? 'primary' : 'secondary'} className="self-start max-w-full mt-1">
+        <span className="truncate leading-normal">Escribirle a {otherName(a)}</span>
+      </ButtonLink>
+    </>
+  );
+}
 
 export function SponsorshipAgreementScreen() {
   const { empresaId, projectId } = useParams();
@@ -48,8 +81,18 @@ export function SponsorshipAgreementScreen() {
   const [error, setError] = useState('');
   const [filter, setFilter] = useState<'all' | Side>('all');
   const [versions, setVersions] = useState<SponsorshipVersion[] | null>(null);
-  /** Cuándo cambió sola la versión que se estaba mirando (un aviso en vivo). */
+  /** Cuándo cambió la versión que se estaba mirando sin que la cambiara quien mira. */
   const changedAt = useRef(0);
+
+  /** Muestra el acuerdo como quedó. Dice si se cerró (a quien lo cerró y a quien lo tenía abierto) o si `silent` trajo otra versión. */
+  const show = (now: SponsorshipAgreement, silent = false) => {
+    if (a?.status === 'propuesto' && now.status !== 'propuesto') {
+      toast(now.status === 'aceptado' ? `Acuerdo cerrado con ${otherName(now)}` : `El acuerdo con ${otherName(now)} quedó rechazado`);
+    } else if (silent && now.version !== a?.version) {
+      toast(`El acuerdo cambió: ahora es la versión ${now.version}`);
+    }
+    setA(now);
+  };
 
   /** `silent`: llegó un aviso en vivo, con el acuerdo a la vista. Cambia solo el acuerdo: el borrador, el punto que se está
    *  editando y el mensaje a medio escribir quedan. Si no se puede traer, queda lo que se ve. */
@@ -59,12 +102,9 @@ export function SponsorshipAgreementScreen() {
     try {
       const { agreement } = await api.sponsorships.get(empresaId!, projectId!);
       if (!latest.isLatest(req)) return;
-      if (silent && agreement.version !== a?.version) {
-        changedAt.current = Date.now();
-        toast(`El acuerdo cambió: ahora es la versión ${agreement.version}`);
-      }
+      if (a && agreement.version !== a.version) changedAt.current = Date.now();
       setLoadError(null);
-      setA(agreement);
+      show(agreement, silent);
     } catch (e) {
       if (!silent && latest.isLatest(req)) setLoadError(describeLoadError(e, 'No encontramos este acuerdo'));
     }
@@ -86,7 +126,7 @@ export function SponsorshipAgreementScreen() {
   }, [needsHistory, a?.version, empresaId, projectId]);
 
   // §327: con cambios sin guardar, cerrar o recargar la pestaña pide confirmación al navegador.
-  const unsaved = draftCount(pending);
+  const unsaved = a?.status === 'propuesto' ? draftCount(pending) : 0;
   useEffect(() => {
     if (unsaved === 0) return;
     const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
@@ -101,7 +141,7 @@ export function SponsorshipAgreementScreen() {
     try {
       const { agreement } = await call();
       latest.start();   // lo que se había pedido antes de este cambio trae el acuerdo sin él: no vale
-      setA(agreement);
+      show(agreement);
       after?.();
     } catch (e) {
       setError(userMessage(e, 'No pudimos guardar el cambio. Revisá tu conexión y probá de nuevo.'));
@@ -117,6 +157,10 @@ export function SponsorshipAgreementScreen() {
   if (!a) return <div className="flex justify-center py-20"><Loader2 className="w-6 h-6 animate-spin text-ink-muted" aria-label="Cargando" /></div>;
 
   const open = a.status === 'propuesto';
+  // Cerrado se ve lo acordado: el borrador ya no puede entrar, y pintado sumaría plata que nadie aceptó.
+  const draft = open ? pending : emptyDraft();
+  const lost = open ? '' : leftOut(pending, form, a.points);
+  const unsent = text.trim();
   const mine = a.my_side;
   const blocked = acceptBlocked(a.project_status);
   const canAccept = !blocked && !a.accepted[mine];
@@ -128,11 +172,11 @@ export function SponsorshipAgreementScreen() {
   // Los puntos como se ven: los guardados con el borrador aplicado, y los nuevos del borrador al final.
   const rows: Row[] = [
     ...a.points.map((pt): Row => {
-      if (pending.removes.includes(pt.id)) return { ...pt, pending: 'removing' };
-      const edit = pending.edits[pt.id];
+      if (draft.removes.includes(pt.id)) return { ...pt, pending: 'removing' };
+      const edit = draft.edits[pt.id];
       return edit ? { ...pt, ...edit, pending: 'edited' } : pt;
     }),
-    ...pending.adds.map((x): Row => ({
+    ...draft.adds.map((x): Row => ({
       id: newId(x.key), side: mine, type: x.type, detail: x.detail, amount: x.amount, created_at: '', updated_at: '',
       created_by_name: null, edited_by_name: null, edited_at: null, pending: 'new',
     })),
@@ -141,7 +185,6 @@ export function SponsorshipAgreementScreen() {
   /** "Listo" del formulario: el punto va al borrador (no se manda nada). */
   const applyForm = () => {
     if (!form) return;
-    if (!form.detail.trim()) { setError('El detalle no puede estar vacío'); return; }
     setError('');
     const fields = formFields(form);
     setPending(d => (form.id
@@ -193,7 +236,7 @@ export function SponsorshipAgreementScreen() {
   ].filter(Boolean).join(' · ');
 
   const pointRow = (pt: Row) => {
-    if (form?.id === pt.id) return <li key={pt.id} className="px-4 py-3 border-t border-hairline">{pointForm()}</li>;
+    if (open && form?.id === pt.id) return <li key={pt.id} className="px-4 py-3 border-t border-hairline">{pointForm()}</li>;
     const own = pt.side === mine && open;
     const removing = pt.pending === 'removing';
     const change = since?.points.get(pt.id);   // los `new:` nunca están: son del borrador
@@ -284,7 +327,7 @@ export function SponsorshipAgreementScreen() {
         <header className="flex flex-wrap items-end justify-between gap-3">
           <div className="min-w-0">
             <h1 className="text-[22px] font-bold tracking-[-0.3px]">Acuerdo de patrocinio</h1>
-            <p className="text-[15px] font-semibold">{a.project_title}</p>
+            <p className="text-[15px] font-semibold"><Link to={`/project/${p}`} className="underline underline-offset-2 wrap-anywhere">{a.project_title}</Link></p>
             <p className="text-sm text-ink-soft">{a.company_name} · {a.ngo_name} · versión {a.version}</p>
             {open && <SponsorshipTurn side={mine} accepted={a.accepted[mine]} projectStatus={a.project_status} />}
           </div>
@@ -332,6 +375,11 @@ export function SponsorshipAgreementScreen() {
             {rows.length === 0 && <p className="px-4 pb-4 text-sm text-ink-muted">Todavía no hay puntos.</p>}
             {rows.length > 0 && shown.length === 0 && <p className="px-4 pb-4 text-sm text-ink-muted">No hay puntos de esta parte.</p>}
             <ul>{shown.map(pointRow)}</ul>
+            {lost && (
+              <p className="px-4 py-3 border-t border-hairline text-[13px] text-ink-soft wrap-anywhere">
+                El acuerdo se cerró antes de que guardaras tus cambios: no entraron ({lost}).
+              </p>
+            )}
             {open && (
               <div className="px-4 py-3 border-t border-hairline">
                 {form && !form.id ? pointForm() : (
@@ -372,9 +420,7 @@ export function SponsorshipAgreementScreen() {
                   </div>
                   {unsaved > 0 && canAccept && <p className="text-xs text-ink-soft">Guardá o descartá tus cambios antes de aceptar.</p>}
                 </>
-              ) : (
-                <p className="text-sm font-semibold">Acuerdo cerrado: {SPONSORSHIP_LABEL[a.status]}</p>
-              )}
+              ) : <Closed a={a} unsent={unsent} />}
               {error && <p role="alert" className="text-sm text-critical">{error}</p>}
             </section>
 
@@ -392,13 +438,21 @@ export function SponsorshipAgreementScreen() {
                 ))}
                 {!a.message && a.messages.length === 0 && <li className="text-sm text-ink-muted">Todavía no hay mensajes.</li>}
               </ul>
-              {open && (
+              {(open || unsent) && (
                 <div className="flex gap-2">
                   <textarea aria-label="Escribir un mensaje" rows={2} maxLength={1000} value={text} onChange={ev => setText(ev.target.value)}
                     className={`${field} flex-1 resize-none`} placeholder="Escribí a la otra parte…" />
-                  <button type="button" disabled={busy || !text.trim()} className={`${btn} bg-ink text-on-ink self-end`}
-                    onClick={() => void run(() => api.sponsorships.sendMessage(e, p, text.trim()), () => setText(''))}>Enviar</button>
+                  {open && (
+                    <button type="button" disabled={busy || !unsent} className={`${btn} bg-ink text-on-ink self-end`}
+                      onClick={() => void run(() => api.sponsorships.sendMessage(e, p, unsent), () => setText(''))}>Enviar</button>
+                  )}
                 </div>
+              )}
+              {!open && unsent && (
+                <p className="text-[13px] text-ink-soft">
+                  El acuerdo se cerró antes de que lo mandaras.{' '}
+                  <Link {...chatWithOther(a, unsent)} className="font-bold text-ink underline underline-offset-2">Mandarlo por mensajes</Link>
+                </p>
               )}
             </section>
           </div>

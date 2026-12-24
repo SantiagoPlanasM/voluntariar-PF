@@ -467,6 +467,7 @@ router.get('/me/dashboard', requireAuth, requireRole('company'), async (req, res
         volunteers_reached: num(impact?.volunteers_reached),
       },
       projects: rows.map((r) => ({
+        company_id:         empresa.id,
         project_id:         r.project_id,
         title:              r.titulo,
         image:              r.foto_perfil || null,

@@ -15,11 +15,12 @@
 // - la charla muestra el mensaje inicial y los mensajes con su autor; "Enviar" manda el texto y limpia el campo;
 // - un aviso en vivo trae el acuerdo y la charla sin recargar y sin pisar lo que la persona edita o escribe; si cambió la
 //   versión, lo dice, y un "Aceptar" que cae en ese instante no cuenta: nadie acepta lo que no vio;
-// - cerrado (aceptado o rechazado): sin formularios ni botones, la charla de solo lectura;
+// - cerrado (aceptado o rechazado): sin formularios ni botones, la charla de solo lectura; dice cómo sigue y lleva al chat
+//   de la otra parte. Lo que se estaba escribiendo cuando se cerró no se pierde: va como borrador a ese chat;
 // - si no se puede cargar (404), el error con la salida.
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { act, render, screen, fireEvent, within, waitFor } from '@testing-library/react';
-import { MemoryRouter, Routes, Route } from 'react-router';
+import { MemoryRouter, Routes, Route, useLocation } from 'react-router';
 import { api, ApiError, SponsorshipAgreement, SponsorshipPoint, SponsorshipVersion } from '../../lib/api';
 import { UiProvider } from '../ui/UiProvider';
 import { SponsorshipAgreementScreen } from './SponsorshipAgreementScreen';
@@ -27,8 +28,14 @@ import { SponsorshipAgreementScreen } from './SponsorshipAgreementScreen';
 const { chat } = vi.hoisted(() => ({ chat: { notificationTick: 0 } }));
 vi.mock('../../lib/ChatContext', () => ({ useChatOptional: () => chat }));
 
+/** El chat, para ver a cuál se llegó y con qué borrador. */
+function Chat() {
+  const { pathname, state } = useLocation();
+  return <p>chat {pathname} {JSON.stringify(state)}</p>;
+}
+
 const base = (over: Partial<SponsorshipAgreement> = {}): SponsorshipAgreement => ({
-  company_id: 'e1', project_id: 'p1', company_name: 'Acme SA', ngo_name: 'ONG Verde', project_title: 'Limpieza del lago',
+  company_id: 'e1', project_id: 'p1', company_name: 'Acme SA', ngo_name: 'ONG Verde', project_title: 'Limpieza del lago', other_user_id: 'u-ong',
   status: 'propuesto', version: 3, message: 'Queremos ayudar', my_side: 'company',
   accepted: { company: false, ngo: true },
   accepted_versions: { company: 2, ngo: 3 }, accepted_at: { company: null, ngo: '2026-10-29T11:00:00.000Z' },   // §324
@@ -65,6 +72,7 @@ const mount = (a: SponsorshipAgreement | Error = base(), versions: SponsorshipVe
   const tree = () => (
     <UiProvider><MemoryRouter initialEntries={['/company/patrocinios/e1/p1']}><Routes>
       <Route path="/company/patrocinios/:empresaId/:projectId" element={<SponsorshipAgreementScreen />} />
+      <Route path="/company/messages/:userId" element={<Chat />} />
     </Routes></MemoryRouter></UiProvider>);
   const { rerender } = render(tree());
   /** Llega un aviso en vivo; desde ahí, la API contesta `next`. */
@@ -190,12 +198,16 @@ describe('Acuerdo de patrocinio: la lista de puntos', () => {
     await waitFor(() => expect(save).toHaveBeenCalledWith('e1', 'p1', 3, [{ action: 'remove', point_id: 'pt1' }]));
   });
 
-  test('"Listo" con el detalle vacío avisa y no agrega nada', async () => {
+  test('"Listo" con el detalle vacío, o con dinero sin monto, lo dice en el campo y no agrega nada', async () => {
     mount();
     fireEvent.click(await screen.findByRole('button', { name: 'Agregar punto' }));
     fill('Detalle del punto', '   ');
     fireEvent.click(screen.getByRole('button', { name: 'Listo' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('El detalle no puede estar vacío');
+    expect(screen.getByLabelText('Detalle del punto')).toHaveAccessibleDescription('El detalle no puede estar vacío');
+    fill('Detalle del punto', 'Para bolsas');
+    fill('Tipo de punto', 'money');
+    fireEvent.click(screen.getByRole('button', { name: 'Listo' }));
+    expect(screen.getByLabelText('Monto en pesos')).toHaveAccessibleDescription('Poné un monto mayor a 0');
     expect(screen.queryByRole('region', { name: 'Cambios sin guardar' })).not.toBeInTheDocument();
   });
 
@@ -351,6 +363,13 @@ describe('Acuerdo de patrocinio: lo que cambió desde que aceptaste', () => {
 });
 
 describe('Acuerdo de patrocinio: aceptar y rechazar', () => {
+  test('el título lleva a la página del voluntariado', async () => {
+    mount();
+    const title = await screen.findByRole('link', { name: 'Limpieza del lago' });
+    expect(title).toHaveAttribute('href', '/project/p1');
+    expect(title).toHaveClass('wrap-anywhere');
+  });
+
   test('la barra dice quién aceptó; "Aceptar" manda la versión vigente', async () => {
     const acc = vi.spyOn(api.sponsorships, 'accept').mockResolvedValue({ agreement: base({ status: 'aceptado', accepted: { company: true, ngo: true } }) });
     mount();
@@ -479,6 +498,35 @@ describe('Acuerdo de patrocinio: en vivo', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
+  test('lo mismo si se entera al tocar "Aceptar" (409): el toque que sigue no acepta la versión que recién aparece', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    const accept = vi.spyOn(api.sponsorships, 'accept').mockRejectedValue(new ApiError('El acuerdo cambió: revisalo de nuevo', 409));
+    const { get } = mount();
+    await screen.findByText(/versión 3/);
+    get.mockResolvedValue({ agreement: v4 });
+    fireEvent.click(screen.getByRole('button', { name: 'Aceptar' }));
+    await screen.findByText(/· versión 4/);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Aceptar' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Aceptar' }));
+    expect(accept).toHaveBeenCalledTimes(1);
+    now.mockReturnValue(1_002_000);
+    fireEvent.click(screen.getByRole('button', { name: 'Aceptar' }));
+    await waitFor(() => expect(accept).toHaveBeenLastCalledWith('e1', 'p1', 4));
+  });
+
+  test('después de guardar lo propio se puede aceptar en el momento', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    vi.spyOn(api.sponsorships, 'saveChanges').mockResolvedValue({ agreement: base({ version: 4 }) });
+    const accept = vi.spyOn(api.sponsorships, 'accept').mockResolvedValue({ agreement: base({ version: 4 }) });
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'Borrar punto: Aporte para materiales' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    await screen.findByText(/· versión 4/);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Aceptar' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Aceptar' }));
+    await waitFor(() => expect(accept).toHaveBeenCalledWith('e1', 'p1', 4));
+  });
+
   test('un mensaje nuevo no frena el "Aceptar"', async () => {
     vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
     const accept = vi.spyOn(api.sponsorships, 'accept').mockResolvedValue({ agreement: base({ accepted: { company: true, ngo: true } }) });
@@ -587,5 +635,104 @@ describe('Acuerdo de patrocinio: cerrado y errores', () => {
   test('404: el error con la salida', async () => {
     mount(new ApiError('Acuerdo no encontrado', 404));
     expect(await screen.findByText('No encontramos este acuerdo')).toBeInTheDocument();
+  });
+});
+
+// Terminaba en "Acuerdo cerrado: Aceptado" y nada más: ni cómo sigue, ni con quién hablar.
+describe('Acuerdo de patrocinio: cómo sigue', () => {
+  const closed = base({ status: 'aceptado', accepted: { company: true, ngo: true } });
+  const barra = () => screen.getByRole('region', { name: 'Aceptación' });
+  const charla = () => screen.getByRole('region', { name: 'Charla' });
+
+  test('al aceptar y cerrarse lo dice, explica cómo sigue y lleva al chat de la otra parte', async () => {
+    vi.spyOn(api.sponsorships, 'accept').mockResolvedValue({ agreement: closed });
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'Aceptar' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Acuerdo cerrado con ONG Verde');
+    expect(within(barra()).getByText('Lo que sigue se coordina por mensajes: la app todavía no cobra el patrocinio.')).toBeInTheDocument();
+    fireEvent.click(within(barra()).getByRole('link', { name: 'Escribirle a ONG Verde' }));
+    expect(screen.getByText('chat /company/messages/u-ong null')).toBeInTheDocument();
+  });
+
+  test('la ONG va a su chat, con la empresa', async () => {
+    mount({ ...closed, my_side: 'ngo', other_user_id: 'u-emp' });
+    expect(await screen.findByRole('link', { name: 'Escribirle a Acme SA' })).toHaveAttribute('href', '/ngo/messages/u-emp');
+  });
+
+  test('rechazado: ni una palabra del cobro; la empresa puede volver a proponer, y también se pueden escribir', async () => {
+    vi.spyOn(api.sponsorships, 'reject').mockResolvedValue({ agreement: base({ status: 'rechazado' }) });
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'Rechazar acuerdo' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Rechazar acuerdo' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('El acuerdo con ONG Verde quedó rechazado');
+    expect(within(barra()).getByText('Podés volver a proponer desde la página del voluntariado, mientras esté activo.')).toBeInTheDocument();
+    expect(within(barra()).queryByText(/no cobra/)).not.toBeInTheDocument();
+    expect(within(barra()).getByRole('link', { name: 'Escribirle a ONG Verde' })).toBeInTheDocument();
+  });
+
+  test('rechazado, a la ONG le dice que la empresa puede volver a proponer', async () => {
+    mount({ ...base({ status: 'rechazado' }), my_side: 'ngo', other_user_id: 'u-emp' });
+    expect(await screen.findByText('La empresa puede volver a proponer mientras el voluntariado esté activo.')).toBeInTheDocument();
+  });
+
+  test('si lo cierra la otra parte mientras se escribe, lo dice y el mensaje queda, para mandarlo por el chat', async () => {
+    const { live } = mount();
+    await screen.findByLabelText('Escribir un mensaje');
+    fill('Escribir un mensaje', 'Nos vemos el sábado ');
+    live(closed);
+    expect(await screen.findByRole('status')).toHaveTextContent('Acuerdo cerrado con ONG Verde');
+    expect(screen.getByLabelText('Escribir un mensaje')).toHaveValue('Nos vemos el sábado ');
+    expect(within(charla()).getByText(/El acuerdo se cerró antes de que lo mandaras/)).toBeInTheDocument();
+    expect(within(charla()).queryByRole('button', { name: 'Enviar' })).not.toBeInTheDocument();
+    fireEvent.click(within(charla()).getByRole('link', { name: 'Mandarlo por mensajes' }));
+    expect(screen.getByText('chat /company/messages/u-ong {"draft":"Nos vemos el sábado"}')).toBeInTheDocument();
+  });
+
+  // Con el borrador pintado, un acuerdo cerrado mostraba puntos (y plata) que no son parte de lo acordado.
+  test('si se cierra con cambios sin guardar, se ve lo acordado y dice qué no entró', async () => {
+    const { live } = mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'Agregar punto' }));
+    fireEvent.change(screen.getByLabelText('Tipo de punto'), { target: { value: 'money' } });
+    fill('Detalle del punto', 'Traslados');
+    fill('Monto en pesos', '50000');
+    fireEvent.click(screen.getByRole('button', { name: 'Listo' }));
+    expect(lista()).toHaveTextContent(/Dinero comprometido: \$\s250\.000/);
+    fireEvent.click(screen.getByRole('button', { name: 'Editar punto: Aporte para materiales' }));
+    fill('Detalle del punto', 'Aporte para pintura');
+    live(closed);
+    expect(await screen.findByText('Acuerdo cerrado: Aceptado')).toBeInTheDocument();
+    expect(within(lista()).getByText('Aporte para materiales')).toBeInTheDocument();
+    expect(lista()).toHaveTextContent(/Dinero comprometido: \$\s200\.000/);
+    expect(within(lista()).queryByText('Sin guardar')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Detalle del punto')).not.toBeInTheDocument();
+    // Nombra lo que escribió la persona: con un link largo, `break-words` no alcanza en esta grilla y agranda la pantalla del celular.
+    expect(within(lista()).getByText('El acuerdo se cerró antes de que guardaras tus cambios: no entraron (Traslados, Aporte para pintura).'))
+      .toHaveClass('wrap-anywhere');
+    const leave = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(leave);
+    expect(leave.defaultPrevented).toBe(false);   // ya no hay nada que guardar: salir no pregunta
+  });
+
+  test('un punto que se iba a quitar sigue estando en lo acordado', async () => {
+    const { live } = mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'Borrar punto: Aporte para materiales' }));
+    expect(within(lista()).getByText('Se va a quitar')).toBeInTheDocument();
+    live(closed);
+    expect(await within(lista()).findByText(/no entraron \(quitar Aporte para materiales\)/)).toBeInTheDocument();
+    expect(within(lista()).queryByText('Se va a quitar')).not.toBeInTheDocument();
+    expect(lista()).toHaveTextContent(/Dinero comprometido: \$\s200\.000/);
+  });
+
+  test('si se cerró justo al mandarlo (409), tampoco se pierde: "Escribirle a…" también lo lleva', async () => {
+    const { get } = mount();
+    await screen.findByLabelText('Escribir un mensaje');
+    vi.spyOn(api.sponsorships, 'sendMessage').mockRejectedValue(new ApiError('El acuerdo ya está cerrado: no se puede cambiar', 409));
+    get.mockResolvedValue({ agreement: closed });
+    fill('Escribir un mensaje', 'Dale');
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    expect(await screen.findByText('Acuerdo cerrado: Aceptado')).toBeInTheDocument();
+    expect(screen.getByLabelText('Escribir un mensaje')).toHaveValue('Dale');
+    fireEvent.click(screen.getByRole('link', { name: 'Escribirle a ONG Verde' }));
+    expect(screen.getByText('chat /company/messages/u-ong {"draft":"Dale"}')).toBeInTheDocument();
   });
 });

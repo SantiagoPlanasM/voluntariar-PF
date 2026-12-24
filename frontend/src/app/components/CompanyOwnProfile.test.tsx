@@ -113,6 +113,49 @@ describe('<CompanyOwnProfile />', () => {
     expect(screen.getByRole('link', { name: 'Ver acuerdo' })).toHaveAttribute('href', '/company/patrocinios/emp-1/proj-9');
   });
 
+  // Arriba decía "1 Patrocinios" y abajo, en "Proyectos patrocinados", había cuatro filas: también las pendientes y las rechazadas.
+  test('el número, el título y las filas cuentan solo lo aceptado; las propuestas van aparte, con su estado', async () => {
+    vi.mocked(api.empresas.me).mockResolvedValue({ empresa: baseEmpresa });
+    vi.mocked(api.empresas.patrocinios.list).mockResolvedValue({ patrocinios: [
+      { ...patrocinioAceptado, estado: 'propuesto', project_id: 'proj-7', project_title: 'Huerta' },
+      patrocinioAceptado,
+      { ...patrocinioAceptado, estado: 'rechazado', project_id: 'proj-8', project_title: 'Pintada' },
+    ] });
+    renderWithProviders(<CompanyOwnProfile />);
+
+    await screen.findByText('Banco de Alimentos');
+    const rows = (list: string) => within(screen.getByRole('list', { name: list })).getAllByRole('listitem');
+    expect(screen.getByRole('group', { name: 'Estadísticas' })).toHaveTextContent('1Patrocinio3Seguidores');
+    expect(rows('Proyectos patrocinados')).toHaveLength(1);
+    expect(within(rows('Proyectos patrocinados')[0]).getByText('Banco de Alimentos')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Propuestas' })).toBeInTheDocument();
+    expect(rows('Propuestas')).toHaveLength(2);
+    expect(within(rows('Propuestas')[0]).getByText('Huerta')).toBeInTheDocument();
+    expect(within(rows('Propuestas')[0]).getByText('Pendiente')).toBeInTheDocument();
+    expect(within(rows('Propuestas')[1]).getByText('Rechazado')).toBeInTheDocument();
+  });
+
+  test('con dos aceptados, "2 Patrocinios", y sin propuestas no hay sección para ellas', async () => {
+    vi.mocked(api.empresas.me).mockResolvedValue({ empresa: baseEmpresa });
+    vi.mocked(api.empresas.patrocinios.list).mockResolvedValue({ patrocinios: [
+      patrocinioAceptado, { ...patrocinioAceptado, project_id: 'proj-8', project_title: 'Pintada' },
+    ] });
+    renderWithProviders(<CompanyOwnProfile />);
+    await screen.findByText('Pintada');
+    expect(screen.getByRole('group', { name: 'Estadísticas' })).toHaveTextContent('2Patrocinios3Seguidores');
+    expect(screen.queryByRole('heading', { name: 'Propuestas' })).not.toBeInTheDocument();
+  });
+
+  test('con propuestas y nada aceptado todavía, lo dice y las muestra', async () => {
+    vi.mocked(api.empresas.me).mockResolvedValue({ empresa: baseEmpresa });
+    vi.mocked(api.empresas.patrocinios.list).mockResolvedValue({ patrocinios: [{ ...patrocinioAceptado, estado: 'propuesto' }] });
+    renderWithProviders(<CompanyOwnProfile />);
+    expect(await screen.findByRole('list', { name: 'Propuestas' })).toHaveTextContent('Banco de Alimentos');
+    expect(screen.getByRole('group', { name: 'Estadísticas' })).toHaveTextContent('0Patrocinios3Seguidores');
+    expect(screen.getByText('Todavía no hay patrocinios')).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Proyectos patrocinados' })).not.toBeInTheDocument();
+  });
+
   test('en cada propuesta pendiente dice a quién le toca aceptar; en las decididas, nada', async () => {
     vi.mocked(api.empresas.me).mockResolvedValue({ empresa: baseEmpresa });
     vi.mocked(api.empresas.patrocinios.list).mockResolvedValue({ patrocinios: [

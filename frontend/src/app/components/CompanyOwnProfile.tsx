@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Menu, Pencil, Plus, Sprout, Send, Trash2 } from 'lucide-react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { api, Empresa, Patrocinio, Project } from '../../lib/api';
 import { formatMoney, userMessage } from '../../lib/format';
 import { useExpiredSession } from '../../lib/useExpiredSession';
@@ -28,6 +28,7 @@ const MAX_POINTS = 20;
 const CATEGORIES = ['Medio Ambiente','Educación','Salud','Animales','Alimentación','Tecnología','Arte y Cultura','Deportes'];
 
 export function CompanyOwnProfile() {
+  const navigate    = useNavigate();
   const confirm     = useConfirm();
   const [empresa, setEmpresa] = useState<Empresa | null>(null);
   const [loading, setLoading] = useState(true);
@@ -51,7 +52,7 @@ export function CompanyOwnProfile() {
   const [proposePoints, setProposePoints] = useState<Draft>(emptyDraft);
   const [pointForm, setPointForm] = useState<PointFormValue | null>(null);
   const nextPointKey = useRef(0);
-  // ?proponer=<id> (desde ProjectDetails): abrir el formulario con ese proyecto ya elegido, una sola vez.
+  // ?proponer=<id> (desde ProjectDetails): abrir el formulario con ese proyecto ya elegido, o su acuerdo si ya tiene, una sola vez.
   const [searchParams] = useSearchParams();
   const preselectId = searchParams.get('proponer');
   const preselectDone = useRef(false);
@@ -72,7 +73,10 @@ export function CompanyOwnProfile() {
       setActiveProjects(disponibles);
       if (preselectId && !preselectDone.current) {
         preselectDone.current = true;
-        await preselect(preselectId, disponibles, yaPropuestos);
+        // Con una propuesta o un acuerdo ahí, se abre ese: el formulario no lo puede ofrecer.
+        const mine = p.find(x => x.project_id === preselectId);
+        if (mine && yaPropuestos.has(preselectId)) navigate(`/company/patrocinios/${mine.empresa_id}/${preselectId}`, { replace: true });
+        else await preselect(preselectId, disponibles);
       }
     } catch (e) {
       // Antes se tragaba y se veía "Todavía no hay patrocinios" (REVISION F9).
@@ -80,9 +84,8 @@ export function CompanyOwnProfile() {
     }
   };
 
-  const preselect = async (id: string, disponibles: Project[], yaPropuestos: Set<string>) => {
+  const preselect = async (id: string, disponibles: Project[]) => {
     setShowPropose(true);
-    if (yaPropuestos.has(id)) { setProposeErr('Ya tenés una propuesta vigente para este proyecto.'); return; }
     if (disponibles.some(pr => pr.id === id)) { setProposeProjectId(id); return; }
     // No vino en el listado (más allá del tope): se trae aparte.
     try {
@@ -113,7 +116,6 @@ export function CompanyOwnProfile() {
   /** "Listo" del formulario de un punto: va al borrador de la propuesta (no se manda nada todavía). */
   const applyPoint = () => {
     if (!pointForm) return;
-    if (!pointForm.detail.trim()) { setProposeErr('El detalle no puede estar vacío'); return; }
     setProposeErr('');
     const fields = formFields(pointForm);
     setProposePoints(d => (pointForm.id
@@ -173,6 +175,7 @@ export function CompanyOwnProfile() {
   if (!empresa) return null;
 
   const inp = PROFILE_FIELD;
+  const accepted = patrocinios.filter(p => p.estado === 'aceptado').length;
 
   return (
     <div className="min-h-screen bg-canvas-soft">
@@ -185,7 +188,7 @@ export function CompanyOwnProfile() {
             subtitle={[empresa.industry, empresa.location].filter(Boolean).join(' · ')}
             bio={editing ? undefined : [empresa.description, empresa.mission ? `Misión de RSE: ${empresa.mission}` : ''].filter(Boolean).join('\n\n')}
             stats={[
-              { n: patrocinios.filter(p => p.estado === 'aceptado').length, label: 'Patrocinios' },
+              { n: accepted, label: 'Patrocinios' },
               { n: empresa.followers ?? 0, label: 'Seguidores' },
             ]}
             corner={(
@@ -351,46 +354,64 @@ export function CompanyOwnProfile() {
               )}
 
               {withdrawError && <p role="alert" className="mx-4 mt-3 text-[15px] bg-surface-soft text-critical rounded-xl px-3 py-2">{withdrawError}</p>}
-              {patrociniosError ? (
-                <div className="p-4"><InlineError message={patrociniosError} onRetry={loadPatrocinios} /></div>
-              ) : patrocinios.length === 0 ? (
-                <div className="text-center py-8 px-4">
-                  <Sprout className="w-8 h-8 text-ink-muted mx-auto mb-2" strokeWidth={1.75} aria-hidden="true" />
-                  <p className="text-ink-muted text-[15px]">Todavía no hay patrocinios</p>
-                </div>
-              ) : (
-                <div className="divide-y divide-hairline">
-                  {patrocinios.map(p => (
-                    <div key={p.project_id} className="pl-4 pr-2 py-3 flex items-start gap-3">
-                      <Photo src={p.project_image} className="w-12 h-12 rounded-xl flex-shrink-0" />
-                      {/* §341: a 375 px el chip y el tacho al costado dejaban el título en "Reforestaci…". El título usa
-                          hasta dos renglones y el estado va debajo, en la columna del texto. */}
-                      <div className="min-w-0 flex-1 flex flex-col items-start gap-0.5">
-                        <p className="text-[15px] font-semibold line-clamp-2 break-words">{p.project_title}</p>
-                        <p className="text-[13px] text-ink-muted max-w-full truncate">{p.ngo_name}</p>
-                        <span className={`mt-1 text-xs font-bold px-2 py-1 rounded-full ${SPONSORSHIP_BADGE[p.estado]}`}>
-                          {SPONSORSHIP_LABEL[p.estado]}
-                        </span>
-                        {p.estado === 'propuesto' && <SponsorshipTurn side="company" accepted={p.my_accepted} projectStatus={p.project_status} />}
-                        <Link to={`/company/patrocinios/${p.empresa_id}/${p.project_id}`} className="min-h-11 inline-flex items-center text-[13px] font-semibold text-ink underline">
-                          Ver acuerdo
-                        </Link>
-                      </div>
-                      {p.estado === 'propuesto' && (
-                        <IconButton label={`Retirar la propuesta para ${p.project_title}`} title="Retirar propuesta"
-                          className="!text-critical" onClick={() => handleWithdraw(p)}>
-                          <Trash2 size={18} strokeWidth={1.75} aria-hidden="true" />
-                        </IconButton>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
+              {patrociniosError
+                ? <div className="p-4"><InlineError message={patrociniosError} onRetry={loadPatrocinios} /></div>
+                : <Sponsorships list={patrocinios} onWithdraw={handleWithdraw} />}
             </div>
           </>
         )}
         {/* §178 */}
       </div>
     </div>
+  );
+}
+
+/** Los aceptados, que son los que cuenta el número de arriba, y aparte las propuestas (pendientes y rechazadas). */
+function Sponsorships({ list, onWithdraw }: { list: Patrocinio[]; onWithdraw: (p: Patrocinio) => void }) {
+  const accepted = list.filter(p => p.estado === 'aceptado');
+  const proposals = list.filter(p => p.estado !== 'aceptado');
+  const rows = (label: string, items: Patrocinio[]) => (
+    <ul aria-label={label} className="divide-y divide-hairline">
+      {items.map(p => (
+        <li key={p.project_id} className="pl-4 pr-2 py-3 flex items-start gap-3">
+          <Photo src={p.project_image} className="w-12 h-12 rounded-xl flex-shrink-0" />
+          {/* §341: a 375 px el chip y el tacho al costado dejaban el título en "Reforestaci…". El título usa
+              hasta dos renglones y el estado va debajo, en la columna del texto. */}
+          <div className="min-w-0 flex-1 flex flex-col items-start gap-0.5">
+            <p className="text-[15px] font-semibold line-clamp-2 break-words">{p.project_title}</p>
+            <p className="text-[13px] text-ink-muted max-w-full truncate">{p.ngo_name}</p>
+            <span className={`mt-1 text-xs font-bold px-2 py-1 rounded-full ${SPONSORSHIP_BADGE[p.estado]}`}>
+              {SPONSORSHIP_LABEL[p.estado]}
+            </span>
+            {p.estado === 'propuesto' && <SponsorshipTurn side="company" accepted={p.my_accepted} projectStatus={p.project_status} />}
+            <Link to={`/company/patrocinios/${p.empresa_id}/${p.project_id}`} className="min-h-11 inline-flex items-center text-[13px] font-semibold text-ink underline">
+              Ver acuerdo
+            </Link>
+          </div>
+          {p.estado === 'propuesto' && (
+            <IconButton label={`Retirar la propuesta para ${p.project_title}`} title="Retirar propuesta"
+              className="!text-critical" onClick={() => onWithdraw(p)}>
+              <Trash2 size={18} strokeWidth={1.75} aria-hidden="true" />
+            </IconButton>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+  return (
+    <>
+      {accepted.length > 0 ? rows('Proyectos patrocinados', accepted) : (
+        <div className="text-center py-8 px-4">
+          <Sprout className="w-8 h-8 text-ink-muted mx-auto mb-2" strokeWidth={1.75} aria-hidden="true" />
+          <p className="text-ink-muted text-[15px]">Todavía no hay patrocinios</p>
+        </div>
+      )}
+      {proposals.length > 0 && (
+        <>
+          <h2 className="px-4 py-3 border-y border-hairline text-lg font-bold tracking-[-0.2px]">Propuestas</h2>
+          {rows('Propuestas', proposals)}
+        </>
+      )}
+    </>
   );
 }

@@ -19,5 +19,8 @@ test('Una empresa propone un patrocinio, la ONG lo mira y lo acepta, y el volunt
 
   await empresa.goto('/company/dashboard');
   await empresa.getByRole('link', { name: voluntariado.title }).click();
+  await expect(empresa.getByText('Acuerdo cerrado: Aceptado')).toBeVisible();
+  await empresa.getByRole('link', { name: voluntariado.title }).click();
   await expect(empresa.getByRole('region', { name: 'Patrocinado por' }).getByRole('link', { name: 'TechCorp' })).toBeVisible();
+  await expect(empresa.getByRole('link', { name: 'Ver el acuerdo' })).toBeVisible();
 });
