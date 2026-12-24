@@ -135,7 +135,7 @@
   - **200:** `{ sent: true }`.
   - **Errores:** 429 (más de 3 por hora) · 503 sin Resend · 502 si falla el mail. En los dos últimos casos no queda ningún link.
 - **`POST /delete-account`** (sin sesión): body `{ token }`.
-  - En una transacción borra sus postulaciones, corrige los contadores (seguidores y `cupos_ocupados`, un lugar por cada aprobada) y borra el usuario. El resto cae en cascada, menos sus donaciones, que quedan sin la persona (`user_id` NULL). Bloquea en el mismo orden que una decisión de la ONG (la postulación antes que el voluntariado), también cuando la que se borra es la ONG: si coinciden, una espera a la otra. Lo mismo un pago que se acredita o se revierte.
+  - En una transacción borra sus postulaciones, corrige los contadores (seguidores y `cupos_ocupados`, un lugar por cada aprobada) y borra el usuario. El resto cae en cascada, menos sus donaciones, que quedan sin la persona (`user_id` NULL). Bloquea en el mismo orden que una decisión de la ONG (la postulación antes que el voluntariado), también cuando la que se borra es la ONG: si coinciden, una espera a la otra.
   - Después del COMMIT avisa a quienes contaban con esa cuenta, según lo que quedó en esa transacción (si un aviso falla, la respuesta no cambia):
     - **Una persona:** a la dueña de la ONG, por cada voluntariado `active` donde estaba aprobada (`enrollment_cancelled`, con `data: { project_id }`). No dice quién era. Por una pendiente, nada.
     - **Una ONG:** a las personas aprobadas y pendientes de sus voluntariados `active` (`project_cancelled` con `data: {}`, porque el voluntariado ya no existe) y un mail a las aprobadas, de a uno y sin que la respuesta los espere.
@@ -711,7 +711,6 @@ Solo cuentan los activos. Editar voluntariados, KPIs, Mercado Pago, patrocinios 
 6. Aprobado: en una transacción, compare-and-swap `pendiente` → `completada` y `recaudado += monto` → `credited`.
    - Si la donación ya no estaba pendiente y este pago no está registrado (la persona pagó dos veces la misma preferencia): una fila nueva de `donaciones` con `donacion_original_id`, que también suma → `credited_extra`.
    - Si ya estaba registrado, también por otro aviso a la vez (índice único de `external_payment_id`) → `already`.
-   - La transacción empieza por quien donó, la ONG y el voluntariado (`waitForDeletions`), como un borrado: si hay uno en curso lo espera y el pago queda igual, sin lo que se borró.
 7. Después del COMMIT avisa a la ONG (`donation_received`: "Recibiste una donación" o, si otro pago de la misma donación sigue acreditado, "Posible pago doble"). Si Mercado Pago o la base fallan, **lanza**.
 
 ## Cuenta de Mercado Pago de la ONG (`routes/mercadopago.js`)

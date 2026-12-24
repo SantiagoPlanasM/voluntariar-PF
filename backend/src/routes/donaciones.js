@@ -133,15 +133,6 @@ async function notifyNgo(projectId, donationId, message) {
   }
 }
 
-/** Lo primero en la transacción de un pago: toma a quien donó, a la ONG y al voluntariado, que es el orden en que los toma un
- *  borrado (POST /auth/delete-account, DELETE /projects/:id) antes de llegar a la donación. Si hay uno en curso, el pago lo
- *  espera y se guarda con lo que quedó. Empezando por la donación, cada uno podía quedar esperando al otro. */
-async function waitForDeletions(tx, { user_id, ngo_id, project_id }) {
-  await tx.get('SELECT 1 AS x FROM users WHERE id=$1 FOR KEY SHARE', [user_id]);
-  await tx.get('SELECT 1 AS x FROM ngos WHERE id=$1 FOR KEY SHARE', [ngo_id]);
-  await tx.get('SELECT 1 AS x FROM projects WHERE id=$1 FOR KEY SHARE', [project_id]);
-}
-
 // ── Devoluciones y contracargos (§311) ─────────────────────────────────────
 // Revierte un pago acreditado si Mercado Pago lo informa devuelto (`refunded`, devolución total) o con un contracargo
 // perdido (`charged_back`, salvo `in_process`: en disputa, la plata queda retenida; y `reimbursed`: lo ganó la ONG).
@@ -156,7 +147,6 @@ const isReversal = (p) => p.status === 'refunded' || (p.status === 'charged_back
 async function reversePayment(d, p) {
   const monto = Number(d.monto);
   const reversedId = await db.transaction(async (tx) => {
-    await waitForDeletions(tx, d);
     const upd = await tx.run(
       `UPDATE donaciones SET estado='reembolsada', external_status=$1
        WHERE external_payment_id=$2 AND estado='completada' AND (id=$3 OR donacion_original_id=$3)
@@ -191,7 +181,6 @@ async function reversePayment(d, p) {
 async function creditPayment(d, p) {
   try {
     return await db.transaction(async (tx) => {
-      await waitForDeletions(tx, d);
       const upd = await tx.run(
         `UPDATE donaciones SET estado='completada', external_payment_id=$1, external_status='approved'
          WHERE id=$2 AND estado='pendiente'`,
@@ -252,7 +241,7 @@ async function applyPayment(paymentId, { expectDonationId, accessToken, mpUserId
   if (!ref) return { result: 'ignored' };
   if (expectDonationId && ref !== expectDonationId) return { result: 'mismatch' };
 
-  const d = await db.get('SELECT id, user_id, project_id, ngo_id, monto, moneda, cobrador_mp_user_id FROM donaciones WHERE id=$1', [ref]);
+  const d = await db.get('SELECT id, project_id, monto, moneda, cobrador_mp_user_id FROM donaciones WHERE id=$1', [ref]);
   if (!d) return { result: 'unknown_donation' };
   if ((d.cobrador_mp_user_id ?? null) !== (mpUserId ?? null)) {
     console.error(`applyPayment: el pago ${forLog(p.id)} se leyó con otra cuenta que la que cobró la donación ${d.id}`);
