@@ -135,7 +135,7 @@
   - **200:** `{ sent: true }`.
   - **Errores:** 429 (más de 3 por hora) · 503 sin Resend · 502 si falla el mail. En los dos últimos casos no queda ningún link.
 - **`POST /delete-account`** (sin sesión): body `{ token }`.
-  - En una transacción borra sus postulaciones, corrige los contadores (seguidores y `cupos_ocupados`, un lugar por cada aprobada) y borra el usuario. El resto cae en cascada, menos sus donaciones, que quedan sin la persona (`user_id` NULL). Bloquea en el mismo orden que una decisión de la ONG (la postulación antes que el voluntariado), también cuando la que se borra es la ONG: si coinciden, una espera a la otra.
+  - En una transacción toma sus postulaciones, corrige los contadores (seguidores y `cupos_ocupados`, un lugar por cada aprobada) y borra el usuario. El resto cae en cascada, también las postulaciones y sus entrevistas, menos sus donaciones, que quedan sin la persona (`user_id` NULL). Bloquea en el mismo orden que una decisión de la ONG (la postulación, el voluntariado y después la entrevista), también cuando la que se borra es la ONG: si coinciden, una espera a la otra. Lo mismo un pago que se acredita o se revierte, y lo que se haga en un acuerdo de patrocinio.
   - Después del COMMIT avisa a quienes contaban con esa cuenta, según lo que quedó en esa transacción (si un aviso falla, la respuesta no cambia):
     - **Una persona:** a la dueña de la ONG, por cada voluntariado `active` donde estaba aprobada (`enrollment_cancelled`, con `data: { project_id }`). No dice quién era. Por una pendiente, nada.
     - **Una ONG:** a las personas aprobadas y pendientes de sus voluntariados `active` (`project_cancelled` con `data: {}`, porque el voluntariado ya no existe) y un mail a las aprobadas, de a uno y sin que la respuesta los espere.
@@ -477,7 +477,7 @@ Una por ONG (tabla `ngo_validaciones`). Estados en la API: `none` (sin pedido) �
   - **Errores:** 400 "Recargá la página para ver el acuerdo como está ahora y volvé a aceptarlo" (aceptar sin `version`: una pantalla abierta desde antes de que la lista la mandara) · 404 si no es de un proyecto propio · 409 si ya se decidió, si el voluntariado no está activo, o "El acuerdo cambió: revisalo de nuevo" si `version` no es la vigente.
 
 ### Acuerdo negociado (`routes/patrocinios.js`)
-- **Quién:** solo las dos partes. Para cualquier otro, 404 "Acuerdo no encontrado".
+- **Quién:** solo las dos partes. Para cualquier otro, 404 "Acuerdo no encontrado". Si se borra justo en ese momento (la empresa lo retira o una de las partes borra su cuenta), 404 "Este acuerdo ya no está: puede que la otra parte lo haya retirado o haya borrado su cuenta." o el 409 de uno cerrado.
 - **Forma:** `agreement = { company_id, project_id, company_name, ngo_name, project_title, project_status, status, version, first_version, message, my_side, other_user_id, accepted: { company, ngo }, accepted_versions: { company, ngo }, accepted_at: { company, ngo }, points[], messages[] }`.
   - `points[] = { id, side, type, detail, amount, created_at, updated_at, created_by_name, edited_by_name, edited_at }`, con `type` igual a `money`, `supplies`, `volunteers`, `outreach` u `other`.
   - §324: `created_by_name` es quién lo agregó; `edited_by_name`/`edited_at`, quién y cuándo lo editó por última vez (null si nadie lo editó desde §324). Los nombres, también los del historial, son los del perfil de cada parte; null si la cuenta ya no existe.
@@ -712,7 +712,8 @@ Solo cuentan los activos. Editar voluntariados, KPIs, Mercado Pago, patrocinios 
 5. Monto o moneda distintos → `amount_mismatch`.
 6. Aprobado: en una transacción, compare-and-swap `pendiente` → `completada` y `recaudado += monto` → `credited`.
    - Si la donación ya no estaba pendiente y este pago no está registrado (la persona pagó dos veces la misma preferencia): una fila nueva de `donaciones` con `donacion_original_id`, que también suma → `credited_extra`.
-   - Si ya estaba registrado, también por otro aviso a la vez (índice único de `external_payment_id`) → `already`.
+   - Si ya estaba registrado, también por otro aviso a la vez → `already`. La última defensa es el índice único de `external_payment_id`.
+   - Esta transacción y la de una devolución empiezan igual (`takeDonation`): toman a quien donó, la ONG y el voluntariado, como un borrado (si hay uno en curso lo esperan, y el pago queda igual, sin lo que se borró), y después la donación. Así los avisos de una misma donación pasan de a uno.
 7. Después del COMMIT avisa a la ONG (`donation_received`: "Recibiste una donación" o, si otro pago de la misma donación sigue acreditado, "Posible pago doble"). Si Mercado Pago o la base fallan, **lanza**.
 
 ## Cuenta de Mercado Pago de la ONG (`routes/mercadopago.js`)

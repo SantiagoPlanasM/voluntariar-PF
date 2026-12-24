@@ -35,6 +35,18 @@ function crossedRequests(db) {
       await waitUntil(async () => (await waiting()) >= count);
       assert.equal(await waiting(), count, 'los pedidos quedaron cruzados');
     },
+    /** Con una fila tomada, manda el primer pedido hasta que espera y el segundo hasta que espera o contesta. Ahí la suelta y
+     *  devuelve las dos respuestas. Para cuando el segundo puede no tener que esperar a nadie. */
+    async crossing(sql, params, first, second) {
+      await this.hold(sql, params);
+      const one = first();
+      await this.untilWaiting(1);
+      let answered = false;
+      const two = second().finally(() => { answered = true; });
+      await waitUntil(async () => answered || (await waiting()) >= 2);
+      await this.release();
+      return Promise.all([one, two]);
+    },
   };
 }
 

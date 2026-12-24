@@ -37,7 +37,8 @@ describe('Borrar la cuenta a la vez que otro pedido toca sus postulaciones o su 
   /** Un voluntariado con 3 cupos y dos personas ya aprobadas (el contador no baja de 0: con ninguna, un error no se vería). */
   async function project() {
     const id = crypto.randomUUID();
-    await db.run(`INSERT INTO projects (id, ngo_id, titulo, descripcion, ubicacion, cupos) VALUES ($1,'ngo-1','Prueba','Prueba','Córdoba',3)`, [id]);
+    await db.run(`INSERT INTO projects (id, ngo_id, titulo, descripcion, ubicacion, duracion, cupos)
+                  VALUES ($1,'ngo-1','Prueba','Un voluntariado de prueba','Córdoba','1 jornada',3)`, [id]);
     for (let i = 0; i < 2; i++) assert.equal((await decide(await apply(await volunteer(), id), 'approved')).status, 200);
     return id;
   }
@@ -153,6 +154,32 @@ describe('Borrar la cuenta a la vez que otro pedido toca sus postulaciones o su 
     assert.deepEqual(await interview,
       { status: 409, body: { error: 'Esta postulación ya no está: puede que la persona la haya cancelado. Actualizá la pantalla.' } });
     assert.equal(await db.get('SELECT 1 AS x FROM users WHERE id=$1', [v.id]), undefined);
+  });
+
+  test('si la ONG cancela el voluntariado mientras borra su cuenta alguien con entrevista ahí, terminan los dos', async () => {
+    for (const deletionFirst of [true, false]) {
+      const p = await project();
+      const v = await volunteer();
+      const id = await apply(v, p);
+      const interview = { date: '2030-03-10', time: '18:00', place: 'Sede' };
+      assert.equal((await call(`/api/enrollments/${id}/entrevista`, { token: ngo, method: 'POST', body: interview })).status, 201);
+      // Sigue a la ONG y al voluntariado: el borrado también corrige esos contadores.
+      for (const followed of ['ngo/ngo-1', `project/${p}`])
+        assert.equal((await call(`/api/follows/${followed}`, { token: v.token, method: 'POST' })).status, 200);
+      const confirm = await deleteAccount(v);
+      const cancel = () => call(`/api/projects/${p}`, { token: ngo, method: 'PUT', body: { status: 'cancelled' } });
+
+      // El borrado queda esperando en la ONG, con la postulación ya tomada; la cancelación, en la entrevista.
+      const answers = deletionFirst
+        ? await cross.crossing(`SELECT 1 FROM ngos WHERE id='ngo-1' FOR UPDATE`, [], confirm, cancel)
+        : await cross.crossing('SELECT 1 FROM reuniones WHERE enrollment_id=$1 FOR UPDATE', [id], cancel, confirm);
+
+      assert.deepEqual(answers.map((r) => r.status), [200, 200], JSON.stringify(answers.map((r) => r.body.error)));
+      const { status, followers } = await db.get('SELECT status, followers FROM projects WHERE id=$1', [p]);
+      assert.deepEqual({ status, followers }, { status: 'cancelled', followers: 0 });
+      assert.deepEqual(await db.all('SELECT 1 FROM reuniones WHERE enrollment_id=$1', [id]), [], 'la entrevista se fue con la cuenta');
+      await assertSlots(p, 2);
+    }
   });
 
   test('si justo se estaba cambiando la foto, se borra la que quedó puesta', async () => {

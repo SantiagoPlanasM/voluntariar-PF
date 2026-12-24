@@ -32,6 +32,7 @@ const { createLimiter, take } = require('../lib/rateLimit');
 const { tooMany } = require('../lib/authCommon');
 const { checkText } = require('../lib/inputs');
 const { isUniqueViolation } = require('../lib/dbErrors');
+const { waitForDeletions } = require('../lib/deletions');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { forLog } = require('../lib/logSafe');   // S5145: nada externo entra crudo a un log (§202)
 const { notify } = require('../lib/notify');
@@ -133,6 +134,14 @@ async function notifyNgo(projectId, donationId, message) {
   }
 }
 
+/** Va primero en la transacción de un pago, antes de escribir nada: toma lo que un borrado también toca (lib/deletions) y después
+ *  la donación. Con ella tomada, los avisos de una misma donación pasan de a uno: el que llega después ve lo que dejó el
+ *  anterior, y la fila de otro pago, que apunta a la donación, no queda esperando a quien la espera a ella. */
+async function takeDonation(tx, d) {
+  await waitForDeletions(tx, d);
+  await tx.get('SELECT 1 AS x FROM donaciones WHERE id=$1 FOR UPDATE', [d.id]);
+}
+
 // ── Devoluciones y contracargos (§311) ─────────────────────────────────────
 // Revierte un pago acreditado si Mercado Pago lo informa devuelto (`refunded`, devolución total) o con un contracargo
 // perdido (`charged_back`, salvo `in_process`: en disputa, la plata queda retenida; y `reimbursed`: lo ganó la ONG).
@@ -147,6 +156,7 @@ const isReversal = (p) => p.status === 'refunded' || (p.status === 'charged_back
 async function reversePayment(d, p) {
   const monto = Number(d.monto);
   const reversedId = await db.transaction(async (tx) => {
+    await takeDonation(tx, d);
     const upd = await tx.run(
       `UPDATE donaciones SET estado='reembolsada', external_status=$1
        WHERE external_payment_id=$2 AND estado='completada' AND (id=$3 OR donacion_original_id=$3)
@@ -176,11 +186,12 @@ async function reversePayment(d, p) {
 // ── Acreditar ──────────────────────────────────────────────────────────────
 // Un pago aprobado se acredita una sola vez, en UNA transacción (regla 21) con lo que suma a `recaudado`: en la donación,
 // si seguía pendiente (compare-and-swap); si otro pago ya la había tomado, en una fila aparte. De dos avisos del mismo
-// pago a la vez, el índice único de `external_payment_id` deja entrar a uno.
+// pago a la vez, el segundo espera al primero y ve que ya está. El índice único de `external_payment_id` es la última defensa.
 // Devuelve { result: 'credited' | 'credited_extra' | 'already', donationId, double }.
 async function creditPayment(d, p) {
   try {
     return await db.transaction(async (tx) => {
+      await takeDonation(tx, d);
       const upd = await tx.run(
         `UPDATE donaciones SET estado='completada', external_payment_id=$1, external_status='approved'
          WHERE id=$2 AND estado='pendiente'`,
@@ -241,7 +252,7 @@ async function applyPayment(paymentId, { expectDonationId, accessToken, mpUserId
   if (!ref) return { result: 'ignored' };
   if (expectDonationId && ref !== expectDonationId) return { result: 'mismatch' };
 
-  const d = await db.get('SELECT id, project_id, monto, moneda, cobrador_mp_user_id FROM donaciones WHERE id=$1', [ref]);
+  const d = await db.get('SELECT id, user_id, project_id, ngo_id, monto, moneda, cobrador_mp_user_id FROM donaciones WHERE id=$1', [ref]);
   if (!d) return { result: 'unknown_donation' };
   if ((d.cobrador_mp_user_id ?? null) !== (mpUserId ?? null)) {
     console.error(`applyPayment: el pago ${forLog(p.id)} se leyó con otra cuenta que la que cobró la donación ${d.id}`);

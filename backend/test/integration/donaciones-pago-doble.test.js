@@ -70,6 +70,10 @@ describe('Dos pagos aprobados de la misma donación', () => {
     return id;
   };
   const setPayment = (id, over) => pays.set(id, { ...pays.get(id), ...over });
+  /** Cómo guarda la app un pago de más de esa donación: [sql, params]. */
+  const extraRow = (rowId, paymentId, donationId) => [
+    `INSERT INTO donaciones (id, user_id, project_id, ngo_id, monto, estado, moneda, external_payment_id, donacion_original_id)
+     VALUES ($1,$2,'proj-1','ngo-1',1500,'completada','ARS',$3,$4)`, [rowId, maria.id, paymentId, donationId]];
 
   const webhook = async (type, dataId) => {
     const requestId = `req-${++reqSeq}`;
@@ -157,13 +161,24 @@ describe('Dos pagos aprobados de la misma donación', () => {
       const [first, second] = [newPayment(id), newPayment(id)];
       await notice(first);
       // El primer aviso, a mitad de camino: ya insertó su fila y todavía no confirmó, así que el otro no la ve.
-      const late = await whileRowLocked(db,
-        `INSERT INTO donaciones (id, user_id, project_id, ngo_id, monto, estado, moneda, external_payment_id, donacion_original_id)
-         VALUES ('don-2p-a-la-vez',$1,'proj-1','ngo-1',1500,'completada','ARS',$2,$3)`, [maria.id, second, id],
-        () => donaciones.applyPayment(second));
+      const late = await whileRowLocked(db, ...extraRow('don-2p-a-la-vez', second, id), () => donaciones.applyPayment(second));
       assert.deepEqual(late, { result: 'already', donationId: id });
       assert.deepEqual(await registered(second), { [second]: 'completada' });
       assert.equal(await recaudado(), 1500, 'el que perdió no sumó (el que ganó, en este test, tampoco: se insertó a mano)');
+    });
+
+    test('dos avisos del segundo pago, uno apenas detrás del otro: el de atrás espera y no traba al primero', async () => {
+      const id = await newDonation();
+      const [first, second] = [newPayment(id), newPayment(id)];
+      await notice(first);
+      // El de adelante ya tomó la donación y todavía no guardó su pago.
+      const late = await whileRowLocked(db, 'SELECT 1 FROM donaciones WHERE id=$1 FOR UPDATE', [id], () => donaciones.applyPayment(second),
+        async (query) => {
+          await query(...extraRow('don-2p-adelante', second, id));
+          await query('COMMIT');
+        });
+      assert.deepEqual(late, { result: 'already', donationId: id });
+      assert.deepEqual(await registered(first, second), { [first]: 'completada', [second]: 'completada' });
     });
 
     test('un segundo pago por otro monto o en otra moneda no se registra ni suma', async () => {
@@ -275,6 +290,24 @@ describe('Dos pagos aprobados de la misma donación', () => {
       assert.deepEqual(await registered(first, second), { [first]: 'reembolsada', [second]: 'completada' });
       assert.equal(await recaudado(), 1500);
       assert.deepEqual((await ngoNotices('donation_received')).map((n) => n.title), ['Recibiste una donación', 'Recibiste una donación']);
+    });
+
+    test('si la devolución llega mientras el pago se está acreditando, espera y lo revierte', async () => {
+      const id = await newDonation();
+      const [first, second] = [newPayment(id), newPayment(id)];
+      for (const [payment, credit] of [
+        [first, [`UPDATE donaciones SET estado='completada', external_payment_id=$1, external_status='approved' WHERE id=$2`, [first, id]]],
+        [second, extraRow('don-2p-devuelto', second, id)],
+      ]) {
+        setPayment(payment, { status: 'refunded' });
+        const { result } = await whileRowLocked(db, ...credit, () => donaciones.applyPayment(payment), async (query) => {
+          await query(`UPDATE projects SET recaudado = recaudado + 1500 WHERE id='proj-1'`);
+          await query('COMMIT');
+        });
+        assert.equal(result, 'reversed');
+        assert.deepEqual(await registered(payment), { [payment]: 'reembolsada' });
+        assert.equal(await recaudado(), 0);
+      }
     });
 
     test('un pago devuelto no vuelve a contar aunque llegue un aviso viejo que lo da por aprobado', async () => {
