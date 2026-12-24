@@ -55,7 +55,7 @@ const at = (path: string, route: string, el: React.ReactElement) =>
 describe('modales accesibles', () => {
   test('perfil público: la lista de seguidores es un diálogo con nombre y Escape la cierra', async () => {
     at('/volunteer/user-55', '/volunteer/:id', <VolunteerPublicProfile />);
-    fireEvent.click(await screen.findByRole('button', { name: /Seguidores/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Seguidor/ }));
     const d = await screen.findByRole('dialog', { name: 'Seguidores' });
     expect(d.contains(document.activeElement)).toBe(true);
     expect(await screen.findByText('Juan')).toBeInTheDocument();
