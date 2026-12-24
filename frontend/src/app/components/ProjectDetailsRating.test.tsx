@@ -64,6 +64,21 @@ beforeEach(() => {
   auth.user = { ...maria };
 });
 
+// Con un nombre de ONG largo el puntaje baja a otro renglón. Para que ese renglón no empiece con un punto suelto, el punto cae a
+// la izquierda del borde y se recorta (que se vea o no, se mira en el navegador: acá no hay renglones).
+describe('ProjectDetails: el puntaje, al lado de la ONG', () => {
+  test.each([['sin reseñas', [], 0, 'Nuevo, sin reseñas'], ['con una', [juan], 5, '5,0 · 1 reseña']])('%s: el punto va aparte, recortado, y no se lee', async (_, ratings, avg_rating, text) => {
+    vi.mocked(api.projects.get).mockResolvedValue(project('proj-1', ratings, { ngo_name: 'Sustentando', avg_rating }) as never);
+    mount();
+    const line = (await screen.findByRole('link', { name: /Sustentando/ })).parentElement!;
+    const [dot, rating] = line.lastElementChild!.children;
+    expect(dot).toHaveTextContent(/^·$/);
+    expect(dot).toHaveAttribute('aria-hidden', 'true');
+    expect(rating).toHaveTextContent(text);
+    expect(line).toHaveClass('-ml-4', '[clip-path:inset(-4px_-4px_-4px_12px)]');
+  });
+});
+
 describe('ProjectDetails: la reseña propia se precarga', () => {
   test('si ya calificó: aviso, "Actualizar reseña", sus estrellas y su comentario; mandar sin tocar no la pisa', async () => {
     vi.mocked(api.projects.get).mockResolvedValue(project('proj-1', [juan, mia]) as never);

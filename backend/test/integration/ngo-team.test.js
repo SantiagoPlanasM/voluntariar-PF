@@ -130,8 +130,8 @@ describe('Equipo de la ONG', () => {
     assert.equal(a.body.membership.status, 'active');
     assert.equal((await accept(v)).status, 200);
     assert.deepEqual(await row(v.id), { rol: 'comunicador', estado: 'activo' });
-    const notif = await db.all(`SELECT 1 FROM notifications WHERE user_id=$1 AND type='team_joined' AND CAST(data AS TEXT) LIKE $2`, [owner.id, `%${v.id}%`]);
-    assert.equal(notif.length, 1, 'un solo aviso al dueño aunque acepte dos veces');
+    const notif = await db.all(`SELECT title, body FROM notifications WHERE user_id=$1 AND type='team_joined' AND CAST(data AS TEXT) LIKE $2`, [owner.id, `%${v.id}%`]);
+    assert.deepEqual(notif, [{ title: `Miembro ${n} se sumó a tu equipo`, body: 'Rol: Comunicación.' }], 'un solo aviso al dueño aunque acepte dos veces');
   });
 
   test('aceptar sin invitación → 404; rechazar borra la invitación; salir borra la membresía', async () => {

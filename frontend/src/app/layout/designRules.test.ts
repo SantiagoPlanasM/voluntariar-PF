@@ -35,12 +35,29 @@ describe('reglas chicas del diseño', () => {
     expect(unnamed.map(f => f.rel)).toEqual([]);
   });
 
+  test('un div o un párrafo con nombre dice qué es (`role`): sin eso, el lector de pantalla se saltea el nombre', () => {
+    expect(matching(/<(?:div|p)\b(?=[^>]*\baria-label=)(?![^>]*\brole=)[^>]*>/)).toEqual([]);
+  });
+
   test('"Volver" sale de `useGoBack`: abierta desde un link compartido, una pantalla no tiene anterior', () => {
     expect(matching(/navigate\(-1\)/)).toEqual([]);
   });
 
+  test('lo que se abre y queda flotando se cierra con `useMenu`, y no se anuncia como un menú si no se recorre con las flechas', () => {
+    expect(matching(/addEventListener\('(mouse|pointer)(down|up)'|role="menu/)).toEqual([]);
+  });
+
   test('"N seguidores" sale de `followersText`: con el singular y el punto de los miles', () => {
     expect(matching(/\}\s*seguidores|'seguidor(es)?'/)).toEqual([]);
+  });
+
+  // Un link pegado es una palabra de cien letras: si no se parte, se corta contra el borde o agranda la pantalla del celular.
+  // En una columna flexible o una grilla no alcanza con `break-words`: ahí va `wrap-anywhere`.
+  test('lo que escribe la gente parte las palabras largas', () => {
+    const written = /<(?:p|span|s)\b([^<>]*)>[^<>{}]*\{[^{}<>]*\.(?:bio|comment|message|mensaje|body|detail|reason|note|place|full_description)\b[^{}<>]*\}/g;
+    const whole = sources.filter(f => f.rel.startsWith('components/')).flatMap(f => [...f.src.matchAll(written)]
+      .filter(([tag, attrs]) => !/[eE]rror\.message/.test(tag) && !/break-(words|all)|wrap-anywhere|line-clamp/.test(attrs)).map(([tag]) => `${f.rel}: ${tag}`));
+    expect(whole).toEqual([]);
   });
 
   // Una foto que no carga muestra el ícono de imagen rota del navegador, salvo que la dibuje una de las dos piezas que la

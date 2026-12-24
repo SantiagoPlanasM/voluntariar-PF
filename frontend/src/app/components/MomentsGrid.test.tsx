@@ -67,6 +67,15 @@ describe('<MomentsGrid />', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  test('la cruz va arriba de la publicación, no encima: tapaba los tres puntos y se iba al correrla', async () => {
+    list().mockResolvedValue(page(['a']));
+    render(<MomentsGrid filters={{ project_id: 'p1' }} />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Ver momento/ }));
+    const close = screen.getByRole('button', { name: 'Cerrar' });
+    expect(close).not.toHaveClass('absolute');
+    expect(screen.getByText('card:a').closest('.overflow-y-auto')).not.toContainElement(close);
+  });
+
   test('Escape cierra el modal', async () => {
     list().mockResolvedValue(page(['a']));
     render(<MomentsGrid filters={{ project_id: 'p1' }} />);

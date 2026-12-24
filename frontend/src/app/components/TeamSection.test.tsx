@@ -1,7 +1,8 @@
 // src/app/components/TeamSection.test.tsx — "Equipos" en la Configuración del voluntario (§296).
 //
-// Las invitaciones se aceptan o rechazan; en los equipos activos hay un link al panel de esa ONG y "Salir" (con
-// confirmación). Sin invitaciones ni equipos, la sección no se muestra (la mayoría de los voluntarios no tiene).
+// Las invitaciones se aceptan o rechazan, con los botones en su renglón: al costado, en el celular, cortan el nombre de la
+// ONG. En los equipos activos hay un link al panel de esa ONG y "Salir" (con confirmación). Sin invitaciones ni equipos, la
+// sección no se muestra (la mayoría de los voluntarios no tiene).
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
@@ -35,6 +36,14 @@ describe('Configuración: Equipos', () => {
     fireEvent.click(within(inv).getByRole('button', { name: 'Aceptar invitación de Sustentando' }));
     await waitFor(() => expect(accept).toHaveBeenCalledWith('ngo-1'));
     expect(await within(await row('Sustentando')).findByRole('link', { name: 'Abrir el panel de Sustentando' })).toHaveAttribute('href', '/equipo/ngo-1');
+  });
+
+  test('en una invitación los botones van abajo, a lo ancho; en un equipo activo, al costado', async () => {
+    mount();
+    const invitation = await row('Sustentando');
+    expect(invitation).toHaveClass('flex-wrap');
+    expect(within(invitation).getByRole('button', { name: 'Aceptar invitación de Sustentando' }).parentElement).toHaveClass('w-full');
+    expect(within(await row('TechSocial')).getByRole('link', { name: 'Abrir el panel de TechSocial' }).parentElement).not.toHaveClass('w-full');
   });
 
   test('rechazar una invitación la saca de la lista', async () => {

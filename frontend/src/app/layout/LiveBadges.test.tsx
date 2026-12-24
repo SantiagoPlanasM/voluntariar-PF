@@ -84,7 +84,22 @@ describe('postulaciones sin responder en la barra de la ONG', () => {
     fireEvent.click(panel);
     const floating = screen.getByRole('group', { name: 'Panel' });
     expect(within(within(floating).getByRole('link', { name: 'Postulaciones' })).getByText('2')).toBeInTheDocument();
+    expect(within(floating).getByRole('link', { name: 'Postulaciones' })).toHaveAttribute('aria-description', '2 pendientes');
     expect(within(panel).getByText('2')).toBeInTheDocument();
+  });
+
+  test('el lector de pantalla también dice cuántos hay, y no lo repite en el grupo y en el hijo', async () => {
+    chat.unreadTotal = 1;
+    vi.mocked(api.enrollments.pendingCount).mockResolvedValue({ pending: 12 });
+    render(tree('/ngo/messages'));
+    const panel = within(sideBar()).getByRole('button', { name: 'Panel' });
+    await waitFor(() => expect(panel).toHaveAttribute('aria-description', '12 pendientes'));
+    const messages = screen.getAllByRole('link', { name: 'Mensajes' });
+    expect(messages.map(l => l.getAttribute('aria-description'))).toEqual(['1 pendiente', '1 pendiente']);   // barra lateral y barra de abajo
+    expect(within(sideBar()).getByRole('link', { name: 'Notificaciones' })).not.toHaveAttribute('aria-description');
+    fireEvent.click(panel);
+    expect(panel).not.toHaveAttribute('aria-description');
+    expect(within(sideBar()).getByRole('link', { name: 'Postulaciones' })).toHaveAttribute('aria-description', '12 pendientes');
   });
 
   test('sin pendientes, o si el pedido falla: sin número', async () => {

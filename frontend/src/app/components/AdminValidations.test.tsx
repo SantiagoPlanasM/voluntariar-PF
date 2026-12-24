@@ -5,9 +5,10 @@
 //  - lista las que están en revisión (la ONG con link a su perfil, CUIT, personería, cuándo se envió); "Todas" pide
 //    ?status=all; sin ninguna, lo dice;
 //  - los dos PDF se abren con el link firmado del admin;
-//  - "Aprobar" pregunta antes; si confirma, la fila queda "Validada" y sin botones; si no, nada;
-//  - "Rechazar" pide el motivo (de 10 a 500, como el backend): corto → el error y no sale nada; bien → la fila queda
-//    "Rechazada" con el motivo;
+//  - "Aprobar" pregunta antes; "Rechazar" pide el motivo (de 10 a 500, como el backend): corto → el error y no sale nada;
+//  - al decidir, un aviso dice qué se hizo. En "En revisión" la tarjeta se va y el foco queda en la lista; en "Todas" queda con
+//    su estado, sin botones. Si no se pudo, la tarjeta no se mueve y el foco vuelve al botón, o a la tarjeta si ya no hay nada
+//    para decidir. A quien ya está en otra tarjeta no se lo saca de ahí;
 //  - la decisión va con el envío que muestra la fila. Con un 409 (la ONG volvió a enviar o cambió sus datos, u otro admin ya
 //    decidió), el mensaje queda en la fila y la fila pasa a mostrar lo que hay ahora; con otro error, sigue igual;
 //  - si el CUIT del perfil no es el que mandó, la fila muestra los dos y no deja aprobar (sí rechazar);
@@ -36,6 +37,16 @@ const item = (over: Partial<AdminValidation> = {}): AdminValidation => ({
 const lists = (validations: AdminValidation[]) => vi.spyOn(api.admin.validations, 'list').mockResolvedValue({ validations });
 const mount = () => render(<MemoryRouter><UiProvider><AdminValidations /></UiProvider></MemoryRouter>);
 const row = (name: string) => screen.getByRole('article', { name });
+/** En "Todas", donde lo decidido queda a la vista. */
+const mountAll = async () => {
+  mount();
+  fireEvent.click(screen.getByRole('radio', { name: 'Todas' }));
+  return screen.findByRole('article', { name: 'Manos Unidas' });
+};
+/** Con el foco, como lo deja un clic o el teclado. */
+const press = (button: HTMLElement) => { button.focus(); fireEvent.click(button); };
+/** Lo que hace el navegador con un botón que se deshabilita teniendo el foco (jsdom se lo deja). */
+const dropFocus = () => (document.activeElement as HTMLElement | null)?.blur();
 
 beforeEach(() => {
   vi.restoreAllMocks();
@@ -195,19 +206,49 @@ describe('<AdminValidations />: la lista', () => {
 });
 
 describe('<AdminValidations />: decidir', () => {
-  test('"Aprobar" pregunta; si confirma, la fila queda "Validada" y sin botones', async () => {
+  /** Lo que contesta la API al decidir. Mientras tanto, el botón queda deshabilitado. */
+  const answers = (over: Partial<AdminValidation>) => async () => { dropFocus(); return { validation: item(over) }; };
+  const APPROVED = { status: 'approved', reviewed_at: '2026-11-11T10:00:00.000Z' } as const;
+
+  test('en "Todas", "Aprobar" pregunta; si confirma, un aviso y la tarjeta queda "Validada", sin botones y con el foco', async () => {
     lists([item()]);
-    const approve = vi.spyOn(api.admin.validations, 'approve').mockResolvedValue({ validation: item({ status: 'approved', reviewed_at: '2026-11-11T10:00:00.000Z' }) });
-    mount();
-    const r = await screen.findByRole('article', { name: 'Manos Unidas' });
-    fireEvent.click(within(r).getByRole('button', { name: 'Aprobar' }));
+    const approve = vi.spyOn(api.admin.validations, 'approve').mockImplementation(answers(APPROVED));
+    const r = await mountAll();
+    press(within(r).getByRole('button', { name: 'Aprobar' }));
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent('¿Validar Manos Unidas?');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Validar' }));
-    await waitFor(() => expect(approve).toHaveBeenCalledWith(item()));
-    expect(await within(row('Manos Unidas')).findByText('Validada')).toBeInTheDocument();
+    expect(await screen.findByText('Validaste Manos Unidas')).toBeInTheDocument();
+    expect(approve).toHaveBeenCalledWith(item());
+    expect(within(row('Manos Unidas')).getByText('Validada')).toBeInTheDocument();
     expect(within(row('Manos Unidas')).queryByRole('button', { name: 'Aprobar' })).not.toBeInTheDocument();
     expect(within(row('Manos Unidas')).queryByRole('button', { name: 'Rechazar' })).not.toBeInTheDocument();
+    expect(row('Manos Unidas')).toHaveFocus();
+  });
+
+  test('en "En revisión", la que se decide se va, un aviso dice qué se hizo y el foco queda en la lista', async () => {
+    lists([item(), item({ id: 'v2', ngo_name: 'Otra ONG' })]);
+    vi.spyOn(api.admin.validations, 'approve').mockImplementation(answers(APPROVED));
+    vi.spyOn(api.admin.validations, 'reject').mockImplementation(async () => {
+      dropFocus();
+      return { validation: item({ id: 'v2', ngo_name: 'Otra ONG', status: 'rejected', reason: 'Falta la firma del estatuto' }) };
+    });
+    mount();
+    press(within(await screen.findByRole('article', { name: 'Manos Unidas' })).getByRole('button', { name: 'Aprobar' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Validar' }));
+    expect(await screen.findByText('Validaste Manos Unidas')).toBeInTheDocument();
+    expect(screen.queryByRole('article', { name: 'Manos Unidas' })).not.toBeInTheDocument();
+    const list = screen.getByRole('region', { name: 'Validaciones' });
+    expect(list).toHaveFocus();
+
+    const other = row('Otra ONG');
+    fireEvent.click(within(other).getByRole('button', { name: 'Rechazar' }));
+    fireEvent.change(within(other).getByLabelText('Motivo del rechazo'), { target: { value: 'Falta la firma del estatuto' } });
+    press(within(other).getByRole('button', { name: 'Confirmar rechazo' }));
+    expect(await screen.findByText('Rechazaste la validación de Otra ONG')).toBeInTheDocument();
+    expect(within(list).getByText('No hay validaciones en revisión.')).toBeInTheDocument();
+    expect(screen.queryByRole('article')).not.toBeInTheDocument();
+    expect(list).toHaveFocus();
   });
 
   test('"Aprobar" y después "Volver": no aprueba', async () => {
@@ -222,12 +263,11 @@ describe('<AdminValidations />: decidir', () => {
     expect(within(r).getByText('En revisión')).toBeInTheDocument();
   });
 
-  test('"Rechazar" pide el motivo: corto → el error y no sale nada; bien → "Rechazada" con el motivo', async () => {
+  test('"Rechazar" pide el motivo: corto → el error y no sale nada; bien → en "Todas" queda "Rechazada" con el motivo', async () => {
     lists([item()]);
     const reject = vi.spyOn(api.admin.validations, 'reject')
       .mockResolvedValue({ validation: item({ status: 'rejected', reason: 'Falta la firma del estatuto' }) });
-    mount();
-    const r = await screen.findByRole('article', { name: 'Manos Unidas' });
+    const r = await mountAll();
     fireEvent.click(within(r).getByRole('button', { name: 'Rechazar' }));
     const reason = within(r).getByLabelText('Motivo del rechazo');
     fireEvent.change(reason, { target: { value: 'corto' } });
@@ -265,11 +305,12 @@ describe('<AdminValidations />: decidir', () => {
   });
 
   const approveIt = async () => {
-    fireEvent.click(within(await screen.findByRole('article', { name: 'Manos Unidas' })).getByRole('button', { name: 'Aprobar' }));
+    press(within(await screen.findByRole('article', { name: 'Manos Unidas' })).getByRole('button', { name: 'Aprobar' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Validar' }));
     return within(row('Manos Unidas')).findByRole('alert');
   };
   const RESENT = 'La ONG volvió a enviar los documentos. Revisá los nuevos antes de decidir.';
+  const fails = (message: string, status: number) => async () => { dropFocus(); throw new ApiError(message, status); };
 
   test('si la ONG volvió a enviar: el mensaje, la fila con lo nuevo, y la próxima decisión va con el envío nuevo', async () => {
     const other = item({ id: 'v2', ngo_name: 'Otra ONG' });
@@ -305,13 +346,15 @@ describe('<AdminValidations />: decidir', () => {
   test('si otro admin ya decidió: el mensaje, y la fila muestra la decisión, sin botones', async () => {
     vi.spyOn(api.admin.validations, 'list').mockResolvedValueOnce({ validations: [item()] })
       .mockResolvedValue({ validations: [item({ status: 'rejected', reason: 'Falta la firma del estatuto' })] });
-    vi.spyOn(api.admin.validations, 'approve').mockRejectedValue(new ApiError('Esa validación ya no está en revisión', 409));
+    vi.spyOn(api.admin.validations, 'approve').mockImplementation(fails('Esa validación ya no está en revisión', 409));
     mount();
     expect(await approveIt()).toHaveTextContent('Esa validación ya no está en revisión');
     const r = row('Manos Unidas');
     expect(await within(r).findByText('Rechazada')).toBeInTheDocument();
     expect(r).toHaveTextContent('Falta la firma del estatuto');
     expect(within(r).queryByRole('button', { name: 'Aprobar' })).not.toBeInTheDocument();
+    await waitFor(() => expect(r).toHaveFocus());
+    expect(screen.queryByText('Validaste Manos Unidas')).not.toBeInTheDocument();
   });
 
   test('si no se puede traer lo nuevo, queda el mensaje y se puede volver a intentar', async () => {
@@ -325,12 +368,42 @@ describe('<AdminValidations />: decidir', () => {
 
   test('con otro error, el mensaje y la fila sigue igual, sin pedir la lista de nuevo', async () => {
     const list = lists([item()]);
-    vi.spyOn(api.admin.validations, 'approve').mockRejectedValue(new ApiError('Error al guardar la decisión', 500));
+    vi.spyOn(api.admin.validations, 'approve').mockImplementation(fails('Error al guardar la decisión', 500));
     mount();
     expect(await approveIt()).toHaveTextContent('Error al guardar la decisión');
     const r = row('Manos Unidas');
     await waitFor(() => expect(within(r).getByRole('button', { name: 'Aprobar' })).toBeEnabled());
+    expect(within(r).getByRole('button', { name: 'Aprobar' })).toHaveFocus();
     expect(within(r).getByText('En revisión')).toBeInTheDocument();
     expect(list).toHaveBeenCalledTimes(1);
+  });
+
+  test('si no se pudo rechazar: el motivo escrito sigue ahí y el foco vuelve a "Confirmar rechazo"', async () => {
+    lists([item()]);
+    vi.spyOn(api.admin.validations, 'reject').mockImplementation(fails('Error al guardar la decisión', 500));
+    mount();
+    const r = await screen.findByRole('article', { name: 'Manos Unidas' });
+    fireEvent.click(within(r).getByRole('button', { name: 'Rechazar' }));
+    fireEvent.change(within(r).getByLabelText('Motivo del rechazo'), { target: { value: 'Falta la firma del estatuto' } });
+    press(within(r).getByRole('button', { name: 'Confirmar rechazo' }));
+    expect(await within(r).findByRole('alert')).toHaveTextContent('Error al guardar la decisión');
+    expect(within(r).getByLabelText('Motivo del rechazo')).toHaveValue('Falta la firma del estatuto');
+    await waitFor(() => expect(within(r).getByRole('button', { name: 'Confirmar rechazo' })).toHaveFocus());
+  });
+
+  test('si mientras tanto la persona pasó a otra tarjeta, el foco no se mueve de ahí', async () => {
+    lists([item(), item({ id: 'v2', ngo_name: 'Otra ONG' })]);
+    let fail: (e: Error) => void = () => {};
+    vi.spyOn(api.admin.validations, 'approve').mockImplementation(() => { dropFocus(); return new Promise((_, reject) => { fail = reject; }); });
+    mount();
+    press(within(await screen.findByRole('article', { name: 'Manos Unidas' })).getByRole('button', { name: 'Aprobar' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Validar' }));
+    await waitFor(() => expect(api.admin.validations.approve).toHaveBeenCalledTimes(1));
+    fireEvent.click(within(row('Otra ONG')).getByRole('button', { name: 'Rechazar' }));
+    const reason = within(row('Otra ONG')).getByLabelText('Motivo del rechazo');
+    reason.focus();
+    fail(new ApiError('Error al guardar la decisión', 500));
+    await waitFor(() => expect(within(row('Manos Unidas')).getByRole('button', { name: 'Aprobar' })).toBeEnabled());
+    expect(reason).toHaveFocus();
   });
 });

@@ -130,7 +130,7 @@ export function LocationPicker({ query, value, onChange, required = false }: Loc
       )}
       {message && <p role="status" className="text-[13px] text-ink-soft">{message}</p>}
 
-      <div ref={containerRef} aria-label="Mapa para marcar el lugar del voluntariado"
+      <div ref={containerRef} role="group" aria-label="Mapa para marcar el lugar del voluntariado"
         className="h-56 w-full rounded-xl overflow-hidden border border-hairline z-0" />
 
       <div className="w-full flex items-center justify-between gap-2">

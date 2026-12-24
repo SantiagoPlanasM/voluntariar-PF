@@ -27,7 +27,8 @@ export function TeamSection({ className = '' }: { className?: string }) {
       {error && <p role="alert" className="px-1 text-[13px] text-critical">{error}</p>}
       <ul className="rounded-xl bg-surface border border-hairline overflow-hidden">
         {items.map((m) => (
-          <li key={m.ngo_id} className="px-4 py-3 border-t first:border-t-0 border-hairline flex items-center gap-3">
+          // Invitación: los botones van en su renglón, como en CompanySection; al costado, a 375 px, cortan el nombre de la ONG.
+          <li key={m.ngo_id} className="px-4 py-3 border-t first:border-t-0 border-hairline flex flex-wrap items-center gap-x-3 gap-y-2">
             <Avatar src={m.ngo_logo ?? undefined} name={m.ngo_name} kind="org" size={36} />
             <div className="flex-1 min-w-0">
               <p className="text-[15px] font-semibold truncate">{m.ngo_name}</p>
@@ -36,7 +37,7 @@ export function TeamSection({ className = '' }: { className?: string }) {
               </p>
             </div>
             {m.status === 'invited' ? (
-              <div className="flex gap-1.5 flex-shrink-0">
+              <div className="w-full pl-12 flex gap-1.5">
                 <button type="button" disabled={busy === m.ngo_id} onClick={() => void accept(m)} aria-label={`Aceptar invitación de ${m.ngo_name}`}
                   className="h-9 px-3 rounded-[10px] bg-ink text-on-ink text-[13px] font-bold disabled:opacity-50">Aceptar</button>
                 <button type="button" disabled={busy === m.ngo_id} onClick={() => void leave(m)} aria-label={`Rechazar invitación de ${m.ngo_name}`}

@@ -103,7 +103,7 @@ export function SponsorshipHistoryScreen() {
 
   const snapshot = (s: SponsorshipPointSnapshot, struck = false) => (
     <>
-      <span className={struck ? 'line-through' : ''}>{s.detail}</span>
+      <span className={`wrap-anywhere ${struck ? 'line-through' : ''}`}>{s.detail}</span>
       {s.amount != null && <span className={`font-bold text-brand-text ${struck ? 'line-through' : ''}`}> · {formatMoney(s.amount)}</span>}
     </>
   );
@@ -176,7 +176,7 @@ export function SponsorshipHistoryScreen() {
                       {sel.version === a.first_version && a.message && (
                         <div className="p-3 rounded-xl bg-surface-soft">
                           <p className="text-xs font-bold text-ink-soft mb-1">Mensaje al proponer</p>
-                          <p className="text-sm">{a.message}</p>
+                          <p className="text-sm wrap-anywhere">{a.message}</p>
                         </div>
                       )}
                     </div>

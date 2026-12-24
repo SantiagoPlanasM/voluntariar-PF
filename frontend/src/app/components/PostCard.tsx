@@ -17,6 +17,8 @@ import { ChevronRight, Heart, MoreHorizontal, Trash2 } from 'lucide-react';
 import { api, type Post, type Project } from '../../lib/api';
 import { useAuth } from '../../lib/AuthContext';
 import { timeAgo, truncateText, userMessage } from '../../lib/format';
+import { useMenu } from '../../lib/useMenu';
+import { MenuPanel } from '../ui/MenuPanel';
 import { PhotoCarousel } from './PhotoCarousel';
 import { Avatar } from '../ui/Avatar';
 import { VerifiedBadge } from '../ui/VerifiedBadge';
@@ -44,6 +46,7 @@ export function PostCard({ post, project, onDeleted }: Props) {
   const [deleting, setDeleting] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const menu = useMenu(menuOpen, () => setMenuOpen(false));
   const likePending = useRef(false);
 
   async function toggleLike() {
@@ -70,7 +73,7 @@ export function PostCard({ post, project, onDeleted }: Props) {
   }
 
   async function handleDelete() {
-    setMenuOpen(false);
+    menu.close();
     if (deleting) return;
     const mine = user?.id === post.author.id;
     const ok = await confirm({
@@ -118,25 +121,25 @@ export function PostCard({ post, project, onDeleted }: Props) {
         )}
         <div className="flex-1 min-w-0 flex flex-col leading-[1.3]">
           {author.role === 'volunteer'
-            ? <Link to={`/volunteer/${author.id}`} className="min-w-0 flex">{nameEl}</Link>
+            ? <Link to={`/volunteer/${author.id}`} className="min-w-0 min-h-6 flex items-center">{nameEl}</Link>
             : nameEl}
           <span className="text-[13px] text-ink-muted truncate">
             en <Link to={`/project/${post.project.id}`} className="font-semibold text-ink">{post.project.title}</Link> · <span>{timeAgo(post.created_at)}</span>
           </span>
         </div>
         {post.can_delete && (
-          <div className="relative">
-            <button type="button" onClick={() => setMenuOpen(v => !v)} aria-label="Más opciones" aria-haspopup="menu" aria-expanded={menuOpen}
+          <div ref={menu.box} className="relative">
+            <button type="button" onClick={() => setMenuOpen(v => !v)} aria-label="Más opciones" aria-expanded={menuOpen}
               className="w-11 h-11 flex-shrink-0 inline-flex items-center justify-center rounded-full hover:bg-surface-soft">
               <MoreHorizontal size={24} strokeWidth={1.75} aria-hidden="true" />
             </button>
             {menuOpen && (
-              <div role="menu" className="absolute right-1 top-11 z-10 w-52 p-1.5 rounded-xl bg-surface shadow-[var(--elev-popover)] border border-hairline">
-                <button type="button" role="menuitem" onClick={handleDelete} disabled={deleting}
+              <MenuPanel className="right-1 w-52">
+                <button type="button" onClick={handleDelete} disabled={deleting}
                   className="w-full h-11 px-3 rounded-lg text-left text-[15px] font-semibold text-critical hover:bg-surface-soft disabled:opacity-50 inline-flex items-center gap-2">
                   <Trash2 size={18} strokeWidth={1.75} aria-hidden="true" />Borrar publicación
                 </button>
-              </div>
+              </MenuPanel>
             )}
           </div>
         )}
@@ -146,6 +149,7 @@ export function PostCard({ post, project, onDeleted }: Props) {
 
       <div className="h-12 pl-1 pr-2 flex items-center">
         <button type="button" onClick={toggleLike} aria-label={liked ? 'Quitar me gusta' : 'Me gusta'} aria-pressed={liked}
+          aria-description={likes > 0 ? `${likes} me gusta` : undefined}
           className="h-11 px-2.5 inline-flex items-center gap-1.5 text-[15px] font-bold active:scale-95 transition-transform">
           <Heart size={24} strokeWidth={1.75} className={`transition-colors ${liked ? 'fill-like text-like' : 'text-ink'}`} aria-hidden="true" />
           {likes > 0 && <span aria-label={`${likes} me gusta`}>{likes}</span>}

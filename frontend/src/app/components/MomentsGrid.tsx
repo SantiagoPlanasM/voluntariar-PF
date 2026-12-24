@@ -137,17 +137,20 @@ export function MomentsGrid({ filters, pageSize = 9 }: Props) {
       {open && (
         <Modal onClose={() => setOpen(null)} label="Momento" closeOnOverlay={false}
           overlayClassName="fixed inset-0 z-[60] flex items-center justify-center bg-[var(--scrim)] p-4"
-          className="relative w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-2xl"
+          className="w-full max-w-lg max-h-[92dvh] flex flex-col gap-2"
         >
+            {/* Arriba de la tarjeta y no encima: tapaba los tres puntos. */}
             <button
               type="button"
               onClick={() => setOpen(null)}
               aria-label="Cerrar"
-              className="absolute top-2 right-2 z-10 w-11 h-11 flex-shrink-0 rounded-full bg-[var(--photo-chip-dark)] text-white flex items-center justify-center"
+              className="self-end w-11 h-11 flex-shrink-0 rounded-full bg-[var(--photo-chip-dark)] text-white flex items-center justify-center"
             >
               <X size={20} strokeWidth={1.75} aria-hidden="true" />
             </button>
-            <PostCard post={open} onDeleted={handleDeleted} />
+            <div className="min-h-0 overflow-y-auto rounded-2xl">
+              <PostCard post={open} onDeleted={handleDeleted} />
+            </div>
         </Modal>
       )}
     </div>

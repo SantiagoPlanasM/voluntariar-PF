@@ -346,15 +346,19 @@ export function ProjectDetails() {
 
             <div className="px-4 md:px-6 pt-5 pb-6 flex flex-col gap-3">
               <h1 className="text-[22px] font-bold leading-[1.2] tracking-[-0.3px]">{project.title}</h1>
-              <div className="flex items-center gap-2 flex-wrap text-[15px]">
-                <Link to={project.ngo_id ? `/ngo/${project.ngo_id}` : '#'} className="inline-flex items-center gap-2 min-w-0">
+              {/* El punto separa a la ONG del puntaje solo si están en el mismo renglón. Ocupa los 16 px de antes del puntaje: si
+                  este baja, quedan a la izquierda del borde y se recortan (con 4 px de aire para el borde del foco). */}
+              <div className="-ml-4 [clip-path:inset(-4px_-4px_-4px_12px)] flex items-center gap-y-2 flex-wrap text-[15px]">
+                <Link to={project.ngo_id ? `/ngo/${project.ngo_id}` : '#'} className="ml-4 inline-flex items-center gap-2 min-w-0">
                   <Avatar src={project.ngo_logo} name={project.ngo_name || 'ONG'} kind="org" size={28} />
                   <span className="font-semibold truncate">{project.ngo_name}</span>
                   {project.ngo_verified && <VerifiedBadge />}
                 </Link>
-                <span className="text-[13px] text-ink-muted inline-flex items-center gap-1">
-                  ·{' '}
-                  {avg ? <><Star size={14} className="fill-star text-star" aria-hidden="true" />{avg} · {project.ratings.length} {project.ratings.length === 1 ? 'reseña' : 'reseñas'}</> : 'Nuevo, sin reseñas'}
+                <span className="text-[13px] text-ink-muted inline-flex items-center">
+                  <span className="w-4 text-center" aria-hidden="true">·</span>
+                  <span className="inline-flex items-center gap-1">
+                    {avg ? <><Star size={14} className="fill-star text-star" aria-hidden="true" />{avg} · {project.ratings.length} {project.ratings.length === 1 ? 'reseña' : 'reseñas'}</> : 'Nuevo, sin reseñas'}
+                  </span>
                 </span>
               </div>
               {!!project.sponsors?.length && (
@@ -378,13 +382,13 @@ export function ProjectDetails() {
             </div>
 
             <div className="px-4 md:px-6 pb-6 grid grid-cols-3 gap-3">
-              <div className="flex flex-col gap-1"><span className="text-xs font-semibold text-ink-muted">{project.type === 'fugaz' ? 'Duración' : 'Dedicación'}</span><span className="text-[15px] font-bold leading-snug">{hoursLabel}</span></div>
+              <div className="flex flex-col gap-1"><span className="text-xs font-semibold text-ink-muted">{project.type === 'fugaz' ? 'Duración' : 'Dedicación'}</span><span className="text-[15px] font-bold leading-snug wrap-anywhere">{hoursLabel}</span></div>
               <div className="flex flex-col gap-1"><span className="text-xs font-semibold text-ink-muted">Costo por persona</span><span className="text-[15px] font-bold leading-snug">{(project.cost_per_person || 0) === 0 ? 'Sin costo' : formatMoney(project.cost_per_person)}</span></div>
               <div className="flex flex-col gap-1"><span className="text-xs font-semibold text-ink-muted">Lugares</span><span className="text-[15px] font-bold leading-snug">{formatNumber(project.current_volunteers || 0)} de {formatNumber(project.volunteers_needed || 0)}</span></div>
             </div>
             <div className="px-4 md:px-6 pb-6 flex items-center gap-2 text-[15px]">
               {remote ? <Laptop size={16} strokeWidth={1.75} aria-hidden="true" className="flex-shrink-0" /> : <MapPin size={16} strokeWidth={1.75} aria-hidden="true" className="flex-shrink-0" />}
-              <span className="flex-1 min-w-0">{remote ? (project.location && project.location.toLowerCase() !== 'remoto' ? `Remoto · ${project.location}` : '100% remoto') : project.location}</span>
+              <span className="flex-1 min-w-0 wrap-anywhere">{remote ? (project.location && project.location.toLowerCase() !== 'remoto' ? `Remoto · ${project.location}` : '100% remoto') : project.location}</span>
               {mapsHref && !remote && <a href={mapsHref} target="_blank" rel="noopener noreferrer" className="font-semibold flex-shrink-0">Cómo llegar</a>}
             </div>
             {/* §315: cuándo es, y agregarlo al calendario (Google, o el .ics para cualquier otro). */}
@@ -411,13 +415,13 @@ export function ProjectDetails() {
 
             <div className="px-4 md:px-6">
               <Section id="sobre" title="Sobre el voluntariado">
-                <p className="text-[15px] leading-[1.5] whitespace-pre-line">{project.full_description || project.description}</p>
+                <p className="text-[15px] leading-[1.5] whitespace-pre-line wrap-anywhere">{project.full_description || project.description}</p>
                 {project.requirements && project.requirements.length > 0 && (
                   <div className="flex flex-col gap-1.5">
                     <h3 className="text-xs font-semibold text-ink-soft">Requisitos</h3>
                     <ul className="flex flex-col gap-1">
                       {project.requirements.map((r, i) => (
-                        <li key={i} className="flex items-start gap-2 text-[15px]"><Check size={16} strokeWidth={2} className="mt-1 text-ink-muted flex-shrink-0" aria-hidden="true" />{r}</li>
+                        <li key={i} className="flex items-start gap-2 text-[15px] wrap-anywhere"><Check size={16} strokeWidth={2} className="mt-1 text-ink-muted flex-shrink-0" aria-hidden="true" />{r}</li>
                       ))}
                     </ul>
                   </div>
@@ -457,7 +461,7 @@ export function ProjectDetails() {
                         <dd className="order-1 text-[22px] font-extrabold tracking-[-0.3px] leading-tight break-words">
                           {kpiValue(k)}
                         </dd>
-                        <dt className="order-2 text-[13px] text-ink-soft">{k.nombre}</dt>
+                        <dt className="order-2 text-[13px] text-ink-soft wrap-anywhere">{k.nombre}</dt>
                       </div>
                     ))}
                   </dl>
@@ -526,7 +530,7 @@ export function ProjectDetails() {
                               <Star key={i} size={14} className={i < r.rating ? 'fill-star text-star' : 'text-hairline'} aria-hidden="true" />
                             ))}
                           </div>
-                          {r.comment && <p className="text-[15px] leading-snug text-ink-soft">{r.comment}</p>}
+                          {r.comment && <p className="text-[15px] leading-snug text-ink-soft wrap-anywhere">{r.comment}</p>}
                         </div>
                       </li>
                     ))}

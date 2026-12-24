@@ -1,16 +1,16 @@
 // "Empleados" de la empresa (/company/empleados, §355; docs/PLAN_EQUIPOS.md paso 3). La empresa suma por email a
 // cuentas de voluntario, con un cargo opcional. Hasta que la persona acepta no ve nada de su participación; después,
-// sus horas certificadas y en cuántos voluntariados participó. Mismo molde que "Acceso del equipo" (NGOTeam).
-import { useEffect, useId, useState } from 'react';
+// sus horas certificadas y en qué voluntariados participó. Mismo molde que "Acceso del equipo" (NGOTeam).
+import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { ArrowLeft, Loader2, Trash2 } from 'lucide-react';
+import { ArrowLeft, ChevronDown, Loader2, Trash2 } from 'lucide-react';
 import { api, CompanyEmployee } from '../../lib/api';
-import { userMessage } from '../../lib/format';
+import { formatNumber, userMessage } from '../../lib/format';
 import { useLatestRequest } from '../../lib/useLatestRequest';
 import { InlineError } from './LoadError';
 import { Avatar } from '../ui/Avatar';
 import { PROFILE_FIELD } from '../ui/fieldStyles';
-import { useConfirm } from '../ui/UiProvider';
+import { useConfirm, useToast } from '../ui/UiProvider';
 import { cancelInviteDialog, personLabel, removeButtonLabel } from '../team/invites';
 
 /** "12 h en 2 voluntariados" para un empleado activo; null para un invitado (la fila dice "Invitación enviada"). */
@@ -18,17 +18,63 @@ export function participationSummary(e: CompanyEmployee): string | null {
   if (e.status !== 'active') return null;
   const n = e.participations?.length ?? 0;
   if (n === 0) return 'Todavía no participó en voluntariados';
-  return `${Math.round(e.total_hours ?? 0)} h en ${n} ${n === 1 ? 'voluntariado' : 'voluntariados'}`;
+  return `${formatNumber(e.total_hours ?? 0)} h en ${n} ${n === 1 ? 'voluntariado' : 'voluntariados'}`;
 }
 
-function PositionField({ employee, onSave }: { employee: CompanyEmployee; onSave: (value: string) => void }) {
-  const [value, setValue] = useState(employee.position ?? '');
-  useEffect(() => { setValue(employee.position ?? ''); }, [employee.position]);
+/** En cuáles participa, con las horas que certificó cada ONG: es lo que se les promete a la empresa y a la persona. */
+function Participations({ employee }: { employee: CompanyEmployee }) {
+  const list = employee.participations ?? [];
+  if (list.length === 0) return null;
+  const label = list.length === 1 ? 'Ver el voluntariado' : `Ver los ${list.length} voluntariados`;
   return (
-    <input aria-label={`Cargo de ${personLabel(employee)}`} value={value} maxLength={100} placeholder="Sin cargo"
-      onChange={(e) => setValue(e.target.value)}
-      onBlur={() => { if (value.trim() !== (employee.position ?? '')) onSave(value); }}
-      className="h-9 w-full sm:w-60 px-2 rounded-lg bg-surface-soft border border-hairline text-[13px]" />
+    <details className="group">
+      <summary aria-label={`${label} de ${employee.name}`}
+        className="h-11 w-fit flex items-center gap-1 text-[13px] font-semibold cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+        {label}<ChevronDown size={16} strokeWidth={1.75} aria-hidden="true" className="flex-shrink-0 transition-transform group-open:rotate-180" />
+      </summary>
+      <ul className="pb-1 flex flex-col gap-1.5">
+        {list.map((p) => (
+          <li key={p.project_id} className="flex flex-col">
+            <Link to={`/project/${p.project_id}`} className="min-h-6 flex items-center text-[13px] font-semibold wrap-anywhere">{p.title}</Link>
+            <span className="text-xs text-ink-muted break-words">{p.ngo_name} · {p.hours > 0 ? `${formatNumber(p.hours)} h` : 'todavía sin horas'}</span>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+/** El cargo, en la fila: se guarda con Enter o al salir del campo, si cambió; Escape vuelve al guardado. */
+function PositionField({ employee, onSave }: { employee: CompanyEmployee; onSave: (value: string) => Promise<void> }) {
+  const saved = employee.position ?? '';
+  const [value, setValue] = useState(saved);
+  const [error, setError] = useState('');
+  const sending = useRef<string | null>(null);   // el que está en camino: Enter y después salir del campo es un solo pedido
+  const errorId = useId();
+
+  const save = async () => {
+    const next = value.trim();
+    setValue(next);
+    setError('');
+    if (next === (sending.current ?? saved)) return;
+    sending.current = next;
+    try { await onSave(next); }
+    catch (err) { setError(userMessage(err, 'No pudimos cambiar el cargo.')); }
+    finally { sending.current = null; }
+  };
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter') void save();
+    if (e.key === 'Escape') { setValue(saved); setError(''); }
+  };
+
+  return (
+    <div className="flex flex-col gap-1">
+      <input aria-label={`Cargo de ${personLabel(employee)}`} value={value} maxLength={100} placeholder="Sin cargo"
+        aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined}
+        onChange={(e) => setValue(e.target.value)} onKeyDown={onKeyDown} onBlur={() => void save()}
+        className="h-9 w-full sm:w-60 px-2 rounded-lg bg-surface-soft border border-hairline text-[13px]" />
+      {error && <p id={errorId} role="alert" className="text-[13px] text-critical">{error}</p>}
+    </div>
   );
 }
 
@@ -41,6 +87,7 @@ export function CompanyEmployees() {
   const [inviting, setInviting] = useState(false);
   const [error, setError] = useState('');
   const confirm = useConfirm();
+  const toast = useToast();
   const latest = useLatestRequest();
   const emailId = useId();
   const positionId = useId();
@@ -69,11 +116,9 @@ export function CompanyEmployees() {
   };
 
   const savePosition = async (e: CompanyEmployee, value: string) => {
-    setError('');
-    try {
-      const { employee } = await api.employees.setPosition(e.id, value);
-      setEmployees((xs) => xs.map((x) => (x.id === e.id ? { ...x, position: employee.position } : x)));
-    } catch (err) { setError(userMessage(err, 'No pudimos cambiar el cargo.')); }
+    const { employee } = await api.employees.setPosition(e.id, value);
+    setEmployees((xs) => xs.map((x) => (x.id === e.id ? { ...x, position: employee.position } : x)));
+    toast(`Guardaste el cargo de ${personLabel(e)}`);
   };
 
   const remove = async (e: CompanyEmployee) => {
@@ -153,7 +198,8 @@ export function CompanyEmployees() {
                       </button>
                     </div>
                     <div className="pl-12">
-                      <PositionField employee={e} onSave={(v) => void savePosition(e, v)} />
+                      <PositionField employee={e} onSave={(v) => savePosition(e, v)} />
+                      <Participations employee={e} />
                     </div>
                   </li>
                 );

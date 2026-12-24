@@ -2,7 +2,8 @@
 // Lo usan los mails de ADMIN_EMAILS, sean del rol que sean. La autorización es de la API (regla 15): si responde 403,
 // la pantalla lo dice. Cada fila: la ONG, el CUIT, la personería, los dos PDF (link firmado que vence) y, si está en
 // revisión, "Aprobar" (con confirmación) o "Rechazar" (con el motivo, que le llega a la ONG por notificación y email).
-import { useCallback, useEffect, useState } from 'react';
+// La que se decide se va de "En revisión" y un aviso dice qué se hizo; en "Todas" queda con su estado.
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { FileText, Loader2 } from 'lucide-react';
 import { api, AdminValidation, ApiError, ValidationDoc } from '../../lib/api';
@@ -11,7 +12,7 @@ import { openSignedLink } from '../../lib/cv';
 import { timeAgo, userMessage } from '../../lib/format';
 import { REASON_MAX, checkRejectReason, legalTypeLabel } from '../../lib/ngoValidation';
 import { Button } from '../ui/Button';
-import { useConfirm } from '../ui/UiProvider';
+import { useConfirm, useToast } from '../ui/UiProvider';
 import { InlineError } from './LoadError';
 import { ValidationChip } from './NGOValidation';
 
@@ -23,11 +24,22 @@ const DOCS: { key: ValidationDoc; view: string }[] = [
   { key: 'registration', view: 'Ver constancia' },
 ];
 
+/** `decided`: se decidió acá, desde que se cargó la lista. */
+type Row = AdminValidation & { decided?: boolean };
+
+/** Al decidir, los botones se deshabilitan o se van, y el foco se pierde con ellos: lo pone en `el`. A quien ya está en otro
+ *  lado no lo mueve. */
+function recoverFocus(el: HTMLElement | null) {
+  if (!document.activeElement || document.activeElement === document.body) el?.focus({ preventScroll: true });
+}
+
 export function AdminValidations() {
   const { user, openAuthModal } = useAuth();
+  const toast = useToast();
   const [all, setAll] = useState(false);
-  const [items, setItems] = useState<AdminValidation[] | null>(null);
+  const [items, setItems] = useState<Row[] | null>(null);
   const [error, setError] = useState<{ message: string; forbidden: boolean } | null>(null);
+  const results = useRef<HTMLElement>(null);
 
   const load = useCallback(() => {
     setError(null);
@@ -43,6 +55,11 @@ export function AdminValidations() {
   }, [all]);
   useEffect(() => { if (user) load(); }, [user, load]);
 
+  // Una que decidió otro administrador no se va de "En revisión": queda con el mensaje que lo dice.
+  const shown = items?.filter((v) => all || !v.decided) ?? null;
+  const gone = (items?.length ?? 0) - (shown?.length ?? 0);
+  useEffect(() => { if (gone > 0) recoverFocus(results.current); }, [gone]);
+
   if (!user) {
     return (
       <div className="min-h-screen bg-canvas-soft flex flex-col items-center justify-center gap-3 px-6 text-center">
@@ -52,7 +69,8 @@ export function AdminValidations() {
     );
   }
 
-  const replace = (v: AdminValidation) => setItems((list) => list?.map((x) => (x.id === v.id ? v : x)) ?? list);
+  const replace = (v: Row) => setItems((list) => list?.map((x) => (x.id === v.id ? v : x)) ?? list);
+  const decided = (v: AdminValidation, done: string) => { replace({ ...v, decided: true }); toast(done); };
   const filters = [{ key: false, label: 'En revisión' }, { key: true, label: 'Todas' }];
 
   return (
@@ -71,17 +89,17 @@ export function AdminValidations() {
                 </button>
               ))}
             </div>
-            {error ? (
-              <InlineError message={error.message} onRetry={load} />
-            ) : !items ? (
-              <Loader2 className="w-5 h-5 animate-spin text-ink-muted" aria-label="Cargando" />
-            ) : items.length === 0 ? (
-              <p className="text-[15px] text-ink-soft">{all ? 'Todavía no hay validaciones.' : 'No hay validaciones en revisión.'}</p>
-            ) : (
-              <div className="flex flex-col gap-3">
-                {items.map((v) => <ValidationRow key={v.id} v={v} onChange={replace} />)}
-              </div>
-            )}
+            <section ref={results} tabIndex={-1} aria-label="Validaciones" className="flex flex-col gap-3">
+              {error ? (
+                <InlineError message={error.message} onRetry={load} />
+              ) : !shown ? (
+                <Loader2 className="w-5 h-5 animate-spin text-ink-muted" aria-label="Cargando" />
+              ) : shown.length === 0 ? (
+                <p className="text-[15px] text-ink-soft">{all ? 'Todavía no hay validaciones.' : 'No hay validaciones en revisión.'}</p>
+              ) : (
+                shown.map((v) => <ValidationRow key={v.id} v={v} onChange={replace} onDecided={decided} />)
+              )}
+            </section>
           </>
         )}
       </div>
@@ -89,9 +107,24 @@ export function AdminValidations() {
   );
 }
 
-function ValidationRow({ v, onChange }: { v: AdminValidation; onChange: (v: AdminValidation) => void }) {
+/** Dónde queda el foco cuando termina una decisión y la tarjeta sigue ahí: en el botón, para probar de nuevo, o en la tarjeta si
+ *  ya no hay nada para decidir. */
+function useFocusAfterDeciding(deciding: boolean) {
+  const card = useRef<HTMLElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const before = useRef(false);
+  useEffect(() => {
+    if (before.current && !deciding) recoverFocus(button.current?.disabled === false ? button.current : card.current);
+    before.current = deciding;
+  }, [deciding]);
+  return { card, button };
+}
+
+function ValidationRow({ v, onChange, onDecided }:
+  { v: AdminValidation; onChange: (v: AdminValidation) => void; onDecided: (v: AdminValidation, done: string) => void }) {
   const confirm = useConfirm();
   const [busy, setBusy] = useState<'open' | 'decide' | null>(null);
+  const focus = useFocusAfterDeciding(busy === 'decide');
   const [error, setError] = useState('');
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState('');
@@ -122,7 +155,7 @@ function ValidationRow({ v, onChange }: { v: AdminValidation; onChange: (v: Admi
       confirmLabel: 'Validar', cancelLabel: 'Volver',
     });
     if (!ok) return;
-    await run('decide', async () => { onChange((await api.admin.validations.approve(v)).validation); });
+    await run('decide', async () => { onDecided((await api.admin.validations.approve(v)).validation, `Validaste ${v.ngo_name}`); });
   };
 
   const reject = async () => {
@@ -131,7 +164,7 @@ function ValidationRow({ v, onChange }: { v: AdminValidation; onChange: (v: Admi
     await run('decide', async () => {
       const { validation } = await api.admin.validations.reject(v, reason.trim());
       setRejecting(false);
-      onChange(validation);
+      onDecided(validation, `Rechazaste la validación de ${v.ngo_name}`);
     });
   };
 
@@ -139,7 +172,7 @@ function ValidationRow({ v, onChange }: { v: AdminValidation; onChange: (v: Admi
   // La insignia vale para un solo CUIT: con otro en el perfil, la API no deja aprobar.
   const otherCuit = pending && Boolean(v.profile_cuit) && v.profile_cuit !== v.cuit;
   return (
-    <article aria-label={v.ngo_name} className="rounded-xl bg-surface border border-hairline p-4 flex flex-col gap-3">
+    <article ref={focus.card} tabIndex={-1} aria-label={v.ngo_name} className="rounded-xl bg-surface border border-hairline p-4 flex flex-col gap-3">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <Link to={`/ngo/${encodeURIComponent(v.ngo_id)}`} className="text-[15px] font-bold hover:underline">{v.ngo_name}</Link>
@@ -168,7 +201,7 @@ function ValidationRow({ v, onChange }: { v: AdminValidation; onChange: (v: Admi
         ))}
         {pending && !rejecting && (
           <>
-            <Button variant="primary" disabled={busy !== null || otherCuit} onClick={() => void approve()}>Aprobar</Button>
+            <Button ref={focus.button} variant="primary" disabled={busy !== null || otherCuit} onClick={() => void approve()}>Aprobar</Button>
             <Button variant="text" disabled={busy !== null} onClick={() => { setError(''); setRejecting(true); }}>Rechazar</Button>
           </>
         )}
@@ -181,7 +214,7 @@ function ValidationRow({ v, onChange }: { v: AdminValidation; onChange: (v: Admi
             className="w-full px-3.5 py-2.5 rounded-[10px] bg-surface-soft text-[15px] border-[1.5px] border-hairline focus:bg-surface focus:border-ink outline-none" />
           <p className="text-[13px] text-ink-muted text-right">{reason.length}/{REASON_MAX}</p>
           <div className="flex flex-wrap gap-2">
-            <Button variant="danger" busy={busy === 'decide'} busyLabel="Rechazando…" onClick={() => void reject()}>Confirmar rechazo</Button>
+            <Button ref={focus.button} variant="danger" busy={busy === 'decide'} busyLabel="Rechazando…" onClick={() => void reject()}>Confirmar rechazo</Button>
             <Button variant="text" disabled={busy !== null} onClick={() => { setRejecting(false); setError(''); }}>Cancelar</Button>
           </div>
         </div>

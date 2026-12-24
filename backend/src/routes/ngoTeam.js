@@ -167,7 +167,7 @@ router.post('/mias/:ngoId/aceptar', requireAuth, requireRole('volunteer'), async
     if (!row) return res.status(404).json({ error: 'No tenés una invitación de esa ONG' });
     if (r.changes === 1) {
       await notify(row.owner_id, 'team_joined', `${req.user.name} se sumó a tu equipo`,
-        `Rol: ${row.rol}.`, { ngo_id: ngoId, user_id: req.user.id });
+        `Rol: ${ROLE_LABEL[row.rol]}.`, { ngo_id: ngoId, user_id: req.user.id });
     }
     res.json({ membership: fmtMembership(row) });
   } catch (err) {

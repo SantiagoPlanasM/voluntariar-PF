@@ -3,6 +3,7 @@
 // El backend lo manda solo con la postulación pendiente o aprobada (si no, null). Donde está el email del postulante
 // (panel de la ONG y detalle del voluntariado) aparece el teléfono como link `tel:` (en el celular, llama directo),
 // con un nombre accesible que dice a quién. Sin teléfono, no se dibuja nada.
+// Con lo que se toca en esa misma tarjeta: en un celular angosto, "Rechazar" y "Guardar" pasaban el borde de la pantalla.
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router';
@@ -37,6 +38,19 @@ describe('Teléfono de la postulación para la ONG', () => {
     expect(link).toHaveAttribute('href', 'tel:+549351555-1234');
     const beto = (await screen.findByText('Beto')).closest('.p-4') as HTMLElement;
     expect(within(beto).queryByRole('link', { name: /Llamar/ })).toBeNull();
+  });
+
+  test('detalle del voluntariado: si los botones no entran al lado, bajan de renglón', async () => {
+    vi.spyOn(api.projects, 'get').mockResolvedValue({ project } as never);
+    vi.spyOn(api.enrollments, 'byProject').mockResolvedValue({ enrollments: [enr('e1', 'Ana', 'pending', null), enr('e2', 'Beto', 'approved', null)] });
+    render(<MemoryRouter initialEntries={['/ngo/dashboard/project/proj-1']}><Routes>
+      <Route path="/ngo/dashboard/project/:projectId" element={<NGOProjectDetail />} />
+    </Routes></MemoryRouter>);
+    expect((await screen.findByRole('button', { name: 'Rechazar' })).parentElement).toHaveClass('flex-wrap');
+    expect(screen.getByRole('button', { name: 'Guardar' }).parentElement).toHaveClass('flex-wrap');
+    const name = screen.getByText('Ana');   // y el nombre no se parte letra por letra para dejarles lugar al estado y los íconos
+    expect(name).toHaveClass('min-w-19');
+    expect(name.parentElement).toHaveClass('flex-wrap');
   });
 
   test('panel de la ONG: las pendientes muestran el teléfono', async () => {

@@ -216,11 +216,11 @@ export function SponsorshipAgreementScreen() {
               <span className="h-[22px] px-2 rounded-md border border-dashed border-border-strong text-xs font-bold text-ink inline-flex items-center">Se va a quitar</span>
             )}
           </div>
-          <p className={`text-[15px] leading-snug ${removing ? 'line-through' : ''}`}>{pt.detail}</p>
+          <p className={`text-[15px] leading-snug wrap-anywhere ${removing ? 'line-through' : ''}`}>{pt.detail}</p>
           {pt.amount != null && <p className={`text-[15px] font-bold text-brand-text ${removing ? 'line-through' : ''}`}>{formatMoney(pt.amount)}</p>}
           {change?.kind === 'edit' && change.before && (
             <p className="text-[13px] text-ink-soft">
-              Antes: <s>{change.before.detail}</s>
+              Antes: <s className="wrap-anywhere">{change.before.detail}</s>
               {change.before.amount != null && change.before.amount !== pt.amount && <> · <s>{formatMoney(change.before.amount)}</s></>}
             </p>
           )}
@@ -300,7 +300,7 @@ export function SponsorshipAgreementScreen() {
             {partial && <p className="text-[13px] text-ink-soft">Los cambios de antes de la versión {oldest} no se guardaban.</p>}
             <p className="text-[13px] text-ink-soft">Están marcados abajo.{!blocked && ` Revisalos y, si estás de acuerdo, aceptá la versión ${a.version}.`}</p>
             {removed.length > 0 && (
-              <p className="text-[13px] text-ink-soft">
+              <p className="text-[13px] text-ink-soft wrap-anywhere">
                 {removed.length === 1 ? 'Se quitó' : 'Se quitaron'}: {removed.map(r => r.detail).join(', ')}
               </p>
             )}
@@ -382,12 +382,12 @@ export function SponsorshipAgreementScreen() {
               <h2 className="text-[15px] font-bold">Charla</h2>
               <ul className="flex flex-col gap-2">
                 {a.message && (
-                  <li className="text-sm"><span className="font-semibold">{a.company_name}</span> <span className="text-ink-muted">(al proponer)</span><p>{a.message}</p></li>
+                  <li className="text-sm"><span className="font-semibold">{a.company_name}</span> <span className="text-ink-muted">(al proponer)</span><p className="wrap-anywhere">{a.message}</p></li>
                 )}
                 {a.messages.map(m => (
                   <li key={m.id} className="text-sm">
                     <span className="font-semibold">{m.author_name}</span> <span className="text-ink-muted">{formatTime(m.created_at)}</span>
-                    <p className="whitespace-pre-line">{m.body}</p>
+                    <p className="whitespace-pre-line wrap-anywhere">{m.body}</p>
                   </li>
                 ))}
                 {!a.message && a.messages.length === 0 && <li className="text-sm text-ink-muted">Todavía no hay mensajes.</li>}

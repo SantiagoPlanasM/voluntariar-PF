@@ -28,7 +28,7 @@ function asViewer(user: User | null) {
 
 /** "Borrar publicación" vive en el menú "···" (Más opciones). */
 const openMenu = () => fireEvent.click(screen.getByRole('button', { name: 'Más opciones' }));
-const deleteButton = () => { if (!screen.queryByRole('menuitem', { name: 'Borrar publicación' })) openMenu(); return screen.getByRole('menuitem', { name: 'Borrar publicación' }); };
+const deleteButton = () => { if (!screen.queryByRole('button', { name: 'Borrar publicación' })) openMenu(); return screen.getByRole('button', { name: 'Borrar publicación' }); };
 
 function renderCard(post = makePost(), onDeleted = vi.fn()) {
   render(
@@ -55,6 +55,13 @@ describe('<PostCard /> — contenido', () => {
     expect(screen.getByRole('link', { name: 'Reforestación Urbana' })).toHaveAttribute('href', '/project/proj-1');
     expect(screen.getByText('5 min')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Reforestación Urbana' })).toHaveAttribute('src', 'https://img.test/p1.jpg');
+  });
+
+  test('el link del autor mide 24 px de alto: pegado al del voluntariado, con menos se toca el que no es', () => {
+    renderCard();
+    const author = screen.getAllByText('María García').map(el => el.closest('a')).find(a => a && a.tabIndex === 0);
+    expect(author).toHaveAttribute('href', '/volunteer/user-1');
+    expect(author).toHaveClass('min-h-6');
   });
 
   test('con varias fotos usa el carrusel', () => {
@@ -140,6 +147,8 @@ describe('<PostCard /> — me gusta', () => {
   test('muestra la cantidad de me gusta; con 0 no muestra el contador', () => {
     const { unmount } = render(<MemoryRouter><PostCard post={makePost({ likes_count: 3 })} /></MemoryRouter>);
     expect(screen.getByLabelText('3 me gusta')).toBeInTheDocument();
+    // El nombre del botón tapa el número: el lector lo dice como descripción.
+    expect(screen.getByRole('button', { name: 'Me gusta' })).toHaveAttribute('aria-description', '3 me gusta');
     unmount();
     render(<MemoryRouter><PostCard post={makePost({ likes_count: 0 })} /></MemoryRouter>);
     expect(screen.queryByLabelText(/^\d+ me gusta$/)).not.toBeInTheDocument();
