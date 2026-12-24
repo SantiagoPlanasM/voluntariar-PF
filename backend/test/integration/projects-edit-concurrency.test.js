@@ -1,8 +1,9 @@
 // test/integration/projects-edit-concurrency.test.js
 //
 // Editar un voluntariado (PUT /api/projects/:id) a la vez que otro pedido cambia la misma fila: "Sumar un cupo", cancelarlo
-// u otra edición. Lo que la edición no trae sale de la fila ya bloqueada, así que ninguno pisa el cambio del otro.
-const { test, describe, before, after } = require('node:test');
+// u otra edición. Lo que la edición no trae sale de la fila ya bloqueada, así que ninguno pisa el cambio del otro. Si lo
+// borran, lo dice.
+const { test, describe, before, after, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const { setupTestServer } = require('./helpers');
 const { whileRowLocked } = require('./crossed-requests');
@@ -67,6 +68,18 @@ describe('PUT /api/projects/:id a la vez que otro cambio', () => {
       () => put(id, { volunteers_needed: 2 }));
     assert.deepEqual([r.status, r.body.error], [400, 'No podés bajar la capacidad a 2: ya hay 3 voluntarios aprobados.']);
     assert.equal((await row(id)).cupos, 5);
+  });
+
+  test('si lo borran justo después de guardar, dice que ya no está', async () => {
+    const id = await create();
+    const save = db.transaction;
+    mock.method(db, 'transaction', async (work) => {
+      const result = await save.call(db, work);
+      await db.run('DELETE FROM projects WHERE id=$1', [id]);
+      return result;
+    }, { times: 1 });
+    const r = await put(id, { title: 'Merienda de los lunes' });
+    assert.deepEqual([r.status, r.body.error], [404, 'Proyecto no encontrado o sin permiso']);
   });
 
   test('veinte vueltas de editar y sumar un cupo a la vez: no se pierde ninguno', async () => {

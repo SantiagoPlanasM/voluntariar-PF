@@ -95,7 +95,8 @@ export function SponsorshipAgreementScreen() {
   };
 
   /** `silent`: llegó un aviso en vivo, con el acuerdo a la vista. Cambia solo el acuerdo: el borrador, el punto que se está
-   *  editando y el mensaje a medio escribir quedan. Si no se puede traer, queda lo que se ve. */
+   *  editando y el mensaje a medio escribir quedan. Si no se puede traer, queda lo que se ve; si ya no está (la empresa puede
+   *  retirar la propuesta), lo dice. */
   const load = async (silent = false) => {
     const req = latest.start();
     if (!silent) setLoadError(null);
@@ -106,7 +107,10 @@ export function SponsorshipAgreementScreen() {
       setLoadError(null);
       show(agreement, silent);
     } catch (e) {
-      if (!silent && latest.isLatest(req)) setLoadError(describeLoadError(e, 'No encontramos este acuerdo'));
+      if (!latest.isLatest(req)) return;
+      const gone = a !== null && e instanceof ApiError && e.status === 404;
+      if (gone) setLoadError({ message: `Esta propuesta ya no está${a.my_side === 'ngo' ? `: puede que ${a.company_name} la haya retirado` : ''}.`, retry: false });
+      else if (!silent) setLoadError(describeLoadError(e, 'No encontramos este acuerdo'));
     }
   };
   useEffect(() => { void load(); }, [empresaId, projectId]);
@@ -134,7 +138,8 @@ export function SponsorshipAgreementScreen() {
     return () => window.removeEventListener('beforeunload', warn);
   }, [unsaved]);
 
-  /** Corre un cambio: muestra el acuerdo que devuelve, o el error; si el acuerdo cambió o se cerró (409), recarga. */
+  /** Corre un cambio: muestra el acuerdo que devuelve, o el error; si el acuerdo cambió o se cerró (409) o algo ya no está (404),
+   *  recarga. */
   const run = async (call: () => Promise<{ agreement: SponsorshipAgreement }>, after?: () => void) => {
     setBusy(true);
     setError('');
@@ -145,7 +150,7 @@ export function SponsorshipAgreementScreen() {
       after?.();
     } catch (e) {
       setError(userMessage(e, 'No pudimos guardar el cambio. Revisá tu conexión y probá de nuevo.'));
-      if (e instanceof ApiError && e.status === 409) await load();
+      if (e instanceof ApiError && (e.status === 409 || e.status === 404)) await load();
     } finally {
       setBusy(false);
     }
@@ -357,7 +362,7 @@ export function SponsorshipAgreementScreen() {
             <div className="px-4 pt-4 pb-3 flex flex-col gap-3">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h2 id="puntos-acuerdo" className="text-[17px] font-bold">Puntos del acuerdo</h2>
-                {totalMoney > 0 && (
+                {totalMoney > 0 && a.status !== 'rechazado' && (
                   <p className="text-sm text-ink-soft">Dinero comprometido: <strong className="text-brand-text">{formatMoney(totalMoney)}</strong></p>
                 )}
               </div>

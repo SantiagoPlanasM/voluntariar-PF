@@ -992,15 +992,17 @@ router.put('/:id', requireAuth, requireRole('ngo'), async (req, res) => {
   try {
     const ngo = await db.get('SELECT id, nombre AS name FROM ngos WHERE user_id=$1', [req.user.id]);
     const notice = await db.transaction((tx) => editProject(tx, req.params.id, ngo, req.body || {}));
-    if (notice) await notifyPeople(notice);
+    if (notice) {
+      await notifyPeople(notice);
+      void sendSpaced(emailsOf(notice));   // de a uno y sin que la respuesta los espere; nunca rechaza
+    }
 
-    // La respuesta sale de la base (lo guardado), no del body.
+    // La respuesta sale de la base (lo guardado), no del body. Si lo borraron justo después de guardar, ya no está.
     const updated = await db.get('SELECT * FROM projects WHERE id=$1', [req.params.id]);
+    if (!updated) return res.status(404).json({ error: 'Proyecto no encontrado o sin permiso' });
     Object.assign(updated, await loadAssoc(db, req.params.id));
     updated.roles_detail = await roleSlots(db, req.params.id);
     res.json({ project: fmt(updated) });
-
-    if (notice) void sendSpaced(emailsOf(notice));   // de a uno y sin que la respuesta los espere; nunca rechaza
   } catch (err) {
     if (err instanceof EditError) return res.status(err.status).json({ error: err.message });
     console.error('PUT /projects error:', err);

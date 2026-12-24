@@ -133,13 +133,15 @@ describe('Detalle del voluntariado de la ONG: los errores son avisos de la app, 
     expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos guardar tu decisión. Revisá tu conexión y probá de nuevo.');
   });
 
-  test('mientras se guarda la decisión, "Aprobar" y "Rechazar" de esa fila quedan deshabilitados', async () => {
-    vi.spyOn(api.enrollments, 'updateStatus').mockReturnValue(new Promise(() => {}));
+  test('mientras se guarda la decisión, ni "Aprobar" ni "Rechazar" de esa fila mandan otra', async () => {
+    const update = vi.spyOn(api.enrollments, 'updateStatus').mockReturnValue(new Promise(() => {}));
     mount();
     const aprobar = await screen.findByRole('button', { name: /Aprobar/ });
     fireEvent.click(aprobar);
-    await waitFor(() => expect(aprobar).toBeDisabled());
+    await waitFor(() => expect(aprobar).toHaveAttribute('aria-disabled', 'true'));
     expect(aprobar).toHaveAttribute('aria-busy', 'true');
+    fireEvent.click(aprobar);
+    expect(update).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('button', { name: /Rechazar/ })).toBeDisabled();
   });
 

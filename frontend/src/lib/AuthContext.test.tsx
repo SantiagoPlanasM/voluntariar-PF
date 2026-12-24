@@ -146,6 +146,50 @@ describe('AuthProvider: mientras se verifica la sesión guardada', () => {
     expect(localStorage.getItem('v_user')).toBeNull();
   });
 
+  // El token es del navegador, no de la pestaña: la que quedó con la cuenta de antes mostraba una y guardaba en la otra.
+  describe('otra pestaña del mismo navegador', () => {
+    const juan = { id: 'u2', name: 'Juan Pérez', email: 'juan@example.com', role: 'volunteer' };
+    const reload = vi.fn();
+    beforeEach(() => { reload.mockReset(); vi.stubGlobal('location', { ...window.location, reload }); });
+    /** Lo que guarda la otra pestaña, en ese orden; a esta le llega un aviso por cada cosa. */
+    const elsewhere = (saved: Record<string, string | null>) => act(async () => {
+      for (const [key, value] of Object.entries(saved)) {
+        if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value);
+        window.dispatchEvent(new StorageEvent('storage', { key, newValue: value }));
+      }
+    });
+
+    test('si entra otra cuenta, esta se vuelve a cargar con esa', async () => {
+      start();
+      await answer('/auth/me', { user: cached });
+      await elsewhere({ v_token: 'tok-juan', v_user: JSON.stringify(juan) });
+      expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    test('también si acá no había ninguna', async () => {
+      localStorage.clear();
+      start();
+      await elsewhere({ v_token: 'tok-juan', v_user: JSON.stringify(juan) });
+      expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    test('si vuelve a entrar la misma, o cambia la contraseña o la foto, sigue como estaba, con el token nuevo', async () => {
+      start();
+      await answer('/auth/me', { user: cached });
+      await elsewhere({ v_token: 'tok-nuevo', v_user: JSON.stringify({ ...cached, avatar: 'https://img.test/nueva.png' }) });
+      expect(screen.getByText('María Guardada | tok-nuevo')).toBeInTheDocument();
+      expect(reload).not.toHaveBeenCalled();
+    });
+
+    test('si la cierra, lo que se estaba haciendo acá queda: el pedido que sigue pide ingresar', async () => {
+      start();
+      await answer('/auth/me', { user: cached });
+      await elsewhere({ v_token: null, v_user: null });
+      expect(screen.getByText('María Guardada | tok-123')).toBeInTheDocument();
+      expect(reload).not.toHaveBeenCalled();
+    });
+  });
+
   test('si se entra con otra cuenta antes de que conteste, el rechazo de la sesión vieja no cierra la nueva', async () => {
     start();
     const old = answers['/auth/me'];

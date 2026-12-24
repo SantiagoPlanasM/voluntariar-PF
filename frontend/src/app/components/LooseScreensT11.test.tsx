@@ -114,7 +114,8 @@ describe('T11: perfil de la empresa', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Editar información' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
     const guardando = await screen.findByRole('button', { name: 'Guardando…' });
-    expect(guardando).toBeDisabled();
+    expect(guardando).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(guardando);
     expect(api.empresas.update).toHaveBeenCalledTimes(1);
   });
 
@@ -124,7 +125,10 @@ describe('T11: perfil de la empresa', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Proponer' }));
     fireEvent.change(screen.getByLabelText('Proyecto a patrocinar'), { target: { value: 'proj-1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Enviar propuesta' }));
-    expect(await screen.findByRole('button', { name: 'Enviando…' })).toBeDisabled();
+    const enviando = await screen.findByRole('button', { name: 'Enviando…' });
+    expect(enviando).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(enviando);
+    expect(api.empresas.patrocinios.propose).toHaveBeenCalledTimes(1);
   });
 
   test('"Proponer" dice si el formulario está abierto (`aria-expanded`)', async () => {

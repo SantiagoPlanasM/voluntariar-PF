@@ -404,11 +404,11 @@ router.get('/:id', requireAuth, async (req, res) => {
       [req.params.id, req.user.id, paymentId]
     );
     let d = await load();
-    if (!d) return res.status(404).json({ error: 'Donación no encontrada' });
-    if (paymentId && !d.pago_id) {
+    if (d && paymentId && !d.pago_id) {
       await reconcile(d, paymentId);
-      d = await load();
+      d = await load();   // si en el medio borró su cuenta, la donación quedó sin dueña y ya no aparece
     }
+    if (!d) return res.status(404).json({ error: 'Donación no encontrada' });
     res.json({
       donation: {
         id: d.id,

@@ -196,7 +196,7 @@ describe('Empleados de la empresa (§355)', () => {
       `INSERT INTO empresa_voluntarios (id, empresa_id, user_id, cargo, estado) VALUES ($1,$2,'user-vol-1','Analista',$3)`, [ID, empresaId, estado]);
     /** Todos los avisos de cambios que hay, con a quién le llegó cada uno. */
     const notices = () => db.all('SELECT user_id, type, title, body, data FROM notifications WHERE type = ANY($1)', [TYPES]);
-    const notice = (user_id, type, title, body) => ({ user_id, type, title, body, data: { empresa_id: empresaId } });
+    const notice = (user_id, type, title, body, who) => ({ user_id, type, title, body, data: { empresa_id: empresaId, ...who } });
     const remove = (token = company) => call(`/api/empleados/${ID}`, { token, method: 'DELETE' });
     const leave = () => call(`/api/empleados/mias/${empresaId}`, { token: maria, method: 'DELETE' });
 
@@ -230,7 +230,7 @@ describe('Empleados de la empresa (§355)', () => {
       assert.equal((await leave()).status, 200);
       const { name } = await db.get(`SELECT name FROM users WHERE id='user-vol-1'`);
       assert.deepEqual(await notices(), [notice('user-comp-1', 'company_left', `${name} salió de tu lista de empleados`,
-        'Ya no ves en qué voluntariados participa ni sus horas.')]);
+        'Ya no ves en qué voluntariados participa ni sus horas.', { user_id: 'user-vol-1' })]);
     });
 
     test('lo que no se hizo no avisa: otra empresa que la quiere sacar', async () => {

@@ -3,7 +3,8 @@
 // Borrar la cuenta (POST /auth/delete-account) al mismo tiempo que otro pedido toca sus postulaciones o su foto:
 //   - `cupos_ocupados` termina igual a las postulaciones aprobadas (regla 20), en cualquier orden;
 //   - nadie recibe un 500: el que llega segundo espera al primero;
-//   - se borra de Cloudinary la foto que quedó puesta, no la que había al empezar.
+//   - se borra de Cloudinary la foto que quedó puesta, no la que había al empezar;
+//   - dos personas que se siguen y se van a la vez no se traban.
 const { test, describe, before, after, beforeEach, afterEach, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -180,6 +181,22 @@ describe('Borrar la cuenta a la vez que otro pedido toca sus postulaciones o su 
       assert.deepEqual(await db.all('SELECT 1 FROM reuniones WHERE enrollment_id=$1', [id]), [], 'la entrevista se fue con la cuenta');
       await assertSlots(p, 2);
     }
+  });
+
+  test('dos personas que se siguen borran su cuenta a la vez: se borran las dos', async () => {
+    const p = await project();
+    const [one, two] = [await volunteer(), await volunteer()];
+    assert.equal((await decide(await apply(one, p), 'approved')).status, 200);
+    for (const [who, followed] of [[one, two], [two, one]])
+      assert.equal((await call(`/api/follows/volunteer/${followed.id}`, { token: who.token, method: 'POST' })).status, 200);
+    const [confirmOne, confirmTwo] = [await deleteAccount(one), await deleteAccount(two)];
+
+    // La primera queda esperando en el voluntariado, cuando ya corrigió los seguidores de la segunda.
+    const answers = await cross.crossing('SELECT 1 FROM projects WHERE id=$1 FOR UPDATE', [p], confirmOne, confirmTwo);
+
+    assert.deepEqual(answers.map((r) => r.status), [200, 200], JSON.stringify(answers.map((r) => r.body)));
+    assert.deepEqual(await db.all('SELECT id FROM users WHERE id = ANY($1)', [[one.id, two.id]]), []);
+    await assertSlots(p, 2);
   });
 
   test('si justo se estaba cambiando la foto, se borra la que quedó puesta', async () => {

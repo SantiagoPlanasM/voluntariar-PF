@@ -185,11 +185,12 @@ router.delete('/mias/:ngoId', requireAuth, requireRole('volunteer'), async (req,
       `DELETE FROM ngo_miembros m USING ngos n WHERE n.id = m.ngo_id AND m.ngo_id=$1 AND m.user_id=$2
        RETURNING m.rol, m.estado, n.user_id AS owner_id`, [ngoId, req.user.id]);
     if (!left) return res.status(404).json({ error: 'No estás en el equipo de esa ONG' });
-    // Quien rechaza va con el mail que escribió el dueño: su nombre se ve recién al aceptar (fmtMember).
-    const [type, title] = left.estado === 'activo'
-      ? ['team_left', `${req.user.name} salió de tu equipo`]
+    // Quien rechaza va con el mail que escribió el dueño: su nombre se ve recién al aceptar (fmtMember). Quien sale, con su
+    // nombre y su id: si borra la cuenta, el aviso se va con ella (lib/deletions).
+    const [type, title, who] = left.estado === 'activo'
+      ? ['team_left', `${req.user.name} salió de tu equipo`, { user_id: req.user.id }]
       : ['team_declined', `${req.user.email} rechazó la invitación a tu equipo`];
-    await notify(left.owner_id, type, title, `Rol: ${ROLE_LABEL[left.rol]}.`, { ngo_id: ngoId });
+    await notify(left.owner_id, type, title, `Rol: ${ROLE_LABEL[left.rol]}.`, { ngo_id: ngoId, ...who });
     res.json({ removed: true });
   } catch (err) {
     console.error('DELETE /equipo/mias error:', err);

@@ -91,6 +91,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // Otra pestaña del mismo navegador cambió la sesión guardada. Si entró con otra cuenta, el token de los pedidos ya es de esa:
+  // esta seguiría mostrando la de antes y guardando en la otra, así que se vuelve a cargar. Con la misma alcanza con el token
+  // nuevo. Si la cerró no se toca nada: el pedido que sigue pide ingresar, y lo que se estaba escribiendo queda.
+  const shownId = user?.id;
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (!e.newValue) return;
+      if (e.key === 'v_token') setT(e.newValue);
+      if (e.key === 'v_user' && getUser()?.id !== shownId) window.location.reload();   // setUser va después de setToken
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [shownId]);
+
   const openAuthModal = (intent = '', defaultTab?: 'login' | 'register') => {
     setAuthModalIntent(intent);
     if (defaultTab) {

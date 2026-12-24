@@ -171,14 +171,14 @@ describe('<MomentsFeed /> — "Ver más"', () => {
     expect(list()).toHaveBeenNthCalledWith(3, { limit: 3, offset: 6 });   // 3 + 3, y no 3 + 2
   });
 
-  test('mientras carga la siguiente página el botón queda deshabilitado y un segundo clic no repite el pedido', async () => {
+  test('mientras carga la siguiente página el botón queda ocupado y un segundo clic no repite el pedido', async () => {
     const d = deferred<PostsPage>();
     list().mockResolvedValueOnce(page(['a'], true)).mockReturnValueOnce(d.promise);
     render(<MomentsFeed pageSize={1} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Ver más' }));
 
     const busy = screen.getByRole('button', { name: 'Cargando…' });
-    expect(busy).toBeDisabled();
+    expect(busy).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(busy);
     expect(list()).toHaveBeenCalledTimes(2);
 

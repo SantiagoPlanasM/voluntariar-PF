@@ -217,7 +217,7 @@ describe('Equipo de la ONG', () => {
     };
     /** Todos los avisos de cambios que hay, con a quién le llegó cada uno. */
     const notices = () => db.all('SELECT user_id, type, title, body, data FROM notifications WHERE type = ANY($1)', [TYPES]);
-    const notice = (user_id, type, title, body) => ({ user_id, type, title, body, data: { ngo_id: 'ngo-1' } });
+    const notice = (user_id, type, title, body, who) => ({ user_id, type, title, body, data: { ngo_id: 'ngo-1', ...who } });
     const remove = (who = owner) => call('DELETE', `/api/equipo/miembros/${id}`, undefined, who.token);
     const setRole = (role, who = owner) => call('PATCH', `/api/equipo/miembros/${id}`, { role }, who.token);
     const leave = () => call('DELETE', '/api/equipo/mias/ngo-1', undefined, v.token);
@@ -256,7 +256,7 @@ describe('Equipo de la ONG', () => {
     test('salir del equipo le avisa al dueño, con su nombre', async () => {
       await inTeam('activo');
       assert.equal((await leave()).status, 200);
-      assert.deepEqual(await notices(), [notice(owner.id, 'team_left', `Miembro ${n} salió de tu equipo`, 'Rol: Coordinación.')]);
+      assert.deepEqual(await notices(), [notice(owner.id, 'team_left', `Miembro ${n} salió de tu equipo`, 'Rol: Coordinación.', { user_id: v.id })]);
     });
 
     test('lo que no se hizo no avisa: otra ONG que la quiere sacar o cambiarle el rol', async () => {

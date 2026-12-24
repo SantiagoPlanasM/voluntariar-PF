@@ -17,7 +17,7 @@
 //   versión, lo dice, y un "Aceptar" que cae en ese instante no cuenta: nadie acepta lo que no vio;
 // - cerrado (aceptado o rechazado): sin formularios ni botones, la charla de solo lectura; dice cómo sigue y lleva al chat
 //   de la otra parte. Lo que se estaba escribiendo cuando se cerró no se pierde: va como borrador a ese chat;
-// - si no se puede cargar (404), el error con la salida.
+// - si no se puede cargar (404), el error con la salida; si la empresa la retira mientras se mira, lo dice.
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { act, render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router';
@@ -630,6 +630,49 @@ describe('Acuerdo de patrocinio: cerrado y errores', () => {
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Escribir un mensaje')).not.toBeInTheDocument();
     expect(screen.getByText('¿Pueden ser 15 empleados?')).toBeInTheDocument();
+  });
+
+  // La empresa puede retirar la propuesta mientras está abierta: la ONG tenía la pantalla a la vista, y cada botón contestaba
+  // "Acuerdo no encontrado" sin otra salida.
+  describe('si la propuesta deja de estar mientras se mira', () => {
+    const GONE = new ApiError('Acuerdo no encontrado', 404);
+    const theirs = base({ my_side: 'ngo', accepted: { company: true, ngo: false }, accepted_versions: { company: 3, ngo: null } });
+    const said = async () => {
+      await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Esta propuesta ya no está: puede que Acme SA la haya retirado.'));
+      expect(screen.queryByRole('button', { name: 'Aceptar' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument();
+    };
+
+    test('con el aviso que sigue, lo dice', async () => {
+      const { live } = mount(theirs);
+      await screen.findByRole('button', { name: 'Aceptar' });
+      live(GONE);
+      await said();
+    });
+
+    test('y si no, al tocar "Aceptar"', async () => {
+      vi.spyOn(api.sponsorships, 'accept').mockRejectedValue(GONE);
+      const { get } = mount(theirs);
+      fireEvent.click(await screen.findByRole('button', { name: 'Aceptar' }));
+      get.mockRejectedValue(GONE);
+      await said();
+    });
+
+    test('un punto que ya no está no es lo mismo: queda el acuerdo, con el error', async () => {
+      vi.spyOn(api.sponsorships, 'saveChanges').mockRejectedValue(new ApiError('Punto no encontrado', 404));
+      const { get } = mount();
+      fireEvent.click(await screen.findByRole('button', { name: 'Borrar punto: Aporte para materiales' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('Punto no encontrado');
+      await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+      expect(screen.getByRole('heading', { name: 'Acuerdo de patrocinio' })).toBeInTheDocument();
+    });
+  });
+
+  test('rechazado, nadie se comprometió a poner plata', async () => {
+    mount(base({ status: 'rechazado' }));
+    expect(await screen.findByText('Acuerdo cerrado: Rechazado')).toBeInTheDocument();
+    expect(screen.queryByText(/Dinero comprometido/)).not.toBeInTheDocument();
   });
 
   test('404: el error con la salida', async () => {

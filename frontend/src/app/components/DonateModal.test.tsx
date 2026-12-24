@@ -97,13 +97,16 @@ describe('<DonateModal />', () => {
     expect(create).not.toHaveBeenCalled();
   });
 
-  test('mientras se prepara el pago: botón deshabilitado con "Preparando el pago…"', async () => {
+  test('mientras se prepara el pago dice "Preparando el pago…" y no se manda dos veces', async () => {
     let resolve!: (v: { donation_id: string; checkout_url: string }) => void;
-    vi.spyOn(api.donaciones, 'create').mockReturnValue(new Promise((r) => { resolve = r; }));
+    const create = vi.spyOn(api.donaciones, 'create').mockReturnValue(new Promise((r) => { resolve = r; }));
     mount();
     escribir('1500');
     submit();
-    expect(await screen.findByRole('button', { name: 'Preparando el pago…' })).toBeDisabled();
+    const busy = await screen.findByRole('button', { name: 'Preparando el pago…' });
+    expect(busy).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(busy);
+    expect(create).toHaveBeenCalledTimes(1);
     resolve({ donation_id: 'd1', checkout_url: 'https://x' });
   });
 

@@ -168,11 +168,13 @@ router.delete('/mias/:empresaId', requireAuth, requireRole('volunteer'), async (
       `DELETE FROM empresa_voluntarios ev USING empresas em WHERE em.id = ev.empresa_id AND ev.empresa_id=$1 AND ev.user_id=$2
        RETURNING ev.estado, em.nombre AS company_name, em.user_id AS owner_id`, [empresaId, req.user.id]);
     if (!left) return res.status(404).json({ error: 'No sos empleado de esa empresa' });
-    // Quien rechaza va con el mail que escribió la empresa: su nombre se ve recién al aceptar (fmtEmployee).
-    const [type, title, body] = left.estado === 'activo'
-      ? ['company_left', `${req.user.name} salió de tu lista de empleados`, 'Ya no ves en qué voluntariados participa ni sus horas.']
+    // Quien rechaza va con el mail que escribió la empresa: su nombre se ve recién al aceptar (fmtEmployee). Quien sale, con su
+    // nombre y su id: si borra la cuenta, el aviso se va con ella (lib/deletions).
+    const [type, title, body, who] = left.estado === 'activo'
+      ? ['company_left', `${req.user.name} salió de tu lista de empleados`, 'Ya no ves en qué voluntariados participa ni sus horas.',
+        { user_id: req.user.id }]
       : ['company_declined', `${req.user.email} rechazó la invitación de ${left.company_name}`, 'Ya no aparece en tu lista de empleados.'];
-    await notify(left.owner_id, type, title, body, { empresa_id: empresaId });
+    await notify(left.owner_id, type, title, body, { empresa_id: empresaId, ...who });
     res.json({ removed: true });
   } catch (err) {
     console.error('DELETE /empleados/mias error:', err);

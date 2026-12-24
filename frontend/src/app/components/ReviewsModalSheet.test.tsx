@@ -118,7 +118,10 @@ describe('<ReviewsModal />: la hoja de reseñas', () => {
     const d = await screen.findByRole('dialog', { name: 'Reseñas' });
     await waitFor(() => expect(within(d).getByRole('button', { name: 'Publicar reseña' })).toBeEnabled());
     fireEvent.click(within(d).getByRole('button', { name: 'Publicar reseña' }));
-    expect(await within(d).findByRole('button', { name: 'Guardando…' })).toBeDisabled();
+    const busy = await within(d).findByRole('button', { name: 'Guardando…' });
+    expect(busy).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(busy);
+    expect(api.projects.rate).toHaveBeenCalledTimes(1);
     done({ message: 'ok' });
     expect(await within(d).findByRole('status')).toHaveTextContent('Tu reseña se guardó');
   });
