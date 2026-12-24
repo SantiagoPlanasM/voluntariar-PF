@@ -74,11 +74,12 @@ function requireRole(...roles) {
 /**
  * `via: 'google'` queda en el token si la sesión empezó con Google (mail verificado por Google). Lo exige isAdmin
  * (lib/ngoValidation.js): el registro con contraseña no verifica el mail.
+ * `at`: desde cuándo vale la sesión, si no es ahora. El ingreso manda cuándo leyó la contraseña (closeSessions, lib/sessions.js).
  */
-function signToken(user, { via } = {}) {
+function signToken(user, { via, at = Date.now() } = {}) {
   return jwt.sign(
-    // iat_ms: cuándo se emitió, en ms, para compararlo con users.sesiones_desde (§358; iat es en segundos).
-    { id: user.id, email: user.email, role: user.role, name: user.name, iat_ms: Date.now(), ...(via === 'google' ? { via } : {}) },
+    // iat_ms: desde cuándo vale, en ms, para compararlo con users.sesiones_desde (§358; iat es en segundos).
+    { id: user.id, email: user.email, role: user.role, name: user.name, iat_ms: at, ...(via === 'google' ? { via } : {}) },
     JWT_SECRET,
     { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
   );

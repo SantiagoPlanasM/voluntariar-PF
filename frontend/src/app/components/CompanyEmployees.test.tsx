@@ -202,6 +202,17 @@ describe('Empleados de la empresa', () => {
     await waitFor(() => expect(remove).toHaveBeenCalledWith('e1'));
     await waitFor(() => expect(screen.queryByText('Ana')).toBeNull());
     expect(screen.getByText('beto@x.com')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Sacaste a Ana de tus empleados');
+    expect(screen.getByRole('region', { name: 'Tus empleados' })).toHaveFocus();   // el botón se fue con la fila
+  });
+
+  test('si no se la puede sacar, lo dice un aviso y no el formulario de invitar; sigue en la lista', async () => {
+    vi.spyOn(api.employees, 'remove').mockRejectedValue(new TypeError('Failed to fetch'));
+    mount();
+    fireEvent.click(within(await row('Ana')).getByRole('button', { name: 'Sacar a Ana' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos sacar a Ana de tus empleados. Revisá tu conexión.');
+    expect(within(screen.getByRole('button', { name: 'Invitar' }).closest('form')!).queryByRole('alert')).toBeNull();
+    expect(await row('Ana')).toBeInTheDocument();
   });
 
   test('a quien todavía no aceptó se le cancela la invitación', async () => {
@@ -211,6 +222,7 @@ describe('Empleados de la empresa', () => {
     await waitFor(() => expect(remove).toHaveBeenCalledWith('e2'));
     expect(confirm.mock.calls[0][0].title).toBe('¿Cancelar la invitación a beto@x.com?');
     await waitFor(() => expect(screen.queryByText('beto@x.com')).toBeNull());
+    expect(screen.getByRole('status')).toHaveTextContent('Cancelaste la invitación a beto@x.com');
   });
 
   test('sin empleados: explica para qué sirve', async () => {

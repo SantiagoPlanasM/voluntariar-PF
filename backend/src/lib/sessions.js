@@ -23,7 +23,18 @@ async function currentSession(payload) {
 }
 
 /**
- * Después de guardar `sesiones_desde` o de borrar la cuenta: corta sus WebSocket ya abiertos (el socket solo se
+ * Justo después de guardar la contraseña nueva o el vínculo con Google, en una consulta que ya puso `sesiones_desde`: la vuelve a
+ * poner y corta lo que esté abierto. Quien leyó la contraseña anterior lo hizo antes de este momento, y el ingreso fecha su token
+ * cuando la lee (`at`), no cuando lo firma: con una sola de las dos cosas, el que estaba entrando se quedaba adentro.
+ */
+async function closeSessions(userId) {
+  try { await db.run('UPDATE users SET sesiones_desde=$1 WHERE id=$2', [Date.now(), userId]); }
+  catch (err) { console.error('closeSessions error:', err.message); }
+  await closeLiveChannels(userId);
+}
+
+/**
+ * Con las sesiones cerradas o la cuenta borrada: corta sus WebSocket ya abiertos (el socket solo se
  * autentica al conectar, y todos los abiertos son de un token de antes) y saca sus dispositivos con push (§365): el de un
  * intruso seguiría recibiendo. El que sigue con sesión se vuelve a anotar solo (syncPush del frontend). No rechaza: el
  * cambio ya está hecho. Se pide ws acá adentro: ws/index.js usa este archivo.
@@ -33,4 +44,4 @@ async function closeLiveChannels(userId) {
   try { await push.removeAllDevices(userId); } catch (err) { console.error('closeLiveChannels error:', err.message); }
 }
 
-module.exports = { currentSession, closeLiveChannels };
+module.exports = { currentSession, closeSessions, closeLiveChannels };

@@ -13,13 +13,15 @@ vi.mock('../ui/UiProvider', async () => {
   const actual = await vi.importActual<typeof import('../ui/UiProvider')>('../ui/UiProvider');
   return { ...actual, useConfirm: () => confirm };
 });
+import { UiProvider } from '../ui/UiProvider';
 import { NGOTeam } from './NGOTeam';
 
 const m = (id: string, name: string, role: TeamMember['role']): TeamMember =>
   ({ id, user_id: `user-${id}`, name, email: `${id}@x.com`, avatar: null, role, status: 'active', created_at: '2026-10-30 12:00:00' });
 const invited = (id: string, email: string, role: TeamMember['role']): TeamMember =>
   ({ id, email, role, status: 'invited', created_at: '2026-10-30 12:00:00' });
-const mount = () => render(<MemoryRouter><NGOTeam /></MemoryRouter>);
+const mount = () => render(<MemoryRouter><UiProvider><NGOTeam /></UiProvider></MemoryRouter>);
+const inviteForm = () => screen.getByRole('button', { name: 'Invitar' }).closest('form') as HTMLElement;
 const row = async (name: string) => (await screen.findByText(name)).closest('li') as HTMLElement;
 
 beforeEach(() => {
@@ -60,6 +62,7 @@ describe('Acceso del equipo', () => {
     await waitFor(() => expect(invite).toHaveBeenCalledWith('caro@x.com', 'communicator'));
     expect(await row('caro@x.com')).toBeInTheDocument();
     expect(screen.getByLabelText('Email de la persona')).toHaveValue('');
+    expect(screen.getByRole('status')).toHaveTextContent('Invitaste a caro@x.com');   // la fila aparece abajo de todo
   });
 
   test('si el backend no puede invitar, se muestra su mensaje', async () => {
@@ -77,6 +80,25 @@ describe('Acceso del equipo', () => {
     fireEvent.change(within(await row('Ana')).getByRole('combobox', { name: 'Rol de Ana' }), { target: { value: 'communicator' } });
     await waitFor(() => expect(setRole).toHaveBeenCalledWith('m1', 'communicator'));
     expect(within(await row('beto@x.com')).getByRole('combobox')).toHaveValue('communicator');
+    expect(await screen.findByRole('status')).toHaveTextContent('El rol de Ana ahora es Comunicación');
+  });
+
+  test('si el rol no se puede cambiar, lo dice un aviso y no el formulario de invitar; la fila queda como estaba', async () => {
+    vi.spyOn(api.team, 'setRole').mockRejectedValue(new ApiError('Esa persona no está en tu equipo', 404));
+    mount();
+    fireEvent.change(within(await row('Ana')).getByRole('combobox', { name: 'Rol de Ana' }), { target: { value: 'communicator' } });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Esa persona no está en tu equipo');
+    expect(within(inviteForm()).queryByRole('alert')).toBeNull();
+    expect(within(await row('Ana')).getByRole('combobox', { name: 'Rol de Ana' })).toHaveValue('coordinator');
+  });
+
+  test('si no se puede sacar a alguien, también: un aviso, y sigue en la lista', async () => {
+    vi.spyOn(api.team, 'remove').mockRejectedValue(new TypeError('Failed to fetch'));
+    mount();
+    fireEvent.click(within(await row('Ana')).getByRole('button', { name: 'Sacar a Ana del equipo' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos sacar a Ana del equipo. Revisá tu conexión.');
+    expect(within(inviteForm()).queryByRole('alert')).toBeNull();
+    expect(await row('Ana')).toBeInTheDocument();
   });
 
   test('sacar a alguien pide confirmación; si se cancela, no pasa nada', async () => {
@@ -92,6 +114,9 @@ describe('Acceso del equipo', () => {
     await waitFor(() => expect(remove).toHaveBeenCalledWith('m1'));
     await waitFor(() => expect(screen.queryByText('Ana')).toBeNull());
     expect(screen.getByText('beto@x.com')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Sacaste a Ana del equipo');
+    // El botón se fue con la fila: el foco queda en la lista, y no al principio de la página.
+    expect(screen.getByRole('region', { name: 'Tu equipo' })).toHaveFocus();
   });
 
   test('a quien todavía no aceptó se le cancela la invitación', async () => {
@@ -101,6 +126,7 @@ describe('Acceso del equipo', () => {
     await waitFor(() => expect(remove).toHaveBeenCalledWith('m2'));
     expect(confirm.mock.calls[0][0].title).toBe('¿Cancelar la invitación a beto@x.com?');
     await waitFor(() => expect(screen.queryByText('beto@x.com')).toBeNull());
+    expect(screen.getByRole('status')).toHaveTextContent('Cancelaste la invitación a beto@x.com');
   });
 
   test('sin nadie todavía: lo explica', async () => {
