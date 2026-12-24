@@ -1,4 +1,6 @@
 // src/lib/api.ts
+import { recount } from './menuCounts';
+
 export const BASE = import.meta.env.VITE_API_URL || 'http://localhost:3001/api';
 
 export const getToken = () => localStorage.getItem('v_token');
@@ -160,7 +162,7 @@ export const api = {
     pendingCount: () => req<{ pending: number }>('/enrollments/pending-count'),
     byProject: (id: string) => req<{ enrollments: EnrollmentWithVolunteer[] }>(`/enrollments/project/${id}`),
     updateStatus: (id: string, status: 'approved' | 'rejected') =>
-      req<{ message: string }>(`/enrollments/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+      recount(req<{ message: string }>(`/enrollments/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) })),
     cancel: (id: string) => req<{ message: string }>(`/enrollments/${id}`, { method: 'DELETE' }),
     logHours: (id: string, horas: number) =>
       req<{ message: string; horas: number }>(`/enrollments/${id}/horas`, { method: 'PATCH', body: JSON.stringify({ horas }) }),
@@ -174,7 +176,7 @@ export const api = {
       req<NgoEnrollmentsPage>(`/enrollments/ngo${ngoId ? `?ngo_id=${encodeURIComponent(ngoId)}` : ''}`),
     /** §319: aprobar o rechazar varias (1 a 500), en el orden dado; respeta los cupos de cada voluntariado. */
     bulk: (ids: string[], status: 'approved' | 'rejected') =>
-      req<BulkDecision>('/enrollments/bulk', { method: 'POST', body: JSON.stringify({ ids, status }) }),
+      recount(req<BulkDecision>('/enrollments/bulk', { method: 'POST', body: JSON.stringify({ ids, status }) })),
     /** §360: la ONG asigna, cambia o saca (null) el rol de una postulación pendiente o aprobada. */
     setRole: (id: string, roleId: string | null) =>
       req<{ enrollment: { id: string; role_id: string | null; role_name: string | null } }>(
@@ -247,8 +249,8 @@ export const api = {
       req<{ member: TeamMember }>(`/equipo/miembros/${id}`, { method: 'PATCH', body: JSON.stringify({ role }) }),
     remove: (id: string) => req<{ removed: boolean }>(`/equipo/miembros/${id}`, { method: 'DELETE' }),
     mine: () => req<{ memberships: TeamMembership[] }>('/equipo/mias'),
-    accept: (ngoId: string) => req<{ membership: TeamMembership }>(`/equipo/mias/${ngoId}/aceptar`, { method: 'POST' }),
-    leave: (ngoId: string) => req<{ removed: boolean }>(`/equipo/mias/${ngoId}`, { method: 'DELETE' }),
+    accept: (ngoId: string) => recount(req<{ membership: TeamMembership }>(`/equipo/mias/${ngoId}/aceptar`, { method: 'POST' })),
+    leave: (ngoId: string) => recount(req<{ removed: boolean }>(`/equipo/mias/${ngoId}`, { method: 'DELETE' })),
     panel: (ngoId: string) => req<TeamPanel>(`/equipo/${ngoId}/panel`),
   },
   // Empleados de la empresa (§355): la empresa invita a cuentas de voluntario; la persona acepta o rechaza.
@@ -321,8 +323,8 @@ export const api = {
     list: () => req<{ notifications: AppNotification[]; unread: number }>('/notifications'),
     /** Solo el número, para los contadores: se pide en cada pantalla. */
     unreadCount: () => req<{ unread: number }>('/notifications/unread-count'),
-    markAllRead: () => req('/notifications/read-all', { method: 'PATCH' }),
-    markRead: (id: string) => req(`/notifications/${id}/read`, { method: 'PATCH' }),
+    markAllRead: () => recount(req('/notifications/read-all', { method: 'PATCH' })),
+    markRead: (id: string) => recount(req(`/notifications/${id}/read`, { method: 'PATCH' })),
   },
   /** Notificaciones push de un dispositivo (§365). `key` es null si el servidor no las tiene configuradas. */
   push: {

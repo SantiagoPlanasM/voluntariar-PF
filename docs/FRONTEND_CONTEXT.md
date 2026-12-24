@@ -23,6 +23,7 @@ main.tsx: StrictMode > AuthProvider > ChatProvider > UiProvider > RouterProvider
 - **Contadores (`useBadges` en `AppShell`):** Mensajes (no leídos del chat), Notificaciones (`GET /notifications/unread-count`), solo para el voluntario **Perfil** con las invitaciones a equipos sin responder (`GET /equipo/mias`) y, solo para la ONG, **Postulaciones** con las que están sin responder (`GET /enrollments/pending-count`).
   - Los pedidos se repiten al cambiar de pantalla y con cada aviso o conexión del WebSocket (`notificationTick` de `ChatContext`); si fallan, no hay contador.
   - El de Postulaciones es de un ítem dentro del grupo "Panel": se ve en el ítem cuando la lista está a la vista, y en el grupo (la suma de sus hijos) cuando el acordeón está cerrado o la barra es de solo íconos. En el celular no hay contador de postulaciones (el Panel ya las lista).
+  - Lo que la persona hace sin cambiar de pantalla (decidir una postulación, leer un aviso, contestar una invitación) también los vuelve a pedir: en `api.ts`, esos pedidos van envueltos en `recount` (`lib/menuCounts.ts`).
 - **PWA (§365, `src/pwa/`):** la app se instala y abre sin conexión.
   - `brand.ts`: `APP_NAME`, el nombre con el que se instala. `swBuild.ts`: plugin de Vite que, al compilar, escribe `manifest.webmanifest` y `sw.js` (compilado aparte, en un solo archivo) con la lista de archivos y una versión sacada del contenido.
   - `swHandlers.ts`: el service worker. Pantallas: la red primero y, si falla o tarda 4 s, el `index.html` guardado. **La API nunca se guarda.** `registerSw.ts` lo registra solo en el sitio compilado.
@@ -277,6 +278,7 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
   - `donations.ts`: de 100 a 500.000 pesos enteros.
   - `useTheme.ts`: tema en `v_theme`, que `index.html` aplica antes de pintar.
   - `useGoBack.ts`: los botones "Volver". Sin pantalla anterior (se entró por un link), llevan al inicio o a donde diga la pantalla. Un test no deja usar `navigate(-1)` suelto.
+  - `menuCounts.ts`: `recount(pedido)` avisa al menú que vuelva a contar cuando el pedido sale bien. Un endpoint nuevo que cambie algo de `useBadges` va envuelto en él.
   - `useLiveRefresh.ts`: vuelve a pedir lo que está a la vista con cada aviso en vivo (`notificationTick`), para que la pantalla no contradiga los números del menú. Durante la primera carga espera a que termine.
 
 ## 5. Convenciones
@@ -326,7 +328,7 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
   - las listas de conocidos están vacías: cualquier caso nuevo hace fallar el test.
 - **Ancho de las pantallas** (`app/layout/pageWidth.test.ts`): toda raíz de pantalla con `mx-auto` lleva `w-full`. Sin eso no se estira dentro de `AppShell` (flex en columna) y un texto que no corta da scroll horizontal en el celular.
 - **Globito de no leídos:** `bg-critical text-on-ink text-xs`. `like` es solo para el corazón.
-- **Pies fijos de `CreateVoluntariado` y `ProjectDetails`** (`app/layout/fixedFooter.test.ts`): usan las medidas de `AppShell` (barra lateral de 72 y 244 px, barra inferior de `56px + área segura`). Si cambian en `AppShell`, el test obliga a cambiarlas en los pies.
+- **Pies fijos de `CreateVoluntariado` y `ProjectDetails`** (`app/layout/fixedFooter.test.ts`): usan las medidas de `AppShell` (barra lateral de 72 y 244 px, barra inferior de `56px + área segura`). Si cambian en `AppShell`, el test obliga a cambiarlas en los pies. Lo que flota en el medio ("Mapa" de `ExploreScreen` y las elegidas de `NGOApplications`) se centra en el contenido, no en la ventana: `50%` más la mitad de la barra lateral.
 - **Plata y promedios:** montos con `formatMoney` (`$ 8.500`), nunca `toLocaleString()` sin `es-AR`; promedios con coma (`4,5`). Otro número (horas, personas, lugares) con `formatNumber`, "1.240 seguidores" con `followersText` (lo controla `designRules.test.ts`), y el valor de un indicador con `volunteering/kpiValue.ts`.
 - **Reglas chicas** (`app/layout/designRules.test.ts`, mira el código de toda la app): el `Heart` de lucide solo en `PostCard` (el "me gusta"), ninguna clase `uppercase`, ningún emoji.
 - **Sin diálogos del navegador** (mismo test): nadie llama a `alert()`; `window.confirm` solo en el respaldo de `UiProvider`; todo archivo que llama a `confirm(...)` lo saca de `useConfirm`. Preguntas con `useConfirm`, avisos con `useToast`.

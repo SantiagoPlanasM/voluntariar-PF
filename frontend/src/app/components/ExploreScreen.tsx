@@ -292,7 +292,7 @@ export function ExploreScreen() {
         <button
           type="button"
           onClick={() => setMapView(v => !v)}
-          className="fixed left-1/2 -translate-x-1/2 bottom-[calc(72px+env(safe-area-inset-bottom,0px))] md:bottom-8 z-20 h-11 px-5 rounded-full bg-ink text-on-ink text-[15px] font-bold inline-flex items-center gap-2 shadow-[var(--elev-popover)] active:scale-95 transition-transform"
+          className="fixed left-1/2 md:left-[calc(50%+36px)] lg:left-[calc(50%+122px)] -translate-x-1/2 bottom-[calc(72px+env(safe-area-inset-bottom,0px))] md:bottom-8 z-20 h-11 px-5 rounded-full bg-ink text-on-ink text-[15px] font-bold inline-flex items-center gap-2 shadow-[var(--elev-popover)] active:scale-95 transition-transform"
         >
           {mapView ? <><List size={18} strokeWidth={1.75} aria-hidden="true" />Lista</> : <><MapIcon size={18} strokeWidth={1.75} aria-hidden="true" />Mapa</>}
         </button>

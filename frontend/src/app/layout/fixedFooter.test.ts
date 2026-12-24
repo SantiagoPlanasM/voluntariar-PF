@@ -25,13 +25,16 @@ test('la lectura de AppShell encuentra las tres medidas', () => {
   expect(bottomBar).toBe('[calc(56px+env(safe-area-inset-bottom,0px))]');
 });
 
+/** Las clases de cada elemento `fixed` de una pantalla. */
+const fixedIn = (file: string) =>
+  [...readFileSync(join(APP, 'components', file), 'utf8').matchAll(/className="([^"]*(?<![\w:-])fixed(?![\w-])[^"]*)"/g)].map(m => m[1].split(/\s+/));
+
 describe.each([
   ['"Nuevo voluntariado"', 'CreateVoluntariado.tsx'],
   ['la página del voluntariado', 'ProjectDetails.tsx'],
 ])('pie fijo de %s', (_name, file) => {
   // El pie: el único elemento `fixed` de la pantalla.
-  const source = readFileSync(join(APP, 'components', file), 'utf8');
-  const footers = [...source.matchAll(/className="([^"]*(?<![\w:-])fixed(?![\w-])[^"]*)"/g)].map(m => m[1].split(/\s+/));
+  const footers = fixedIn(file);
 
   test('hay un solo pie fijo', () => {
     expect(footers).toHaveLength(1);
@@ -50,5 +53,26 @@ describe.each([
     expect(footer).toContain(`bottom-${bottomBar}`);
     expect(footer).toContain('md:bottom-0');
     expect(footer.filter(c => /(?:^|:)bottom-/.test(c))).toHaveLength(2);
+  });
+});
+
+// Con la barra lateral, el medio de la ventana no es el del contenido: a 1280 px quedaban 122 px a la izquierda, y a 768 la
+// barra de Postulaciones pisaba el menú.
+describe.each([
+  ['"Mapa" y "Lista" en Explorar', 'ExploreScreen.tsx'],
+  ['las postulaciones elegidas', 'NGOApplications.tsx'],
+])('flota en el medio: %s', (_name, file) => {
+  const [floating] = fixedIn(file);
+  const half = (side = '') => Number.parseInt(side.slice(1)) / 2;
+
+  test('del contenido, no de la ventana', () => {
+    expect(floating).toContain(`md:left-[calc(50%+${half(sideMd)}px)]`);
+    expect(floating).toContain(`lg:left-[calc(50%+${half(sideLg)}px)]`);
+  });
+
+  test('en el celular va arriba de la barra inferior, también donde esa barra es más alta (la franja de gestos)', () => {
+    const bottom = /^bottom-\[calc\((\d+)px\+env\(safe-area-inset-bottom,0px\)\)\]$/;
+    const above = floating.map(c => bottom.exec(c)?.[1]).find(Boolean);
+    expect(Number(above)).toBeGreaterThan(56);
   });
 });

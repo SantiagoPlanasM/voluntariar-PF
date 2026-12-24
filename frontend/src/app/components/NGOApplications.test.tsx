@@ -159,6 +159,8 @@ describe('<NGOApplications />: carga y filtros', () => {
     expect(rows()).toEqual(['Ana Paz', 'Carla Gómez', 'Bruno Díaz']);
     fireEvent.change(screen.getByLabelText('Ordenar'), { target: { value: 'oldest' } });
     expect(rows()).toEqual(['Bruno Díaz', 'Carla Gómez', 'Ana Paz']);
+    // El campo mide 145 px en la compu: "Nombre, mail o voluntariado" quedaba en "Nombre, mail o volunta".
+    expect(screen.getByLabelText('Buscar')).toHaveAttribute('placeholder', 'Nombre o mail');
     fireEvent.change(screen.getByLabelText('Buscar'), { target: { value: 'gomez' } });
     expect(rows()).toEqual(['Carla Gómez']);
     fireEvent.change(screen.getByLabelText('Buscar'), { target: { value: '' } });

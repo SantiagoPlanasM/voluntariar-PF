@@ -94,3 +94,10 @@ describe('NotificationsScreen: "N sin leer" sale del contador del backend', () =
     expect(screen.queryByText(/sin leer/)).not.toBeInTheDocument();
   });
 });
+
+test('un texto sin espacios (el mail de quien rechazó una invitación) se parte: no agranda la pantalla', async () => {
+  const title = 'maria.fernandez.coordinacion@organizacioncordobesadevoluntarios.org.ar rechazó la invitación a tu equipo';
+  vi.mocked(api.notifications.list).mockResolvedValue({ notifications: [{ ...notif('a', false), title }], unread: 1 });
+  render(<MemoryRouter><NotificationsScreen /></MemoryRouter>);
+  expect((await screen.findByText(title)).parentElement).toHaveClass('min-w-0', 'wrap-anywhere');
+});

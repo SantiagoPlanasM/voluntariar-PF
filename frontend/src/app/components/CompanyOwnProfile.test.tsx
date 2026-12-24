@@ -193,6 +193,15 @@ describe('<CompanyOwnProfile />', () => {
     expect(api.empresas.patrocinios.list).toHaveBeenCalledTimes(1);
   });
 
+  // En la compu era 16 px más angosta de cada lado que la del perfil, que está justo arriba.
+  test('la tarjeta de patrocinios tiene el ancho de la del perfil: el margen de los costados es solo del celular', async () => {
+    vi.mocked(api.empresas.me).mockResolvedValue({ empresa: baseEmpresa });
+    vi.mocked(api.empresas.patrocinios.list).mockResolvedValue({ patrocinios: [patrocinioAceptado] });
+    renderWithProviders(<CompanyOwnProfile />);
+    const card = (await screen.findByRole('heading', { name: 'Proyectos patrocinados' })).parentElement!.parentElement!;
+    expect(card.parentElement).toHaveClass('max-w-[640px]', 'p-4', 'md:px-0');
+  });
+
   test('cada estado de patrocinio tiene su etiqueta y su color (REVISION S7)', async () => {
     vi.mocked(api.empresas.me).mockResolvedValue({ empresa: baseEmpresa });
     vi.mocked(api.empresas.patrocinios.list).mockResolvedValue({ patrocinios: [
