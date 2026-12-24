@@ -11,7 +11,8 @@ const express = require('express');
 const db = require('../db');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { checkText, firstError, orKeep } = require('../lib/inputs');
-const { isUniqueViolation } = require('../lib/dbErrors');
+const { isUniqueViolation, isForeignKeyViolation } = require('../lib/dbErrors');
+const { waitForDeletions } = require('../lib/deletions');
 const { sendEmail } = require('../lib/email');
 const { sponsorProposalEmail } = require('../lib/emailTemplates');
 const { notify } = require('../lib/notify');
@@ -330,7 +331,7 @@ router.post('/me/patrocinios', requireAuth, requireRole('company'), async (req, 
     // §324: la propuesta y la aceptación de la empresa (proponer es aceptar) se registran juntas, en una transacción.
     try {
       await db.transaction(async (tx) => {
-        await requireActiveProject(tx, project_id);
+        await requireActiveProject(tx, project_id, req.user.id);
         const version = await (existing ? reopenProposal : createProposal)(tx, empresa.id, project_id, mensaje);
         // §329: los puntos van en esa misma versión (una sola), que es la que la empresa acepta.
         await addProposalPoints(tx, empresa.id, project_id, version, points, req.user.id);
@@ -338,6 +339,7 @@ router.post('/me/patrocinios', requireAuth, requireRole('company'), async (req, 
       });
     } catch (err) {
       if (isUniqueViolation(err)) return res.status(409).json({ error: DUPLICATE });
+      if (isForeignKeyViolation(err)) return res.status(404).json({ error: 'Perfil de empresa no encontrado' });   // borró su cuenta en ese momento
       if (err instanceof AgreementError) return res.status(err.status).json({ error: err.message });
       throw err;
     }
@@ -367,16 +369,20 @@ router.post('/me/patrocinios', requireAuth, requireRole('company'), async (req, 
 router.delete('/me/patrocinios/:projectId', requireAuth, requireRole('company'), async (req, res) => {
   try {
     const empresa = await db.get('SELECT id FROM empresas WHERE user_id=$1', [req.user.id]);
-    // En una sola sentencia: se borra el acuerdo y queda hasta qué versión llegó (lo usa createProposal), o ninguna de las dos.
-    const result = await db.run(
-      `WITH retirada AS (
-         DELETE FROM empresa_voluntariados WHERE empresa_id=$1 AND project_id=$2 AND estado='propuesto'
-         RETURNING empresa_id, project_id, version)
-       INSERT INTO patrocinio_retiros (empresa_id, project_id, version)
-       SELECT empresa_id, project_id, version FROM retirada
-       ON CONFLICT (empresa_id, project_id) DO UPDATE SET version = EXCLUDED.version`,
-      [empresa.id, req.params.projectId]
-    );
+    const { projectId } = req.params;
+    const result = await db.transaction(async (tx) => {
+      await waitForDeletions(tx, { project_id: projectId });
+      // En una sola sentencia: se borra el acuerdo y queda hasta qué versión llegó (lo usa createProposal), o ninguna de las dos.
+      return tx.run(
+        `WITH retirada AS (
+           DELETE FROM empresa_voluntariados WHERE empresa_id=$1 AND project_id=$2 AND estado='propuesto'
+           RETURNING empresa_id, project_id, version)
+         INSERT INTO patrocinio_retiros (empresa_id, project_id, version)
+         SELECT empresa_id, project_id, version FROM retirada
+         ON CONFLICT (empresa_id, project_id) DO UPDATE SET version = EXCLUDED.version`,
+        [empresa.id, projectId]
+      );
+    });
     if (result.changes === 0) return res.status(404).json({ error: 'Propuesta no encontrada o ya decidida' });
     res.json({ message: 'Propuesta retirada' });
   } catch (err) {

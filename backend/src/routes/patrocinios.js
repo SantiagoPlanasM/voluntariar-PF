@@ -13,6 +13,8 @@ const db = require('../db');
 const { requireAuth } = require('../middleware/auth');
 const { displayNameSql } = require('../lib/accountName');
 const { checkText, moneyError } = require('../lib/inputs');
+const { waitForDeletions } = require('../lib/deletions');
+const { isForeignKeyViolation } = require('../lib/dbErrors');
 const { notify } = require('../lib/notify');
 const { createLimiter, take } = require('../lib/rateLimit');
 const { tooMany } = require('../lib/authCommon');
@@ -32,6 +34,7 @@ class AgreementError extends Error {
 }
 const CLOSED = 'El acuerdo ya está cerrado: no se puede cambiar';
 const STALE = 'El acuerdo cambió: revisalo de nuevo';
+const GONE = 'Este acuerdo ya no está: puede que la otra parte lo haya retirado o haya borrado su cuenta.';
 const TOO_MANY = `Hasta ${MAX_POINTS} puntos por lado`;
 // Columna de la aceptación de cada lado (nombre fijo: nunca sale del request).
 const ACCEPT_COL = { empresa: 'acepta_empresa_version', ong: 'acepta_ong_version' };
@@ -45,8 +48,10 @@ const INACTIVE = { cancelled: 'cancelado', completed: 'finalizado' };
 /**
  * Un patrocinio se propone y se acepta solo con el voluntariado activo; si no, AgreementError. Toma la fila hasta el final
  * de la transacción: si lo están cancelando o finalizando en ese momento, espera y decide con el estado que quedó.
+ * Antes toma la cuenta de quien lo hace (`userId`): lo que se guarda después lleva su firma (lib/deletions).
  */
-async function requireActiveProject(tx, projectId) {
+async function requireActiveProject(tx, projectId, userId) {
+  await waitForDeletions(tx, { user_id: userId });
   const p = await tx.get('SELECT status FROM projects WHERE id = $1 FOR SHARE', [projectId]);
   if (!p) throw new AgreementError(404, 'Proyecto no encontrado');
   if (p.status !== 'active') {
@@ -273,9 +278,9 @@ const who = (a) => (a.side === 'empresa' ? a.empresa_name : a.ngo_name);
  * parte), 'stale' (versión vieja) o 'already_closed'. Lo usa también "Aceptar" de la lista de la ONG (routes/ngos.js).
  * Si el voluntariado no está activo, lanza AgreementError.
  */
-async function acceptVersion(empresaId, projectId, side, version, userId = null) {
+async function acceptVersion(empresaId, projectId, side, version, userId) {
   return db.transaction(async (tx) => {
-    await requireActiveProject(tx, projectId);
+    await requireActiveProject(tx, projectId, userId);
     const set = await tx.run(
       `UPDATE empresa_voluntariados SET ${ACCEPT_COL[side]} = $1, updated_at = CURRENT_TIMESTAMP
        WHERE empresa_id = $2 AND project_id = $3 AND estado = 'propuesto' AND version = $1`,
@@ -298,6 +303,7 @@ async function acceptVersion(empresaId, projectId, side, version, userId = null)
 
 const respond = async (req, res, status = 200) => {
   const fresh = await loadAgreement(db, req.agreement.empresa_id, req.agreement.project_id, req.user.id);
+  if (!fresh) return res.status(404).json({ error: GONE });
   res.status(status).json({ agreement: await formatAgreement(fresh) });
 };
 
@@ -362,6 +368,7 @@ router.post('/:empresaId/:projectId/mensajes', requireAuth, agreementParty, asyn
     await notifyOther(a, 'sponsorship_message', `Mensaje sobre "${a.titulo}"`, `${who(a)}: ${body.trim().slice(0, 120)}`);
     await respond(req, res, 201);
   } catch (err) {
+    if (isForeignKeyViolation(err)) return res.status(404).json({ error: GONE });   // se estaba borrando en ese momento
     console.error('POST /patrocinios/mensajes error:', err);
     res.status(500).json({ error: 'Error al enviar el mensaje' });
   }
@@ -405,6 +412,7 @@ router.post('/:empresaId/:projectId/cambios', requireAuth, agreementParty, async
     if (error) return res.status(400).json({ error });
     const a = req.agreement;
     await db.transaction(async (tx) => {
+      await waitForDeletions(tx, { user_id: req.user.id });
       const bump = await tx.run(
         `UPDATE empresa_voluntariados SET version = version + 1, updated_at = CURRENT_TIMESTAMP
          WHERE empresa_id = $1 AND project_id = $2 AND estado = 'propuesto' AND version = $3`,

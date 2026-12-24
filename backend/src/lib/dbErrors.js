@@ -5,6 +5,9 @@
 // Ese rechazo es un 409 para el cliente, no un 500. 23505 es el SQLSTATE unique_violation.
 const isUniqueViolation = (err) => err?.code === '23505';
 
+// ¿El error es una clave foránea que no encontró su fila? Pasa si la están borrando mientras se guarda algo que la nombra.
+const isForeignKeyViolation = (err) => err?.code === '23503';
+
 // Qué mostrar si no se puede usar la base. Sin nadie en el puerto, `pg` da un error con el mensaje vacío ("localhost"
 // se prueba por IPv6 y por IPv4): se dice qué hacer. Nunca se muestra DATABASE_URL, que lleva la contraseña.
 function connectionMessage(err) {
@@ -13,4 +16,4 @@ function connectionMessage(err) {
   return err?.message || err?.code || 'error desconocido';
 }
 
-module.exports = { isUniqueViolation, connectionMessage };
+module.exports = { isUniqueViolation, isForeignKeyViolation, connectionMessage };

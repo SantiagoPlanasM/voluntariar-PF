@@ -2,6 +2,7 @@
 //
 // Quien donó borra su cuenta: la donación queda, sin la persona, y sigue su curso. Así lo recaudado se explica, una
 // devolución o un contracargo que llega después resta, y un cupón que se paga después se acredita.
+// También a la vez: un pago que se cruza con un borrado (de quien donó, de la ONG o del voluntariado) no lo traba ni falla.
 //
 // Lo simulado: payments.getPayment y payments.getChargeback. La firma de los avisos se verifica de verdad.
 const { test, describe, before, after, beforeEach, mock } = require('node:test');
@@ -52,11 +53,11 @@ describe('Quien donó borra su cuenta', () => {
     return { id: r.body.user.id, token: r.body.token };
   };
   /** Una donación pendiente (como la deja POST /api/donaciones) o, con `paymentId`, acreditada por ese pago. */
-  const donation = async (donor, { amount = 1500, paymentId = null } = {}) => {
+  const donation = async (donor, { amount = 1500, paymentId = null, project = 'proj-1', ngo = 'ngo-1' } = {}) => {
     const id = `don-cb-${++seq}`;
     await db.run(
       `INSERT INTO donaciones (id, user_id, project_id, ngo_id, monto, estado, moneda, external_id)
-       VALUES ($1,$2,'proj-1','ngo-1',$3,'pendiente','ARS',$4)`, [id, donor.id, amount, `pref-${id}`]);
+       VALUES ($1,$2,$5,$6,$3,'pendiente','ARS',$4)`, [id, donor.id, amount, `pref-${id}`, project, ngo]);
     if (paymentId) await pay(id, paymentId, { amount });
     return id;
   };
@@ -74,11 +75,15 @@ describe('Quien donó borra su cuenta', () => {
     pays.set(paymentId, { status: 'approved', externalReference: donationId, amount: 1500, currency: 'ARS', ...over });
     await notice('payment', paymentId);
   };
-  const deleteAccount = async (who) => {
+  /** El pedido que confirma el borrado de esa cuenta, listo para mandar. */
+  const confirmDeletion = async (who) => {
     const token = crypto.randomBytes(32).toString('base64url');
     await db.run('INSERT INTO account_deletion_tokens (token_hash, user_id, expires_at) VALUES ($1,$2,$3)',
       [crypto.createHash('sha256').update(token).digest('hex'), who.id, new Date(Date.now() + 3600e3).toISOString()]);
-    const r = await call('/api/auth/delete-account', { method: 'POST', body: { token } });
+    return () => call('/api/auth/delete-account', { method: 'POST', body: { token } });
+  };
+  const deleteAccount = async (who) => {
+    const r = await (await confirmDeletion(who))();
     assert.equal(r.status, 200, JSON.stringify(r.body));
     assert.equal(await db.get('SELECT 1 FROM users WHERE id=$1', [who.id]), undefined, 'la cuenta se borró');
   };
@@ -134,6 +139,54 @@ describe('Quien donó borra su cuenta', () => {
     await whileRowLocked(db, 'DELETE FROM users WHERE id=$1', [donor.id], () => pay(id, '8401'));
     assert.deepEqual((await rows(id)).map((d) => [d.user_id, d.estado]), [[null, 'completada']]);
     assert.equal(await recaudado(), 1500);
+  });
+
+  describe('un pago a la vez que un borrado: los dos salen bien, llegue primero el que llegue', () => {
+    const account = async (role) => {
+      const user = { id: crypto.randomUUID(), name: 'Zulema Donante', email: `cruce-${++seq}@example.com`, role };
+      await db.run('INSERT INTO users (id, name, email, password, role) VALUES ($1,$2,$3,$4,$5)', [user.id, user.name, user.email, 'x', role]);
+      return { id: user.id, token: require('../../src/middleware/auth').signToken(user) };
+    };
+    /** Una ONG con un voluntariado, y la donación pendiente de alguien que lo sigue (borrar su cuenta también toca al voluntariado). */
+    const scene = async () => {
+      const [owner, donor, ngo, project] = [await account('ngo'), await account('volunteer'), `ngo-${++seq}`, `proj-${seq}`];
+      await db.run(`INSERT INTO ngos (id, user_id, nombre) VALUES ($1,$2,'Huerta')`, [ngo, owner.id]);
+      await db.run(`INSERT INTO projects (id, ngo_id, titulo, descripcion, ubicacion, cupos, followers) VALUES ($1,$2,'Prueba','Prueba','Córdoba',3,1)`, [project, ngo]);
+      await db.run('INSERT INTO project_follows (user_id, project_id) VALUES ($1,$2)', [donor.id, project]);
+      return { owner, donor, ngo, project, donation: await donation(donor, { project, ngo }) };
+    };
+    // El pedido, y lo que la donación pierde con ese borrado.
+    const DELETIONS = [
+      ['quien donó borra su cuenta', (s) => confirmDeletion(s.donor), { user_id: null }],
+      ['la ONG borra su cuenta', (s) => confirmDeletion(s.owner), { project_id: null, ngo_id: null }],
+      ['la ONG borra el voluntariado', (s) => () => call(`/api/projects/${s.project}`, { token: s.owner.token, method: 'DELETE' }), { project_id: null }],
+    ];
+    // Lo que informa Mercado Pago, la fila donde se cruzan, y cómo quedan los pagos de la donación y lo recaudado.
+    const PAYMENTS = [
+      ['el primer pago', { crossAt: 'donation', states: ['completada'], raised: 1500 }],
+      ['otro pago', { paid: true, crossAt: 'project', states: ['completada', 'completada'], raised: 3000 }],
+      ['una devolución', { paid: true, refund: true, crossAt: 'donation', states: ['reembolsada'], raised: 0 }],
+    ];
+    const TABLE = { donation: 'donaciones', project: 'projects' };
+    for (const [deletion, prepare, lost] of DELETIONS) for (const [what, { paid, refund, crossAt, states, raised }] of PAYMENTS) {
+      test(`${what}, y ${deletion}`, async () => {
+        for (const paymentFirst of [true, false]) {
+          const s = await scene();
+          const paymentId = `86${++seq}`;
+          if (paid) await pay(s.donation, paymentId);
+          const send = () => (refund ? pay(s.donation, paymentId, { status: 'refunded' }) : pay(s.donation, `86${++seq}`));
+          const erase = await prepare(s);
+          const answers = await whileRowLocked(db, `SELECT 1 FROM ${TABLE[crossAt]} WHERE id=$1 FOR UPDATE`, [s[crossAt]], paymentFirst ? [send, erase] : [erase, send]);
+          const erased = answers[paymentFirst ? 1 : 0];
+          assert.equal(erased.status, 200, JSON.stringify(erased.body));
+
+          const saved = await db.all('SELECT user_id, project_id, ngo_id, estado FROM donaciones WHERE id=$1 OR donacion_original_id=$1', [s.donation]);
+          assert.deepEqual(saved, states.map((estado) => ({ user_id: s.donor.id, project_id: s.project, ngo_id: s.ngo, ...lost, estado })));
+          const project = await db.get('SELECT recaudado FROM projects WHERE id=$1', [s.project]);
+          assert.equal(project && Number(project.recaudado), 'project_id' in lost ? undefined : raised);
+        }
+      });
+    }
   });
 
   test('esa donación no la ve nadie: ni otra persona, ni la ONG, ni la sesión de la cuenta borrada', async () => {

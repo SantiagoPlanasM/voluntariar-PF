@@ -15,6 +15,7 @@ const storage = require('../lib/storage');   // por propiedad (storage.uploadIma
 const email = require('../lib/email');       // por propiedad (email.sendEmail), ídem
 const { accountDeletionEmail } = require('../lib/emailTemplates');
 const { closingNotices, vacatedProjects, notifyPeople, notifyOwners, emailsOf } = require('../lib/projectNotices');
+const { takeAgreements } = require('../lib/deletions');
 const { sendSpaced } = require('./enrollments');
 const { forLog } = require('../lib/logSafe');   // S5145 (§202)
 const { EMAIL_RE, validateEmail, validateName, validatePassword, tooMany, sha256, appUrl } = require('../lib/authCommon');   // §290
@@ -340,11 +341,12 @@ router.post('/delete-account', async (req, res) => {
     await db.transaction(async (tx) => {
       // La cuenta primero: nadie le ata nada nuevo (otra postulación, una entrevista) mientras se borra. Después sus
       // postulaciones y recién ahí los voluntariados, el mismo orden que una decisión de la ONG (applyDecision en
-      // routes/enrollments.js): si hay una en curso, la espera, y RETURNING trae cómo quedó.
+      // routes/enrollments.js): si hay una en curso, la espera y lee cómo quedó. Se toman y no se borran: se van al final, con
+      // la cuenta. Borrarlas acá se lleva sus entrevistas, que quien cancela un voluntariado toma después de él.
       const account = await tx.get('SELECT avatar_provider_id FROM users WHERE id=$1 FOR UPDATE', [userId]);
       avatarId = account?.avatar_provider_id;   // leída acá y no antes: si se estaba cambiando la foto, es la que quedó
       closing = await closingNotices(tx, userId);
-      const enrollments = await tx.all('DELETE FROM enrollments WHERE user_id=$1 RETURNING project_id, status', [userId]);
+      const enrollments = await tx.all('SELECT project_id, status FROM enrollments WHERE user_id=$1 FOR UPDATE', [userId]);
       const approvedIn = enrollments.filter((e) => e.status === 'approved').map((e) => e.project_id);
       // Contadores que la cascada no corrige (los CHECK >= 0 se respetan: nunca baja de 0).
       await tx.run(`UPDATE ngos SET followers = followers - 1
@@ -355,6 +357,7 @@ router.post('/delete-account', async (req, res) => {
                     WHERE followers > 0 AND user_id IN (SELECT following_id FROM volunteer_follows WHERE follower_id = $1)`, [userId]);
       await tx.run('UPDATE projects SET cupos_ocupados = cupos_ocupados - 1 WHERE cupos_ocupados > 0 AND id = ANY($1)', [approvedIn]);
       vacated = await vacatedProjects(tx, approvedIn);
+      await takeAgreements(tx, userId);
       const del = await tx.run('DELETE FROM users WHERE id=$1', [userId]);
       deleted = del.changes === 1;
     });

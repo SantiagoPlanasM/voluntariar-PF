@@ -66,7 +66,8 @@ validaciones; lo controla `test/unit/async-handlers.test.js`. Por lo mismo, el W
 | `inputs.js` | `checkText()`/`firstError()`: tipo, vacío y largo de textos libres. `orKeep()`: en una edición parcial, lo que no vino queda como está. `fromTable()`: el valor de una tabla (`LEGAL_TYPES`, `ROLE_TO_DB`…) para una clave que mandó la persona; nunca `TABLA[clave]` directo. `toNumber()`: el número de un dato del body; nunca `Number(valor)` directo. `moneyError()`: la regla de los montos que carga una persona (meta, costo, destinos del dinero y puntos de patrocinio) |
 | `badWords.js` | `hasBadWord`: palabras completas, sin mayúsculas ni acentos; igual a `frontend/src/lib/badWords.ts` (lo controla un test) |
 | `errorHandler.js` | 400/413/415/403 con mensaje fijo en español; el resto, 500 genérico |
-| `dbErrors.js` | `isUniqueViolation(err)` → 409; `connectionMessage(err)`, qué mostrar si no se puede usar la base |
+| `dbErrors.js` | `isUniqueViolation(err)` → 409; `isForeignKeyViolation(err)`, lo que se nombra ya no está → 404; `connectionMessage(err)`, qué mostrar si no se puede usar la base |
+| `deletions.js` | El orden en que se toman las filas que un borrado de cuenta también toca: `waitForDeletions` (un pago, un acuerdo) y `takeAgreements` (el borrado) |
 | `rateLimit.js` | Limitador en memoria (ventana deslizante): login, registro, contraseñas, donaciones, propuestas de patrocinio, postulaciones, CV, fotos, Momentos, invitaciones, comentarios y mensajes (el chat y los acuerdos). `take([tope, clave], …)` mira y cuenta en el mismo paso, antes de cualquier `await`: si no, los pedidos que llegan juntos pasan todos. `countFailures` es lo mismo para los topes que cuentan solo los fallidos |
 | `clientIp.js` | `clientIp(req)`: la dirección de quien pide, para los topes por IP. En Render (variable `RENDER`, la pone Render) es `CF-Connecting-IP`; si no, `req.ip`. Nadie más usa `req.ip` (lo controla un test) |
 | `time.js` | `toMillis()`: fecha (`Date` o string) → ms |
@@ -103,6 +104,7 @@ const outcome = await db.transaction(async (tx) => {
 - COMMIT si el callback termina; ROLLBACK y se relanza el error si lanza. Devuelve lo que devuelva el callback.
 - `BEGIN/COMMIT/ROLLBACK` en un cliente del pool, `READ COMMITTED`. Las transacciones corren en paralelo: contra la doble aplicación, `UPDATE` atómico o compare-and-swap mirando `changes`.
 - **El adaptador lanza un error** si se usa `db.*` dentro del callback, si se anida `db.transaction` o si se usa `tx` después de terminar.
+- **Orden de las filas:** una transacción que toca lo mismo que el borrado de una cuenta lo toma en su orden (cuenta, postulaciones, ONG, voluntariado y lo que cuelga de ellos); al revés, cada una puede quedar esperando a la otra. Un `INSERT` también toma las filas a las que apuntan sus claves foráneas.
 - **Convención:** nada de I/O externo adentro; no envolver `tx.*` en `.catch(() => {})` (una consulta fallida aborta toda la transacción).
 
 ### Cómo llegan los tipos
