@@ -199,7 +199,7 @@ export function CompanyOwnProfile() {
         </div>
       </div>
 
-      <div className="w-full max-w-[640px] mx-auto p-4 flex flex-col gap-4">
+      <div className="w-full max-w-[640px] mx-auto p-4 md:px-0 flex flex-col gap-4">
         {editing ? (
           <div className="bg-surface rounded-xl border border-hairline p-4 flex flex-col gap-4">
             <h2 className="text-lg font-bold tracking-[-0.2px]">Editar información</h2>

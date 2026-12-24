@@ -7,6 +7,7 @@ import { Bell, ChevronDown, LogIn, LogOut, MessageCircle, Moon, Sun } from 'luci
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/AuthContext';
 import { useChatOptional } from '../../lib/ChatContext';
+import { useMenuChanges } from '../../lib/menuCounts';
 import { usePrintInLight, useTheme } from '../../lib/useTheme';
 import { useMediaQuery } from '../../lib/useMediaQuery';
 import { AuthModal } from '../components/AuthModal';
@@ -20,15 +21,15 @@ function useBadges() {
   const chat = useChatOptional();
   const unreadTotal = chat?.unreadTotal ?? 0;
   // §336: el servidor avisa por el WebSocket cuando hay una notificación nueva; los contadores se piden de nuevo
-  // con cada aviso, además de al cambiar de pantalla.
-  const tick = chat?.notificationTick ?? 0;
+  // con cada aviso, además de al cambiar de pantalla y cuando la persona cambia algo de lo que cuentan.
+  const tick = (chat?.notificationTick ?? 0) + useMenuChanges();
   const { pathname } = useLocation();
   const [notifications, setNotifications] = useState(0);
   useEffect(() => {
     if (!user) { setNotifications(0); return; }
     api.notifications.unreadCount().then(r => setNotifications(Number(r.unread) || 0)).catch(() => {});
   }, [user, pathname, tick]);
-  // Postulaciones sin responder (§336): solo la ONG. Baja cuando la ONG decide (cambia de pantalla) y sube con el
+  // Postulaciones sin responder (§336): solo la ONG. Baja cuando la ONG decide y sube con el
   // aviso de una postulación nueva.
   const [applications, setApplications] = useState(0);
   useEffect(() => {

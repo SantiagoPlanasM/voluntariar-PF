@@ -187,7 +187,7 @@ export function NGOApplications({ team = false }: { team?: boolean }) {
                 </select>
               </Field>
               <Field id="ap-q" label="Buscar">
-                <input id="ap-q" type="search" className={PROFILE_FIELD} placeholder="Nombre, mail o voluntariado" value={filters.q}
+                <input id="ap-q" type="search" className={PROFILE_FIELD} placeholder="Nombre o mail" value={filters.q}
                   onChange={(e) => setFilters({ q: e.target.value })} />
               </Field>
               <label className="flex items-center gap-2 text-[15px] sm:col-span-2 lg:col-span-4">
@@ -234,7 +234,7 @@ export function NGOApplications({ team = false }: { team?: boolean }) {
 
       {selected.size > 0 && (
         <section aria-label="Elegidas"
-          className="fixed bottom-16 md:bottom-4 inset-x-4 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 md:w-[640px] z-30 rounded-2xl bg-surface border border-hairline shadow-lg p-3 flex flex-wrap items-center gap-2">
+          className="fixed bottom-[calc(64px+env(safe-area-inset-bottom,0px))] md:bottom-4 inset-x-4 md:right-auto md:left-[calc(50%+36px)] lg:left-[calc(50%+122px)] md:-translate-x-1/2 md:w-[640px] z-30 rounded-2xl bg-surface border border-hairline shadow-lg p-3 flex flex-wrap items-center gap-2">
           <p className="text-[15px] font-bold flex-1 min-w-[120px]">{plural(selected.size, 'elegida', 'elegidas')}</p>
           <Button variant="primary" disabled={busy} onClick={() => void decideSelected('approved')}>Aprobar {selected.size}</Button>
           <Button variant="danger" disabled={busy} onClick={() => void decideSelected('rejected')}>Rechazar {selected.size}</Button>
