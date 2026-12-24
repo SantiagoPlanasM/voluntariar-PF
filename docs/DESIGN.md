@@ -670,7 +670,8 @@ mano.
 
 1. Foto o carrusel a todo el ancho (proporción 4:3), con "atrás", "compartir" y "Seguir" flotando
    arriba en botones blancos.
-2. Título en `title-lg`, ONG con insignia, "★ 4,5 · 12 reseñas" (tocable).
+2. Título en `title-lg`, ONG con insignia, "★ 4,5 · 12 reseñas" (tocable). Los separa un punto, que no se
+   ve si el puntaje baja a otro renglón.
 3. Fila de datos clave en tres columnas: **Fecha** (inicio y fin), **Duración** ("2 días") y
    **Costo por persona**. El **lugar** va en su propia fila debajo, porque las direcciones son
    largas.
@@ -1179,7 +1180,9 @@ Al construir una pantalla con este archivo:
   secundario por PDF, "Aprobar" (primario) y "Rechazar" (texto). Si el CUIT del perfil no es el que
   mandó, la tarjeta muestra los dos y "Aprobar" queda deshabilitado. Si otra ONG ya validada tiene el
   mismo CUIT, lo dice ("Mismo CUIT que …", con link) y se puede aprobar igual. Rechazar abre en la misma tarjeta
-  el campo "Motivo del rechazo" y "Confirmar rechazo" (`danger`). Tarjetas y no tabla: en el
+  el campo "Motivo del rechazo" y "Confirmar rechazo" (`danger`). Al decidir, un aviso ("Validaste …",
+  "Rechazaste la validación de …") y la tarjeta se va de "En revisión"; en "Todas" queda con su chip. Si
+  falla, la tarjeta no se mueve y el mensaje va en ella. Tarjetas y no tabla: en el
   celular se leen mejor. La entra cualquier cuenta; la API solo responde a los mails de
   `ADMIN_EMAILS` con sesión iniciada con Google (con contraseña: "cerrá sesión y entrá con Google").
   Cada pedido que llega les deja una notificación que lleva acá.
@@ -1305,7 +1308,8 @@ izquierda del título (en el acuerdo y el historial, "Volver" es texto con flech
   como botón de ícono de 44px. Sin nadie, una línea que explica para qué sirve.
 - **Empleados de la empresa** (`CompanyEmployees`, §355): el mismo molde que "Acceso del equipo": columna de 640px,
   bloque "Sumar a alguien" con email y cargo opcional, y "Tus empleados" como lista: avatar de 36px, nombre, mail,
-  "Invitación enviada" o "N h en N voluntariados", el cargo como campo de 36px que se guarda al salir y "Sacar" de 44px.
+  "Invitación enviada" o "N h en N voluntariados", el cargo como campo de 36px y "Sacar" de 44px.
+  El cargo se guarda con Enter o al salir, con un aviso ("Guardaste el cargo de …"); Escape vuelve al guardado y el error va debajo.
   Del lado del voluntario, "Empresas" (`CompanySection`) es como "Equipos": "Aceptar"/"Rechazar" y "Dejar" de 36px.
 - **Panel del equipo** (`TeamPanel`, lo que ve un voluntario que ayuda a una ONG): columna de 640px.
   Cabecera con el logo de la ONG (avatar cuadrado de 40px), su nombre en 20px y el rol; debajo, qué
@@ -1314,8 +1318,8 @@ izquierda del título (en el acuerdo y el historial, "Volver" es texto con flech
   "Ver todas las postulaciones". Al final, sus voluntariados. Carga con esqueleto.
 - **Invitaciones y equipos del voluntario**: en el inicio (`TeamInvites`), una tarjeta por invitación
   con "Aceptar" (primario) y "Rechazar" (secundario) a medio ancho cada uno. En el perfil y en
-  Configuración (`TeamSection`), la sección "Equipos": invitaciones con "Aceptar"/"Rechazar" y
-  equipos con "Panel" (primario) y "Salir" (texto `critical`), todos de 36px.
+  Configuración (`TeamSection`), la sección "Equipos": invitaciones con "Aceptar"/"Rechazar" en su
+  renglón, abajo, y equipos con "Panel" (primario) y "Salir" (texto `critical`) al costado, todos de 36px.
 - **Datos de transparencia** (`NGOTransparency`, en los perfiles de la ONG): bloque con el CUIT y el
   enlace "Ver balances y documentos" con ícono de enlace externo, y la aclaración en `ink-muted`
   "Los carga la organización; Sumate no los verifica". Sin datos, no aparece.

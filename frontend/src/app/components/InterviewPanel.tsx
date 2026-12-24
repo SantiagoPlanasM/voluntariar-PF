@@ -157,12 +157,12 @@ export function InterviewPanel({ enrollment, onChange, startOpen = false, projec
           <p className="text-xs font-semibold text-ink flex items-center gap-1.5">
             <CalendarClock className="w-3.5 h-3.5" aria-hidden="true" />Entrevista: {interviewWhen(scheduled)}
           </p>
-          {scheduled.place && <p className="text-xs text-ink-soft">{scheduled.place}</p>}
+          {scheduled.place && <p className="text-xs text-ink-soft wrap-anywhere">{scheduled.place}</p>}
           {scheduled.link && (
             <a href={scheduled.link} target="_blank" rel="noopener noreferrer" aria-label="Abrir el link de la entrevista"
               className="text-xs font-semibold text-ink underline break-all">{scheduled.link}</a>
           )}
-          {scheduled.note && <p className="text-xs text-ink-muted italic">{scheduled.note}</p>}
+          {scheduled.note && <p className="text-xs text-ink-muted italic wrap-anywhere">{scheduled.note}</p>}
           {calendarEvent && (
             <p className="text-xs flex flex-wrap gap-x-3">
               <a href={googleCalendarUrl(calendarEvent)} target="_blank" rel="noopener noreferrer" className="font-semibold text-ink underline">Agregar a Google Calendar</a>

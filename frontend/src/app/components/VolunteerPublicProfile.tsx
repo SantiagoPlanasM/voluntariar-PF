@@ -136,7 +136,7 @@ export function VolunteerPublicProfile() {
           />
 
           {data.habilidades.length > 0 && (
-            <div className="px-4 pt-3 flex flex-wrap gap-1.5" aria-label="Habilidades">
+            <div role="group" aria-label="Habilidades" className="px-4 pt-3 flex flex-wrap gap-1.5">
               {data.habilidades.map((s: VolunteerSkill) => (
                 <span key={s.id} className="h-8 px-3 rounded-full bg-surface-soft text-xs font-semibold inline-flex items-center">
                   {s.nombre} · {NIVEL_LABELS[s.nivel]}

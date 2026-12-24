@@ -10,6 +10,8 @@ import { Link, useNavigate } from 'react-router';
 import { CalendarClock, Check, Clock, MoreHorizontal } from 'lucide-react';
 import { api, EnrollmentWithProject, Project } from '../../lib/api';
 import { useAuth } from '../../lib/AuthContext';
+import { useMenu } from '../../lib/useMenu';
+import { MenuPanel } from '../ui/MenuPanel';
 import { ReviewsModal } from './ReviewsModal';
 import { InlineError } from './LoadError';
 import { Photo } from '../ui/Photo';
@@ -98,6 +100,7 @@ export function MyParticipation() {
   const [error, setError]       = useState('');
   const [tab, setTab]           = useState<TabKey>('applications');
   const [menuFor, setMenuFor]   = useState<string | null>(null);
+  const menu = useMenu(menuFor !== null, () => setMenuFor(null));
   const [reviewTarget, setReviewTarget] = useState<{ id: string; title: string } | null>(null);
   const tabChosen = useRef(false);
 
@@ -130,7 +133,7 @@ export function MyParticipation() {
   }, [loading, upcoming.length]);
 
   const handleLeave = async (item: EnrollmentWithProject, copy: LeaveCopy) => {
-    setMenuFor(null);
+    menu.close();
     const ok = await confirm({
       title: copy.title, body: copy.body(item.ngo_name), confirmLabel: copy.action, cancelLabel: 'Volver', danger: true,
     });
@@ -189,16 +192,16 @@ export function MyParticipation() {
         </span>
       )}
       {leave && (
-        <div className="relative flex-shrink-0 -mr-3">
-          <button type="button" onClick={() => setMenuFor(menuFor === item.id ? null : item.id)} aria-label={`Opciones de ${item.title}`} aria-haspopup="menu" aria-expanded={menuFor === item.id}
+        <div ref={menuFor === item.id ? menu.box : undefined} className="relative flex-shrink-0 -mr-3">
+          <button type="button" onClick={() => setMenuFor(menuFor === item.id ? null : item.id)} aria-label={`Opciones de ${item.title}`} aria-expanded={menuFor === item.id}
             className="w-11 h-11 flex-shrink-0 inline-flex items-center justify-center rounded-full text-ink-muted hover:bg-surface-soft">
             <MoreHorizontal size={22} strokeWidth={1.75} aria-hidden="true" />
           </button>
           {menuFor === item.id && (
-            <div role="menu" className="absolute right-2 top-11 z-10 w-60 p-1.5 rounded-xl bg-surface border border-hairline shadow-[var(--elev-popover)]">
-              <Link role="menuitem" to={`/project/${item.project_id}`} className="h-11 px-3 rounded-lg flex items-center text-[15px] hover:bg-surface-soft">Ver voluntariado</Link>
-              <button type="button" role="menuitem" onClick={() => handleLeave(item, leave)} className="w-full h-11 px-3 rounded-lg text-left text-[15px] font-semibold text-critical hover:bg-surface-soft">{leave.action}</button>
-            </div>
+            <MenuPanel className="right-2 w-60">
+              <Link to={`/project/${item.project_id}`} className="h-11 px-3 rounded-lg flex items-center text-[15px] hover:bg-surface-soft">Ver voluntariado</Link>
+              <button type="button" onClick={() => handleLeave(item, leave)} className="w-full h-11 px-3 rounded-lg text-left text-[15px] font-semibold text-critical hover:bg-surface-soft">{leave.action}</button>
+            </MenuPanel>
           )}
         </div>
       )}
@@ -206,12 +209,12 @@ export function MyParticipation() {
         // Fuera del <Link> de la fila: el link de la videollamada no puede ir adentro de otro enlace.
         <div className={DETAILS}>
           <span className="font-semibold">Entrevista: {interviewWhen(iv)}</span>
-          {iv.place && <span className="text-ink-soft">{iv.place}</span>}
+          {iv.place && <span className="text-ink-soft wrap-anywhere">{iv.place}</span>}
           {iv.link && (
             <a href={iv.link} target="_blank" rel="noopener noreferrer" aria-label="Abrir el link de la entrevista"
               className="font-semibold text-ink underline break-all">{iv.link}</a>
           )}
-          {iv.note && <span className="text-ink-muted italic">{iv.note}</span>}
+          {iv.note && <span className="text-ink-muted italic wrap-anywhere">{iv.note}</span>}
           {!interviewPassed(iv) && <CalendarLinks event={interviewEvent(iv, item.title, item.ngo_name)} id={iv.id} kind="entrevista" />}
         </div>
       )}
@@ -226,7 +229,7 @@ export function MyParticipation() {
   };
 
   return (
-    <div className="min-h-screen bg-canvas md:bg-canvas-soft pb-6">
+    <div className="min-h-screen bg-canvas md:bg-canvas-soft pb-24 md:pb-6">
       <div className="max-w-[640px] mx-auto md:pt-8">
         <div className="bg-canvas md:rounded-2xl md:border md:border-hairline min-h-[60vh]">
           <h1 className="px-4 pt-4 text-[22px] font-bold tracking-[-0.3px]">Mis voluntariados</h1>

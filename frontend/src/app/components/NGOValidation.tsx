@@ -62,8 +62,8 @@ export function NGOValidationScreen() {
         </header>
 
         <p className="text-[15px] text-ink-soft leading-[1.45]">
-          La insignia azul muestra que el equipo de Sumate revisó la documentación de tu ONG. Mientras tanto
-          podés publicar voluntariados y recibir postulaciones; las donaciones dependen de Mercado Pago, que es un paso aparte.
+          La insignia azul muestra que el equipo de Sumate revisó la documentación de tu ONG.
+          {validation && validation.status !== 'approved' && ' Mientras tanto podés publicar voluntariados y recibir postulaciones; las donaciones dependen de Mercado Pago, que es un paso aparte.'}
         </p>
 
         {loadError ? (

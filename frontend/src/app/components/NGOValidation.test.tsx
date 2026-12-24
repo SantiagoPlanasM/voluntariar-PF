@@ -148,6 +148,9 @@ describe('<NGOValidationScreen />: sin pedido', () => {
     expect(screen.getByText('estatuto.pdf')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Cambiar estatuto' })).toHaveAccessibleDescription('estatuto.pdf');
     expect(screen.getByRole('button', { name: 'Cambiar constancia' })).toHaveAccessibleDescription('constancia.pdf');
+    // Abrir el selector y cerrarlo sin elegir no saca el que estaba.
+    fireEvent.change(screen.getByLabelText('Estatuto (PDF)'), { target: { files: [] } });
+    expect(screen.getByRole('button', { name: 'Cambiar estatuto' })).toHaveAccessibleDescription('estatuto.pdf');
   });
 
   test('envía multipart con cuit, legal_type, statute y registration; después queda "En revisión"', async () => {
@@ -203,6 +206,7 @@ describe('<NGOValidationScreen />: con pedido', () => {
     mount();
     expect(await screen.findByText('En revisión')).toBeInTheDocument();
     expect(screen.queryByLabelText('CUIT')).not.toBeInTheDocument();
+    expect(screen.getByText(/Mientras tanto podés publicar voluntariados/)).toBeInTheDocument();
     expect(screen.getByText('30-71234567-1')).toBeInTheDocument();
     expect(screen.getByText('Fundación')).toBeInTheDocument();
     expect(screen.getByText(/Tarda hasta 5 días hábiles/)).toBeInTheDocument();
@@ -229,6 +233,8 @@ describe('<NGOValidationScreen />: con pedido', () => {
     mount();
     expect(await screen.findByText('Validada')).toBeInTheDocument();
     expect(screen.getByText(/Tu ONG está validada/)).toBeInTheDocument();
+    // "Mientras tanto podés…" es para quien espera.
+    expect(screen.getByText(/^La insignia azul muestra/)).toHaveTextContent(/de tu ONG\.$/);
     expect(screen.getByRole('img', { name: 'ONG validada' })).toBeInTheDocument();
     expect(screen.queryByLabelText('CUIT')).not.toBeInTheDocument();
   });

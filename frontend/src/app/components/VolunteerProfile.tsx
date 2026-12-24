@@ -189,7 +189,7 @@ export function VolunteerProfile() {
 
           <div className="px-4 pt-3 flex flex-col gap-1.5">
             <p className="text-[15px] font-semibold">{user.name}</p>
-            {!editing && user.bio && <p className="text-[15px] leading-[1.45] whitespace-pre-line">{user.bio}</p>}
+            {!editing && user.bio && <p className="text-[15px] leading-[1.45] whitespace-pre-line wrap-anywhere">{user.bio}</p>}
             <p className="text-[13px] text-ink-muted">{[user.location, user.email].filter(Boolean).join(' · ')}</p>
             {!editing && (mySkills.length > 0 || failed.has('skills')) && (
               <div className="flex flex-wrap gap-1.5 mt-1.5">

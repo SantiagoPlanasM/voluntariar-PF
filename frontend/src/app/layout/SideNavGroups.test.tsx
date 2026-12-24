@@ -280,7 +280,7 @@ describe('barra de solo íconos (768–1023 px): panel flotante', () => {
   test('el foco que sale de un grupo ya cerrado no cierra el panel de otro', () => {
     app('/ngo/dashboard');
     fireEvent.click(group('Comunidad'));
-    fireEvent.mouseDown(group('Mi ONG'));
+    fireEvent.pointerUp(group('Mi ONG'));
     fireEvent.click(group('Mi ONG'));
     fireEvent.focusOut(group('Comunidad'), { relatedTarget: within(sideBar()).getByRole('link', { name: 'Patrocinios' }) });
     expect(screen.getByRole('group', { name: 'Mi ONG' })).toBeInTheDocument();
@@ -289,9 +289,9 @@ describe('barra de solo íconos (768–1023 px): panel flotante', () => {
   test('un clic afuera lo cierra; uno adentro no', () => {
     app('/ngo/dashboard');
     fireEvent.click(group('Comunidad'));
-    fireEvent.mouseDown(screen.getByRole('group', { name: 'Comunidad' }));
+    fireEvent.pointerUp(screen.getByRole('group', { name: 'Comunidad' }));
     expect(screen.getByRole('group', { name: 'Comunidad' })).toBeInTheDocument();
-    fireEvent.mouseDown(screen.getByText('Pantalla'));
+    fireEvent.pointerUp(screen.getByText('Pantalla'));
     expect(screen.queryByRole('group', { name: 'Comunidad' })).not.toBeInTheDocument();
   });
 

@@ -281,8 +281,8 @@ export function NGOProjectDetail({ team = false }: { team?: boolean } = {}) {
                   <div className="flex items-start gap-3">
                     <Avatar src={e.volunteer_avatar} name={e.volunteer_name} size={40} />
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="text-[15px] font-semibold min-w-0 break-words">{e.volunteer_name}</p>
+                      <div className="flex flex-wrap items-center justify-between gap-x-2">
+                        <p className="text-[15px] font-semibold flex-1 min-w-19 break-words">{e.volunteer_name}</p>
                         <div className="flex items-center flex-shrink-0">
                           <span className={`h-7 px-2.5 mr-1 rounded-full text-xs font-semibold inline-flex items-center ${
                             // Tokens del rediseño: con la paleta vieja "Aprobado" daba 2,71:1 en oscuro (D25, §247).
@@ -310,7 +310,7 @@ export function NGOProjectDetail({ team = false }: { team?: boolean } = {}) {
                   </div>
                   {e.is_mine && e.status !== 'rejected' && <p className="text-[13px] text-ink-soft mt-3 ml-13">{OWN_APPLICATION}</p>}
                   {!e.is_mine && e.status === 'pending' && (
-                    <div className="flex gap-2 mt-3 ml-13">
+                    <div className="flex flex-wrap gap-x-1.5 gap-y-2 mt-3 ml-13">
                       {!cancelled && (
                         <Button variant="primary" className="flex-1" busy={processing === e.id} onClick={() => handle(e.id, 'approved')}>
                           <Check size={16} strokeWidth={2.25} aria-hidden="true" />Aprobar
@@ -326,7 +326,7 @@ export function NGOProjectDetail({ team = false }: { team?: boolean } = {}) {
                       onChange={iv => { setEnrollments(prev => prev.map(x => (x.id === e.id ? { ...x, interview: iv } : x))); replaceInFlight(); }} />
                   )}
                   {!e.is_mine && e.status === 'approved' && (
-                    <div className="flex items-center gap-2 mt-3 ml-13">
+                    <div className="flex flex-wrap items-center gap-2 mt-3 ml-13">
                       <input
                         type="number" min="0" step="0.5"
                         aria-label={`Horas de ${e.volunteer_name}`}
@@ -335,7 +335,7 @@ export function NGOProjectDetail({ team = false }: { team?: boolean } = {}) {
                         onChange={ev => setHoursDraft(d => ({ ...d, [e.id]: ev.target.value }))}
                         className="w-20 h-10 px-3 rounded-[10px] bg-surface-soft text-[15px] border-[1.5px] border-hairline focus:bg-surface focus:border-ink outline-none"
                       />
-                      <span className="text-[13px] text-ink-soft">horas cumplidas</span>
+                      <span className="flex-1 text-[13px] text-ink-soft">horas cumplidas</span>
                       <Button variant="secondary" className="ml-auto" busy={savingHours === e.id} disabled={!hoursChanged(e)}
                         onClick={() => handleSaveHours(e)}>
                         Guardar

@@ -239,8 +239,6 @@ describe('Autorización por dueño entre ONGs', () => {
       assert.equal(n, 0);
     });
 
-    // §165: el CV de María (inscripta solo en proyectos de Sustentando y de TechSocial) lo ve Sustentando y no
-    // Green Córdoba. Los casos completos (pendiente, rechazada, otros roles) están en cv.test.js.
     // La insignia vale para el nombre y el CUIT revisados de cada ONG (PUT /ngos/me, siempre sobre la propia).
     test('hacerle perder la insignia a otra ONG, aunque mande su id; la dueña cambia la suya', async () => {
       const state = async (id) => {
@@ -266,6 +264,8 @@ describe('Autorización por dueño entre ONGs', () => {
       }
     });
 
+    // §165: el CV de María (inscripta solo en proyectos de Sustentando y de TechSocial) lo ve Sustentando y no
+    // Green Córdoba. Los casos completos (pendiente, rechazada, otros roles) están en cv.test.js.
     test('ver el CV de un voluntario que no se inscribió en ningún proyecto suyo (y la dueña sí)', async () => {
       const storage = require('../../src/lib/storage');
       mock.method(storage, 'isConfigured', () => true);

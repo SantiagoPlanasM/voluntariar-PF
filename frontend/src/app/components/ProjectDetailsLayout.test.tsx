@@ -56,6 +56,16 @@ test('los indicadores de "Impacto" van con coma decimal y punto de miles', async
   expect(screen.getByText('12.500 kg')).toBeInTheDocument();
 });
 
+test('un link largo se parte en todo lo que escribe la gente', async () => {
+  vi.mocked(api.projects.get).mockResolvedValue(project({
+    full_description: 'Completá la ficha', requirements: ['Traer guantes'], location: 'Plaza Colón', duration: 'Dos sábados',
+    ratings: [{ id: 'r1', rating: 5, comment: 'Muy bueno', user_name: 'Ana' }],
+  }));
+  mount();
+  expect(await screen.findByText('Completá la ficha')).toHaveClass('wrap-anywhere');
+  for (const texto of ['Traer guantes', 'Plaza Colón', 'Dos sábados', 'Muy bueno', 'Árboles plantados']) expect(screen.getByText(texto)).toHaveClass('wrap-anywhere');
+});
+
 describe('ProjectDetails: los botones entran en la caja', () => {
   const bar = async () => within(await screen.findByRole('region', { name: 'Cómo sumarte' }));
 

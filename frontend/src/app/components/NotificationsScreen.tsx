@@ -283,7 +283,7 @@ export function NotificationsScreen(_props: { inPanel?: boolean } = {}) {
                         </span>
                         <div className="flex-1 min-w-0 pt-0.5 text-[15px] leading-snug wrap-anywhere">
                           <p className={isUnread ? 'font-semibold' : ''}>{withBadge(n.title, inTitle)}</p>
-                          {n.body && <p className="text-ink-soft">{withBadge(n.body, inBody)}</p>}
+                          {n.body && <p className="text-ink-soft wrap-anywhere">{withBadge(n.body, inBody)}</p>}
                           <p className="text-[13px] text-ink-muted mt-0.5">{timeAgo(n.created_at)}</p>
                         </div>
                         {isUnread && <span role="img" aria-label="Sin leer" className="w-2 h-2 rounded-full bg-ink mt-3 flex-shrink-0" />}

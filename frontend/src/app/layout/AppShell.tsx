@@ -10,6 +10,7 @@ import { useChatOptional } from '../../lib/ChatContext';
 import { useMenuChanges } from '../../lib/menuCounts';
 import { usePrintInLight, useTheme } from '../../lib/useTheme';
 import { useMediaQuery } from '../../lib/useMediaQuery';
+import { useMenu } from '../../lib/useMenu';
 import { AuthModal } from '../components/AuthModal';
 import { homeFor } from '../components/RequireRole';
 import { Avatar } from '../ui/Avatar';
@@ -55,6 +56,9 @@ function Badge({ n, className = '' }: { n: number; className?: string }) {
   );
 }
 
+/** Lo que dice el lector de pantalla del número rojo, que es solo visual. Como descripción: el nombre sigue siendo el de la pantalla. */
+const pendingNote = (n = 0): string | undefined => (n > 0 ? `${n} ${n === 1 ? 'pendiente' : 'pendientes'}` : undefined);
+
 function ItemIcon({ item, active, size }: { item: Pick<NavItem, 'icon' | 'fill' | 'avatar'>; active: boolean; size: number }) {
   const { user, account } = useAuth();
   if (item.avatar && user) {
@@ -94,7 +98,8 @@ function TabBar({ items, badges }: { items: NavItem[]; badges: Record<string, nu
         return item.auth ? (
           <button key={item.label} type="button" aria-label={item.label} onClick={() => openAuthModal()} className={cls}>{content}</button>
         ) : (
-          <Link key={item.to} to={item.to} aria-label={item.label} aria-current={active ? 'page' : undefined} className={cls}>{content}</Link>
+          <Link key={item.to} to={item.to} aria-label={item.label} aria-description={pendingNote(badges[item.badge ?? ''])}
+            aria-current={active ? 'page' : undefined} className={cls}>{content}</Link>
         );
       })}
     </nav>
@@ -126,7 +131,8 @@ function SideLink({ item, badges }: { item: NavItem; badges: Record<string, numb
   return item.auth ? (
     <button type="button" aria-label={item.label} onClick={() => openAuthModal()} className={c}>{inner}</button>
   ) : (
-    <Link to={item.to} aria-label={item.label} aria-current={active ? 'page' : undefined} className={c}>{inner}</Link>
+    <Link to={item.to} aria-label={item.label} aria-description={pendingNote(badges[item.badge ?? ''])}
+      aria-current={active ? 'page' : undefined} className={c}>{inner}</Link>
   );
 }
 
@@ -141,29 +147,11 @@ function SideGroup({ group, id, wide, expanded, onToggle, onClose, badges }: {
   // solo íconos, va en el grupo (la suma de sus hijos) para que no quede escondido.
   const total = group.children.reduce((sum, c) => sum + (c.badge ? badges[c.badge] ?? 0 : 0), 0);
   const { pathname, hash } = useLocation();
-  const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const [pos, setPos] = useState<CSSProperties>({});
   const active = isGroupActive(group, pathname, hash);
   const floating = !wide && expanded;
-
-  // Listeners y no manejadores en el <div> (Sonar S6848, §323: un div con onKeyDown parece un control sin serlo).
-  useEffect(() => {
-    if (!floating) return;
-    const el = box.current;
-    const onDown = (e: MouseEvent) => { if (!el?.contains(e.target as Node)) onClose(); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { onClose(); button.current?.focus(); } };
-    // Solo si el foco va a otro lado conocido: sin relatedTarget (Safari al tocar un link) cerrar perdería el clic.
-    const onOut = (e: FocusEvent) => { if (e.relatedTarget && !el?.contains(e.relatedTarget as Node)) onClose(); };
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    el?.addEventListener('focusout', onOut);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-      el?.removeEventListener('focusout', onOut);
-    };
-  }, [floating, onClose]);
+  const { box } = useMenu(floating, onClose);
 
   const toggle = () => {
     if (!wide && !expanded && button.current) {
@@ -179,6 +167,7 @@ function SideGroup({ group, id, wide, expanded, onToggle, onClose, badges }: {
         ref={button}
         type="button"
         aria-label={group.label}
+        aria-description={pendingNote(wide && expanded ? 0 : total)}
         aria-expanded={expanded}
         aria-controls={wide || expanded ? id : undefined}
         onClick={toggle}
@@ -201,6 +190,7 @@ function SideGroup({ group, id, wide, expanded, onToggle, onClose, badges }: {
               <li key={c.to}>
                 <Link
                   to={c.to}
+                  aria-description={pendingNote(badges[c.badge ?? ''])}
                   aria-current={on ? 'page' : undefined}
                   className={`flex items-center gap-2 h-9 pl-[50px] pr-3 rounded-[10px] text-[14px] transition-colors hover:bg-surface-soft ${on ? 'bg-surface-soft font-bold text-ink' : 'text-ink-soft'}`}
                 >
@@ -228,6 +218,7 @@ function SideGroup({ group, id, wide, expanded, onToggle, onClose, badges }: {
                 <li key={c.to}>
                   <Link
                     to={c.to}
+                    aria-description={pendingNote(badges[c.badge ?? ''])}
                     aria-current={on ? 'page' : undefined}
                     className={`flex items-center gap-3 h-10 px-3 rounded-[10px] text-[14px] transition-colors hover:bg-surface-soft ${on ? 'bg-surface-soft font-bold text-ink' : 'text-ink-soft'}`}
                   >

@@ -241,8 +241,8 @@ describe('MyParticipation: cancelar postulación', () => {
     await within(panel()).findByText('Proyecto 2');
     fireEvent.click(pestaña(/Postulaciones/));
     fireEvent.click(screen.getByRole('button', { name: 'Opciones de Proyecto 1' }));
-    expect(screen.getByRole('menuitem', { name: 'Ver voluntariado' })).toHaveAttribute('href', '/project/p-1');
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Cancelar postulación' }));
+    expect(screen.getByRole('link', { name: 'Ver voluntariado' })).toHaveAttribute('href', '/project/p-1');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar postulación' }));
     return screen.findByRole('dialog', { name: '¿Cancelar tu postulación?' });
   };
 
@@ -288,7 +288,7 @@ describe('MyParticipation: cancelar postulación', () => {
     fireEvent.click(btn);
     expect(btn).toHaveAttribute('aria-expanded', 'true');
     fireEvent.click(btn);
-    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Ver voluntariado' })).not.toBeInTheDocument();
   });
 });
 
@@ -296,8 +296,8 @@ describe('MyParticipation: darse de baja', () => {
   const pedirBaja = async () => {
     await within(panel()).findByText('Proyecto 2');
     fireEvent.click(screen.getByRole('button', { name: 'Opciones de Proyecto 2' }));
-    expect(screen.queryByRole('menuitem', { name: 'Cancelar postulación' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Darme de baja' }));
+    expect(screen.queryByRole('button', { name: 'Cancelar postulación' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Darme de baja' }));
     return screen.findByRole('dialog', { name: '¿Te das de baja?' });
   };
 
