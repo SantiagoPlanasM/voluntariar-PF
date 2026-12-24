@@ -14,7 +14,7 @@
 //  - si el CUIT del perfil no es el que mandó, la fila muestra los dos y no deja aprobar (sí rechazar);
 //  - si otra ONG ya validada tiene el mismo CUIT, lo dice con link a su perfil, y se puede aprobar igual.
 import { describe, test, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { api, ApiError, AdminValidation } from '../../lib/api';
 import { UiProvider } from '../ui/UiProvider';
@@ -170,6 +170,20 @@ describe('<AdminValidations />: la lista', () => {
     expect(within(r).getByRole('link', { name: 'Sustentando' })).toHaveAttribute('href', '/ngo/n7');
     expect(within(r).getByRole('button', { name: 'Aprobar' })).toBeEnabled();
     expect(row('Otra')).not.toHaveTextContent('Mismo CUIT');
+  });
+
+  // Con la API lenta quedaba "Todavía no hay validaciones." con "Todas" elegido.
+  test('al cambiar de filtro rápido, vale lo último elegido aunque lo anterior conteste después', async () => {
+    const answers: ((v: AdminValidation[]) => void)[] = [];
+    vi.spyOn(api.admin.validations, 'list').mockImplementation(() => new Promise(ok => { answers.push(validations => ok({ validations })); }));
+    mount();
+    fireEvent.click(screen.getByRole('radio', { name: 'Todas' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'En revisión' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Todas' }));
+    await act(async () => { answers[3]([item({ status: 'approved' })]); });
+    await act(async () => { answers[2]([]); });
+    expect(screen.getByRole('radio', { name: 'Todas' })).toBeChecked();
+    expect(row('Manos Unidas')).toBeInTheDocument();
   });
 
   test('en el celular, el estado queda en un renglón y el CUIT no se corta por el guion', async () => {

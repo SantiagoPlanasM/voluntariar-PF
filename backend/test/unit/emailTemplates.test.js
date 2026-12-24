@@ -3,7 +3,7 @@ const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const {
   newEnrollmentEmail, enrollmentApprovedEmail, enrollmentRejectedEmail, passwordResetEmail, passwordChangedEmail,
-  projectCancelledEmail, projectReactivatedEmail,
+  projectCancelledEmail, projectReactivatedEmail, interviewScheduledEmail,
 } = require('../../src/lib/emailTemplates');
 
 const ok = { ngoName: 'Sustentando', volunteerName: 'Juan Pérez', projectTitle: 'Reforestar el parque', projectId: 'proj-1', appUrl: 'http://localhost:5173' };
@@ -41,6 +41,12 @@ describe('enrollmentApprovedEmail / enrollmentRejectedEmail', () => {
     assert.match(subject, /aprobada/i);
     assert.match(html, /desde "Mis voluntariados"/);
     assert.match(html, /href="http:\/\/localhost:5173\/participation"[^>]*>\s*Ver mis voluntariados/);
+  });
+
+  test('entrevista: el botón abre Postulaciones, que es donde se ve', () => {
+    const { html } = interviewScheduledEmail({ ...ok, date: '2027-03-05', time: '18:00', place: 'Sede' });
+    assert.match(html, /05\/03\/2027 a las 18:00/);
+    assert.match(html, /href="http:\/\/localhost:5173\/participation\?ver=postulaciones"/);
   });
 
   test('rejected: subject neutro y link a explorar', () => {

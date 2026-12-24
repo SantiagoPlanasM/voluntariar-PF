@@ -25,12 +25,13 @@ describe('notificationHref', () => {
   it('vincular Mercado Pago de nuevo lleva a esa sección del perfil', () => {
     expect(notificationHref(n('mp_reconnect_needed', { ngo_id: 'n1' }))).toBe('/ngo/profile#mercadopago');
   });
-  it('la respuesta a una postulación lleva a Mis voluntariados', () => {
+  // "Mis voluntariados" empieza en Próximos, y lo que no te aceptaron, una entrevista o un cancelado están en Postulaciones.
+  it('la respuesta a una postulación lleva a Mis voluntariados: si no te eligieron, a Postulaciones', () => {
     expect(notificationHref(n('enrollment_approved', { project_id: 'p1' }))).toBe('/participation');
-    expect(notificationHref(n('enrollment_rejected', { project_id: 'p1' }))).toBe('/participation');
+    expect(notificationHref(n('enrollment_rejected', { project_id: 'p1' }))).toBe('/participation?ver=postulaciones');
   });
-  it('un voluntariado cancelado lleva a Mis voluntariados; si vuelve, al voluntariado', () => {
-    expect(notificationHref(n('project_cancelled', { project_id: 'p1', ngo_id: 'n1' }))).toBe('/participation');
+  it('un voluntariado cancelado lleva a Postulaciones; si vuelve, al voluntariado', () => {
+    expect(notificationHref(n('project_cancelled', { project_id: 'p1', ngo_id: 'n1' }))).toBe('/participation?ver=postulaciones');
     expect(notificationHref(n('project_reactivated', { project_id: 'p1', ngo_id: 'n1' }))).toBe('/project/p1');
     expect(notificationHref(n('project_reactivated', {}))).toBeNull();
   });
@@ -41,8 +42,8 @@ describe('notificationHref', () => {
     expect(notificationHref(n('project_completed', { project_id: 'p1', ngo_id: 'n1', enrollment_id: 'e1' }))).toBe('/certificado/e1');
     expect(notificationHref(n('project_completed', { project_id: 'p1' }))).toBe('/participation');
   });
-  it('las horas cargadas se ven en Mis voluntariados', () => {
-    expect(notificationHref(n('hours_logged', { project_id: 'p1', ngo_id: 'n1' }))).toBe('/participation');
+  it('las horas cargadas se ven en Postulaciones, esté terminado o no', () => {
+    expect(notificationHref(n('hours_logged', { project_id: 'p1', ngo_id: 'n1' }))).toBe('/participation?ver=postulaciones');
   });
   it('un seguidor nuevo lleva a su perfil', () => {
     expect(notificationHref(n('new_follower', { follower_id: 'u9' }))).toBe('/volunteer/u9');
@@ -100,9 +101,9 @@ describe('notificationHref: validación de la ONG', () => {
 
 // §270: los avisos de entrevistas (§261) y del acuerdo de patrocinio (§264) no llevaban a ningún lado.
 describe('notificationHref: entrevistas y acuerdo de patrocinio', () => {
-  it('las entrevistas llevan a Mis voluntariados', () => {
+  it('las entrevistas llevan a Postulaciones, que es donde se ven', () => {
     for (const t of ['interview_scheduled', 'interview_rescheduled', 'interview_cancelled'])
-      expect(notificationHref(n(t, { project_id: 'p1', enrollment_id: 'e1' }))).toBe('/participation');
+      expect(notificationHref(n(t, { project_id: 'p1', enrollment_id: 'e1' }))).toBe('/participation?ver=postulaciones');
   });
   it('los del acuerdo llevan a la pantalla del acuerdo, la de la ONG o la de la empresa según quién lo recibe', () => {
     for (const t of ['sponsorship_message', 'sponsorship_changed', 'sponsorship_accepted_by_other', 'sponsorship_closed', 'sponsorship_rejected']) {

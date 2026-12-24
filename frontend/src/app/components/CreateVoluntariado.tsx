@@ -396,7 +396,7 @@ export function CreateVoluntariado() {
               </div>
               {form.modality !== 'remoto' && (
                 <div id="field-coords">
-                  <LocationPicker query={form.location} value={coords} onChange={setCoords} required={form.modality === 'presencial'} />
+                  <LocationPicker query={form.location} value={coords} onChange={(c) => { setCoords(c); setErrors(e => ({ ...e, coords: '' })); }} required={form.modality === 'presencial'} />
                   {err('coords')}
                 </div>
               )}

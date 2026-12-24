@@ -4,13 +4,14 @@
 // imprimir o guardar como PDF (window.print, sin librería de PDF). Los datos salen de GET /enrollments/my: si la
 // postulación no está ahí (no es propia), no está aprobada o el voluntariado no terminó, no hay certificado. Las horas
 // son las que cargó la ONG (verificadas), no un auto-reporte.
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router';
 import { Loader2 } from 'lucide-react';
 import { api, EnrollmentWithProject } from '../../lib/api';
 import { useAuth } from '../../lib/AuthContext';
 import { formatLongDate, formatNumber, userMessage } from '../../lib/format';
 import { LogoMark } from '../ui/Logo';
+import { LoadError } from './LoadError';
 
 /** Cuándo fue la actividad, para seguir la oración del certificado; '' si no tiene fecha. */
 function activityDate({ type, start_date: from, end_date: to }: EnrollmentWithProject): string {
@@ -26,13 +27,15 @@ export function CertificatePage() {
   const [item, setItem] = useState<EnrollmentWithProject | null | undefined>(undefined);
   const [error, setError] = useState('');
 
-  useEffect(() => {
+  const load = useCallback(() => {
     if (!user) return;
+    setError('');
     api.enrollments.my()
       .then(({ enrollments }) => setItem(enrollments.find(e => e.id === enrollmentId
         && e.status === 'approved' && e.project_status === 'completed') ?? null))
       .catch(e => setError(userMessage(e, 'No pudimos cargar el certificado. Revisá tu conexión.')));
   }, [user, enrollmentId]);
+  useEffect(load, [load]);
 
   const notice = (text: string) => (
     <div className="min-h-screen flex flex-col items-center justify-center gap-3 px-6 text-center bg-canvas">
@@ -41,7 +44,7 @@ export function CertificatePage() {
     </div>
   );
   if (!user) return notice('Iniciá sesión para ver tu certificado.');
-  if (error) return notice(error);
+  if (error) return <LoadError message={error} onRetry={load} home="/participation" />;
   if (item === undefined) return <div className="flex justify-center py-20"><Loader2 className="w-6 h-6 animate-spin text-ink-muted" aria-label="Cargando" /></div>;
   if (!item) return notice('Este certificado no está disponible');
 

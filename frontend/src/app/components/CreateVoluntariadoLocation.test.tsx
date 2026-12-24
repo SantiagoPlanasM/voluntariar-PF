@@ -23,7 +23,8 @@ import { CreateVoluntariado } from './CreateVoluntariado';
 
 const create = vi.mocked(api.projects.create);
 const geocode = vi.mocked(geocodeAddress);
-window.scrollTo = vi.fn() as never; // jsdom no lo implementa
+window.scrollTo = vi.fn() as never; // jsdom no implementa ninguno de los dos
+Element.prototype.scrollIntoView = vi.fn();
 
 const fill = (name: string, value: string) => fireEvent.change(screen.getByLabelText(name), { target: { value } });
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
@@ -80,6 +81,17 @@ describe('Crear voluntariado: lugar en el mapa', () => {
     expect(screen.getAllByRole('heading', { level: 2 })[0]).toHaveTextContent('Cuándo y dónde');
     expect(screen.queryByRole('button', { name: 'Publicar voluntariado' })).not.toBeInTheDocument();
     expect(create).not.toHaveBeenCalled();
+  });
+
+  test('al marcarlo, se va el "Marcá el lugar en el mapa" en rojo', async () => {
+    geocode.mockResolvedValue([{ label: 'Parque Sarmiento, Córdoba', lat: -31.4287, lng: -64.1756 }]);
+    hastaDetalles();
+    fill('Ubicación', 'Parque Sarmiento');
+    click(/Continuar/);
+    expect(screen.getByText(/^Marcá el lugar en el mapa/)).toBeInTheDocument();
+    click('Buscar en el mapa');
+    fireEvent.click(await screen.findByRole('button', { name: 'Parque Sarmiento, Córdoba' }));
+    expect(screen.queryByText(/^Marcá el lugar en el mapa/)).toBeNull();
   });
 
   // En un presencial decía "opcional" y, al tocar "Continuar", abajo aparecía en rojo que había que marcarlo.

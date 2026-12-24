@@ -4,6 +4,7 @@ import { Check } from 'lucide-react';
 import { api, VolunteerProfileData, VolunteerSkill } from '../../lib/api';
 import { useAuth } from '../../lib/AuthContext';
 import { useGoBack } from '../../lib/useGoBack';
+import { LoadError, describeLoadError } from './LoadError';
 import { MomentsGrid } from './MomentsGrid';
 import { FollowListModal, FollowListMode } from './FollowListModal';
 import { userMessage, FOLLOW_ERROR } from '../../lib/format';
@@ -12,6 +13,7 @@ import { Button, ButtonLink } from '../ui/Button';
 import { Photo } from '../ui/Photo';
 import { VerifiedBadge } from '../ui/VerifiedBadge';
 
+const NOT_FOUND = 'No encontramos a esta persona';
 const NIVEL_LABELS: Record<string, string> = { basico: 'Básico', intermedio: 'Intermedio', avanzado: 'Avanzado' };
 
 export function VolunteerPublicProfile() {
@@ -27,7 +29,8 @@ export function VolunteerPublicProfile() {
   const [followError, setFollowError] = useState('');
   const [followerCount, setFollowerCount] = useState(0);
   const [followingCount, setFollowingCount] = useState(0);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<{ message: string; retry: boolean } | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [tab, setTab] = useState<'volunteering' | 'posts'>('volunteering');
 
   // Modal de seguidores/seguidos
@@ -46,7 +49,7 @@ export function VolunteerPublicProfile() {
     // si llegaba última, mostraba el perfil viejo bajo la URL nueva (REVISION F15).
     let cancelled = false;
     setLoading(true);
-    setError('');
+    setError(null);
     Promise.all([
       api.voluntarios.getProfile(id),
       user ? api.follows.volunteerFollowStatus(id) : Promise.resolve({ following: false }),
@@ -58,10 +61,10 @@ export function VolunteerPublicProfile() {
         setFollowerCount(profileData.volunteer.followers || 0);
         setFollowingCount(profileData.volunteer.following_count || 0);
       })
-      .catch(e => { if (!cancelled) setError(e.message || 'Error al cargar perfil'); })
+      .catch(e => { if (!cancelled) setError(describeLoadError(e, NOT_FOUND)); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [id, user]);
+  }, [id, user, attempt]);
 
   const handleFollow = async () => {
     if (!user || !id) return;
@@ -92,10 +95,7 @@ export function VolunteerPublicProfile() {
   );
 
   if (error || !data) return (
-    <div className="min-h-screen flex flex-col items-center justify-center gap-3 px-6 text-center">
-      <p className="text-[15px] text-ink-soft">{error || 'Voluntario no encontrado'}</p>
-      <Button variant="secondary" onClick={goBack}>Volver</Button>
-    </div>
+    <LoadError message={error?.message ?? NOT_FOUND} onRetry={error?.retry ? () => setAttempt(n => n + 1) : undefined} home="/" />
   );
 
   const v = data.volunteer;

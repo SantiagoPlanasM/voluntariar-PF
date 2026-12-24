@@ -80,7 +80,7 @@ function interviewScheduledEmail({ volunteerName, projectTitle, ngoName, date, t
        <strong>"${esc(projectTitle)}"</strong> el <strong>${d}/${m}/${y} a las ${esc(time)}</strong>.</p>
        <p>${where.join('<br>')}</p>`,
       'Ver mis voluntariados',
-      appUrl ? `${appUrl}/participation` : undefined
+      appUrl ? `${appUrl}/participation?ver=postulaciones` : undefined
     ),
   };
 }

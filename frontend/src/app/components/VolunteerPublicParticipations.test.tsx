@@ -3,7 +3,7 @@
 // Criterio: cada voluntariado de la lista dice sus horas verificadas por la ONG (si hay; "1 h" en singular no cambia)
 // y su estado real: "Activo", "Finalizado" o "Cancelado" (antes un cancelado decía "Finalizado").
 import { describe, test, expect, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, within, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router';
 
 vi.mock('../../lib/AuthContext', () => {
@@ -29,6 +29,7 @@ vi.mock('../../lib/api', async () => {
       ],
     }) } } };
 });
+import { api, ApiError } from '../../lib/api';
 import { VolunteerPublicProfile } from './VolunteerPublicProfile';
 
 describe('Perfil público: los voluntariados', () => {
@@ -53,5 +54,28 @@ describe('Perfil público: los voluntariados', () => {
     expect(within(await fila('Huerta')).getByRole('img', { name: 'ONG validada' })).toBeInTheDocument();
     expect(within(await fila('Colecta')).queryByRole('img', { name: 'ONG validada' })).toBeNull();
     expect(within(await fila('Taller')).queryByRole('img', { name: 'ONG validada' })).toBeNull();
+  });
+});
+
+describe('Perfil público: si no se pudo cargar', () => {
+  const abrir = () => render(<MemoryRouter initialEntries={['/volunteer/user-55']}><Routes>
+    <Route path="/volunteer/:id" element={<VolunteerPublicProfile />} />
+  </Routes></MemoryRouter>);
+
+  test('sin conexión o con la API caída: el motivo y "Reintentar", que lo trae', async () => {
+    vi.mocked(api.voluntarios.getProfile).mockRejectedValueOnce(new ApiError('Error interno', 500));
+    abrir();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Error interno');
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+    expect(await screen.findByText('Huerta')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  test('si no existe, lo dice, sin "Reintentar" y con una salida', async () => {
+    vi.mocked(api.voluntarios.getProfile).mockRejectedValueOnce(new ApiError('Voluntario no encontrado', 404));
+    abrir();
+    expect(await screen.findByRole('alert')).toHaveTextContent('No encontramos a esta persona');
+    expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Ir al inicio' })).toBeInTheDocument();
   });
 });

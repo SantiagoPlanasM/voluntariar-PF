@@ -44,11 +44,12 @@ const first20 = Array.from({ length: 20 }, (_, i) => project(i + 1));
 function Agreement() {
   return <p>acuerdo {useLocation().pathname} {useNavigationType()}</p>;
 }
+const Query = () => <p data-testid="query">{useLocation().search}</p>;
 const mount = (url: string) =>
   render(
     <MemoryRouter initialEntries={[url]}>
       <Routes>
-        <Route path="/company/profile" element={<CompanyOwnProfile />} />
+        <Route path="/company/profile" element={<><CompanyOwnProfile /><Query /></>} />
         <Route path="/company/patrocinios/:empresaId/:projectId" element={<Agreement />} />
       </Routes>
     </MemoryRouter>);
@@ -85,6 +86,8 @@ describe('Proponer patrocinio con el proyecto preseleccionado (?proponer=)', () 
 
     fireEvent.click(screen.getByText('Enviar propuesta'));
     await waitFor(() => expect(api.empresas.patrocinios.propose).toHaveBeenCalledWith('proj-30', undefined));
+    // Ya se mandó: recargar la página no vuelve a abrir el formulario ni lleva al acuerdo.
+    await waitFor(() => expect(screen.getByTestId('query')).toBeEmptyDOMElement());
   });
 
   test('un proyecto que sí vino en la lista queda elegido sin pedirlo aparte', async () => {

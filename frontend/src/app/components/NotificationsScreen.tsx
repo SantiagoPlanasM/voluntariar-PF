@@ -59,6 +59,8 @@ export const KIND: Record<string, { icon: typeof Bell; badge: string }> = {
 // "Hace cuánto": el timeAgo compartido (lib/format.ts), nunca `new Date(fecha)`: una fecha sin zona es UTC y la
 // leería como hora local, 3 h de desfase en Córdoba (REVISION F11).
 
+const APPLICATIONS = '/participation?ver=postulaciones';
+
 /** A dónde lleva cada notificación, según su tipo y los ids que guardó el backend en `data`. Sin destino → null. */
 /** `role`: el de quien la recibe. Los avisos del acuerdo de patrocinio van a la pantalla de la ONG o a la de la empresa. */
 export function notificationHref(n: Pick<AppNotification, 'type' | 'data'>, role?: string): string | null {
@@ -76,22 +78,22 @@ export function notificationHref(n: Pick<AppNotification, 'type' | 'data'>, role
       return '/ngo/patrocinios';
     case 'mp_reconnect_needed':  // a la ONG: vincular Mercado Pago de nuevo
       return '/ngo/profile#mercadopago';
-    case 'enrollment_approved':
-    case 'enrollment_rejected':  // al voluntario: sus postulaciones
-    case 'hours_logged':         // y sus horas verificadas, que se ven en cada una
+    case 'enrollment_approved':  // al voluntario: Mis voluntariados, que empieza en Próximos
       return '/participation';
+    case 'enrollment_rejected':  // esto está en Postulaciones
+    case 'hours_logged':         // y sus horas verificadas, que se ven en cada una
+    case 'interview_scheduled':  // la entrevista (§261)
+    case 'interview_rescheduled':
+    case 'interview_cancelled':
+      return APPLICATIONS;
     case 'new_follower':
       return id('follower_id') ? `/volunteer/${id('follower_id')}` : null;
     case 'sponsor_accepted':     // a la empresa: el voluntariado que patrocina
       return project ? `/project/${project}` : '/company/profile';
     case 'sponsor_rejected':
       return '/company/profile';
-    case 'interview_scheduled':  // al voluntario: la entrevista se ve en sus postulaciones (§261)
-    case 'interview_rescheduled':
-    case 'interview_cancelled':
-      return '/participation';
     case 'project_cancelled':    // a sus postulaciones; sin id, la ONG borró su cuenta y no queda nada: a buscar otro
-      return project ? '/participation' : '/explore';
+      return project ? APPLICATIONS : '/explore';
     case 'project_completed':    // terminó: a su certificado
       return id('enrollment_id') ? `/certificado/${id('enrollment_id')}` : '/participation';
     case 'sponsorship_message':  // a la otra parte del acuerdo de patrocinio (§264): al acuerdo
