@@ -5,7 +5,7 @@
 
 ## 1. Arquitectura
 
-SPA de React 18 con React Router 7 (`createBrowserRouter`, **sin** `loader`/`action`): cada pantalla carga en `useEffect` con su propio estado. No hay code-splitting ni estado global aparte de los contextos.
+SPA de React 18 con React Router 7 (`createBrowserRouter`, **sin** `loader`/`action`): cada pantalla carga en `useEffect` con su propio estado. No hay estado global aparte de los contextos.
 
 ```
 main.tsx: StrictMode > AuthProvider > ChatProvider > UiProvider > RouterProvider (app/routes.tsx)
@@ -24,6 +24,9 @@ main.tsx: StrictMode > AuthProvider > ChatProvider > UiProvider > RouterProvider
   - Los pedidos se repiten al cambiar de pantalla y con cada aviso o conexión del WebSocket (`notificationTick` de `ChatContext`); si fallan, no hay contador.
   - El de Postulaciones es de un ítem dentro del grupo "Panel": se ve en el ítem cuando la lista está a la vista, y en el grupo (la suma de sus hijos) cuando el acordeón está cerrado o la barra es de solo íconos. En el celular no hay contador de postulaciones (el Panel ya las lista).
   - Lo que la persona hace sin cambiar de pantalla (decidir una postulación, leer un aviso, contestar una invitación) también los vuelve a pedir: en `api.ts`, esos pedidos van envueltos en `recount` (`lib/menuCounts.ts`).
+- **Las pantallas se bajan al abrirlas (`app/lazyScreen.ts`):** en `routes.tsx`, `screen(() => import(…))`. En el archivo inicial van el armazón, la portada, `ExploreScreen` y `ProjectDetails`: un `import` común de otra pantalla la vuelve a meter ahí (lo controla `app/firstLoad.test.ts`). El mapa de Explorar se baja al tocar "Mapa" (`ExploreMap`).
+  - Mientras llega una, queda la anterior y `RouteProgress` (`app/layout`) avisa si tarda; al entrar directo, `ScreenSkeleton`.
+  - Si no llega (`ScreenError`): después de un deploy los archivos de la versión anterior ya no existen, y la página se recarga sola, una vez por versión (`lib/siteVersion.ts`). Sin conexión, el error con "Reintentar". Una pieza de una pantalla, como el mapa, nunca recarga sola: se perdería lo que la persona escribió.
 - **PWA (§365, `src/pwa/`):** la app se instala y abre sin conexión.
   - `brand.ts`: `APP_NAME`, el nombre con el que se instala. `swBuild.ts`: plugin de Vite que, al compilar, escribe `manifest.webmanifest` y `sw.js` (compilado aparte, en un solo archivo) con la lista de archivos y una versión sacada del contenido.
   - `swHandlers.ts`: el service worker. Pantallas: la red primero y, si falla o tarda 4 s, el `index.html` guardado. **La API nunca se guarda.** `registerSw.ts` lo registra solo en el sitio compilado.

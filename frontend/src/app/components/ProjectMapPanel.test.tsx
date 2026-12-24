@@ -350,7 +350,6 @@ describe('Mapa ampliado', () => {
 // Como `designRules.test.ts`: se lee el código, porque jsdom no dibuja.
 describe('Mapa de Explorar: sin la interfaz vieja', () => {
   const src = readFileSync(resolve(__dirname, 'ProjectMap.tsx'), 'utf8');
-  const explore = readFileSync(resolve(__dirname, 'ExploreScreen.tsx'), 'utf8');
 
   test('ninguna clase de la paleta vieja ni blanco fijo', () => {
     expect(src.match(/(?:bg|text|border|ring|shadow|from|to)-(?:gray|slate|zinc|blue|red|emerald|green|white|black)(?:-\d+)?(?:\/\d+)?\b/g) ?? []).toEqual([]);
@@ -372,11 +371,5 @@ describe('Mapa de Explorar: sin la interfaz vieja', () => {
     const buttons = src.match(/<button\b/g) ?? [];
     expect(buttons.length).toBeGreaterThan(0);
     expect(src.match(/<button type="button"/g) ?? []).toHaveLength(buttons.length);
-  });
-
-  test('Explorar le da el alto al mapa sin `!` (antes `!h-[68vh] !rounded-2xl`)', () => {
-    const tag = explore.match(/<ProjectMap\b[^>]*\/>/)?.[0] ?? '';
-    expect(tag).toMatch(/className="/);
-    expect(tag).not.toMatch(/!/);
   });
 });

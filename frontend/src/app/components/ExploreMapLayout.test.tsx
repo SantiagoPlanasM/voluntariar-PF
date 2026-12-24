@@ -61,7 +61,7 @@ describe('Explorar: el alto de la vista de mapa', () => {
   test('el mapa llena lo que deja la cabecera, con un mínimo, y sin `!important`', async () => {
     await mount();
     fireEvent.click(screen.getByRole('button', { name: 'Mapa' }));
-    expect(screen.getByTestId('mapa').dataset.class).toBe('flex-1 min-h-[280px]');
+    expect((await screen.findByTestId('mapa')).dataset.class).toBe('flex-1 min-h-[280px]');
   });
 
   test('al volver a la lista se va el alto fijo', async () => {
