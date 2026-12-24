@@ -138,6 +138,7 @@ const CASES: Case[] = [
   ['messages.conversations', () => api.messages.conversations(), 'GET', '/messages/conversations'],
   ['messages.thread', () => api.messages.thread('u1'), 'GET', '/messages/thread/u1'],
   ['messages.send', () => api.messages.send('u1', 'hola'), 'POST', '/messages', { to: 'u1', body: 'hola' }],
+  ['messages.send con el id del envío', () => api.messages.send('u1', 'hola', 'c1'), 'POST', '/messages', { to: 'u1', body: 'hola', client_id: 'c1' }],
   ['messages.markRead', () => api.messages.markRead('u1'), 'PATCH', '/messages/thread/u1/read'],
   ['notifications.list', () => api.notifications.list(), 'GET', '/notifications'],
   ['notifications.unreadCount', () => api.notifications.unreadCount(), 'GET', '/notifications/unread-count'],

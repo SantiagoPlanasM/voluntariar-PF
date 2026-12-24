@@ -688,6 +688,11 @@ async function migrate() {
       auth        TEXT NOT NULL,
       created_at  ${NOW}
     )`);
+  // Agregada 2026-12-23: el id que le pone el cliente a cada mensaje del chat que manda. Si la respuesta se pierde y lo
+  // manda de nuevo, el índice no deja guardar otro con el mismo id de la misma persona. NULL = el cliente no lo mandó
+  // (los NULL no chocan).
+  await addColumnIfNotExists('messages', 'client_id', 'TEXT');
+  await db.query('CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_client ON messages(sender_id, client_id)');
   // Con roles, el total es la suma de sus lugares. Los voluntariados de antes tienen cada rol con cantidad 1 (el
   // default): se emparejan una vez. Si la suma pasa el total, el total sube (nunca baja de los aprobados); si no llega,
   // la diferencia va al primer rol por nombre. Ya parejos (todo lo que guarda la API desde §360), no cambia nada.

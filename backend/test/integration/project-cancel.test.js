@@ -9,7 +9,7 @@
 const { test, describe, before, after, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const { setupTestServer, waitUntil } = require('./helpers');
-const { whileRowLocked } = require('./row-lock');
+const { whileRowLocked } = require('./crossed-requests');
 const { enrollmentScene } = require('./enrollment-scene');
 
 const CANCELLED_ACCEPT = 'Este voluntariado está cancelado. Para aceptar gente, volvé a activarlo.';

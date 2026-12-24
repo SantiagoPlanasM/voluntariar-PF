@@ -199,7 +199,7 @@ export function CreateVoluntariado() {
         }
         navigate('/ngo/dashboard');
       }
-    } catch (err) { setErrors({ _global: userMessage(err, 'No se pudo guardar. Revisá tu conexión') }); }
+    } catch (err) { showErrors({ _global: userMessage(err, 'No se pudo guardar. Revisá tu conexión') }); }
     finally { setLoading(false); }
   };
 
@@ -506,7 +506,7 @@ export function CreateVoluntariado() {
         )}
 
         {errors._global && (
-          <p role="alert" className="text-[15px] bg-surface text-critical border border-hairline px-4 py-3 rounded-xl">{errors._global}</p>
+          <p id="field-_global" role="alert" className="text-[15px] bg-surface text-critical border border-hairline px-4 py-3 rounded-xl">{errors._global}</p>
         )}
       </div>
 

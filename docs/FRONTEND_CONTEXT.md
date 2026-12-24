@@ -157,6 +157,7 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
   **Rechazar pregunta antes** en las tres pantallas (Panel, detalle y `NGOApplications`): `rejectQuestion`, en
   `volunteering/status.ts` como `decisionText`, dice qué le llega a la persona y, si estaba aprobada, que su cupo queda libre.
 - **`CreateVoluntariado`:** la lógica del formulario está en `volunteering/projectForm.ts` (`STEP_TITLES`, `validateStep`). Cinco pasos (T8): 1. Lo básico (tipo, título, descripciones, foto, categoría, modalidad), 2. Cuándo y dónde (lugar o plataforma con el mapa, duración u horas por semana, "Fechas y horario (opcional)" de §315), 3. Personas (cupos, costo por persona, roles, requisitos), 4. Dinero (meta y "A qué se destina el dinero", los dos opcionales) y 5. Revisar (la `FeedPostCard` armada con lo cargado, dentro de un `inert`, y un resumen, con "Destino del dinero": "N destinos · total" o "Sin detallar"). Barra de progreso `role="progressbar"`; "Atrás" es `Button variant="text"`. Publicar valida los pasos 1 a 3 y vuelve al primero con errores. Lo obligatorio no lleva "*": se marca lo opcional.
+  - Si algo no se puede guardar, la vista va al primer campo con error o, si lo rechazó la API, al motivo (`showErrors`): sale al final y la barra de abajo lo taparía.
   - **A qué se destina el dinero** (§359, `MoneyUsesBlock`): "Concepto" y "Monto" con "Agregar destino" (o Enter); cada destino se quita con un botón de ícono. `moneyUseError` (en `projectForm.ts`) aplica los límites del backend: concepto de 2 a 80, monto > 0, hasta 10 (`MAX_MONEY_USES`; con 10 se ocultan los campos). Muestra el total. La lista viaja entera en `money_uses` (`toBody`); al editar se precarga (`fromProject`) y se manda solo si cambió.
   - **Borrador del alta** (`volunteering/projectDraft.ts`): cada cambio se guarda en `localStorage` (`v_draft_project_<userId>`): formulario, roles, requisitos, destinos del dinero, lugar, encuadre y paso; la foto no. Al volver, arranca donde quedó con el aviso "Seguís con el borrador…" y "Empezar de nuevo". Se borra al publicar o si el formulario queda vacío. Lo leído se revisa campo por campo; sin `localStorage`, no hay borrador. La edición no usa borrador.
   - En los tests del alta, `localStorage.clear()` antes de cada uno (si no, el borrador pasa de un test a otro).
@@ -239,7 +240,7 @@ Al iniciar sesión, la ONG va a `/ngo/dashboard`, la empresa a `/company/profile
 - **`MessagesScreen`:** buscador, el asistente fijado arriba y un punto de no leídos. Mientras cargan las conversaciones, un esqueleto; si no se pudieron cargar, el motivo con "Reintentar".
 - **`ChatThread`:** el historial, el envío por REST y marcar como leído lo que se muestra.
   - Con cada conexión (`connectionTick`) vuelve a pedir la conversación y la mezcla por `id` con lo que ya se ve: no repite mensajes, no toca el borrador ni mueve la pantalla si la persona está leyendo más arriba.
-  - Si no se pudo cargar, el motivo con "Reintentar". Un envío que falla vuelve al borrador.
+  - Si no se pudo cargar, el motivo con "Reintentar". Un envío que falla vuelve al borrador. Cada envío lleva un id (`client_id`), y mandar de nuevo el mismo texto lleva el mismo: si el primero se había guardado, no queda repetido.
 - **`AssistantScreen`:** usa `api.faqs`.
 
 ## 4. Contextos y cliente HTTP

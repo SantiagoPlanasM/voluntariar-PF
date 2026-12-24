@@ -312,8 +312,9 @@ export const api = {
   messages: {
     conversations: () => req<{ conversations: Conversation[] }>('/messages/conversations'),
     thread: (userId: string) => req<{ messages: ChatMessage[]; other: Conversation['user'] }>(`/messages/thread/${userId}`),
-    send: (to: string, body: string) =>
-      req<{ message: ChatMessage }>('/messages', { method: 'POST', body: JSON.stringify({ to, body }) }),
+    /** `clientId` (un UUID) identifica este envío: si se manda de nuevo con el mismo, la API devuelve el que ya guardó. */
+    send: (to: string, body: string, clientId?: string) =>
+      req<{ message: ChatMessage }>('/messages', { method: 'POST', body: JSON.stringify({ to, body, client_id: clientId }) }),
     markRead: (userId: string) => req(`/messages/thread/${userId}/read`, { method: 'PATCH' }),
   },
   notifications: {

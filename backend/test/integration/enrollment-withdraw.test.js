@@ -9,7 +9,7 @@
 const { test, describe, before, after, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const { setupTestServer } = require('./helpers');
-const { whileRowLocked } = require('./row-lock');
+const { whileRowLocked } = require('./crossed-requests');
 const { enrollmentScene } = require('./enrollment-scene');
 
 const FINISHED = 'Este voluntariado ya terminó y tu participación quedó registrada: no te podés dar de baja.';

@@ -22,6 +22,7 @@ const fmtChatUser = (u) => ({
 const router = express.Router();
 
 const MAX_BODY_LEN = 2000;
+const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const MESSAGES_PER_USER = createLimiter({ max: 60, windowMs: 60 * 1000 });
 
 /** Error causado por lo que mandó el usuario: su mensaje se le puede mostrar (400). Cualquier otro error es interno
@@ -29,17 +30,20 @@ const MESSAGES_PER_USER = createLimiter({ max: 60, windowMs: 60 * 1000 });
 class MessageInputError extends Error {}
 
 /**
- * Inserta un mensaje y devuelve la fila guardada (con datos del remitente).
+ * Inserta un mensaje y devuelve { message, repeated }: la fila guardada (con datos del remitente) y si ya estaba.
+ * `clientId` es el id que el cliente le puso a ese envío: si lo manda de nuevo porque se perdió la respuesta, no se
+ * guarda otro y vuelve el que ya estaba. Sin él (un cliente de antes), cada pedido es un mensaje.
  * La usa POST / (y la exportan los tests). Hasta §100 también la usaba el listener de envío del
  * WebSocket, que se sacó: el socket es solo para recibir.
  */
-async function insertMessage(senderId, receiverId, body) {
+async function insertMessage(senderId, receiverId, body, clientId = null) {
   // Antes un `to` que no era string (p. ej. un objeto) llegaba a la consulta y fallaba con un error interno.
   if (typeof receiverId !== 'string' || !receiverId) throw new MessageInputError('Destinatario inválido');
   const trimmed = (body || '').toString().trim();
   if (!trimmed) throw new MessageInputError('El mensaje no puede estar vacío');
   if (trimmed.length > MAX_BODY_LEN) throw new MessageInputError(`El mensaje es demasiado largo (máx. ${MAX_BODY_LEN} caracteres)`);
   if (senderId === receiverId) throw new MessageInputError('No podés enviarte mensajes a vos mismo');
+  if (clientId !== null && (typeof clientId !== 'string' || !UUID.test(clientId))) throw new MessageInputError('client_id tiene que ser un UUID');
 
   const receiver = await db.get('SELECT id FROM users WHERE id=$1', [receiverId]);
   if (!receiver) throw new MessageInputError('Destinatario no encontrado');
@@ -48,18 +52,23 @@ async function insertMessage(senderId, receiverId, body) {
   // otro, que además se le empujaba al destinatario por WebSocket (PROJECT_ANALYSIS §40).
   const id = randomUUID();
   await db.run(
-    'INSERT INTO messages (id, sender_id, receiver_id, body) VALUES ($1,$2,$3,$4)',
-    [id, senderId, receiverId, trimmed]
+    `INSERT INTO messages (id, sender_id, receiver_id, body, client_id) VALUES ($1,$2,$3,$4,$5)
+     ON CONFLICT (sender_id, client_id) DO NOTHING`,
+    [id, senderId, receiverId, trimmed, clientId]
   );
 
-  return db.get(
+  // El recién guardado o, en un reintento, el de la primera vez. Con el mismo client_id y otro texto u otro destinatario
+  // no es un reintento: devolver el de antes haría creer que este salió.
+  const message = await db.get(
     `SELECT m.id, m.sender_id, m.receiver_id, m.body, m.read, m.created_at,
             ${displayNameSql('u')} AS sender_name, u.avatar AS sender_avatar
      FROM messages m
      JOIN users u ON u.id = m.sender_id
-     WHERE m.id=$1`,
-    [id]
+     WHERE m.id=$1 OR (m.sender_id=$2 AND m.client_id=$3 AND m.receiver_id=$4 AND m.body=$5)`,
+    [id, senderId, clientId, receiverId, trimmed]
   );
+  if (!message) throw new MessageInputError('Ese client_id ya se usó en otro mensaje');
+  return { message, repeated: message.id !== id };
 }
 
 // ── GET /api/messages/conversations ────────────────────────────────────────
@@ -152,17 +161,18 @@ router.get('/thread/:userId', requireAuth, async (req, res) => {
 // conversación (o vía el badge de no leídos).
 router.post('/', requireAuth, async (req, res) => {
   try {
-    const { to, body } = req.body;
+    const { to, body, client_id: clientId } = req.body;
     if (!to) return res.status(400).json({ error: 'Falta el destinatario' });
     const { wait } = take([MESSAGES_PER_USER, req.user.id]);
     if (wait) return tooMany(res, wait, 'Mandaste muchos mensajes seguidos. Esperá un momento e intentá de nuevo.');
 
-    const saved = await insertMessage(req.user.id, to, body);
+    const { message, repeated } = await insertMessage(req.user.id, to, body, clientId);
+    if (repeated) return res.json({ message });   // ya se empujó cuando se guardó
 
     const { sendToUser } = require('../ws');
-    sendToUser(to, { type: 'message', message: saved });
+    sendToUser(to, { type: 'message', message });
 
-    res.status(201).json({ message: saved });
+    res.status(201).json({ message });
   } catch (err) {
     // Antes se decidía buscando palabras en el mensaje ('vacío', 'largo'…): frágil.
     if (err instanceof MessageInputError) return res.status(400).json({ error: err.message });

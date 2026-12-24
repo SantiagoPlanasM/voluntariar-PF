@@ -608,10 +608,11 @@ Solo cuentan los activos. Editar voluntariados, KPIs, Mercado Pago, patrocinios 
 
 - **`GET /conversations`** → `{ conversations: [{ user: { id, name, avatar, role }, last_message, last_at, last_from_me, unread }] }`. `user` (y `other` del hilo) sale de `fmtChatUser`, una lista blanca; si es una ONG suma `verified`. `name` (y `sender_name` de un mensaje nuevo) es el nombre del perfil si la cuenta es de una ONG o de una empresa, y el de la cuenta si es una persona (`displayNameSql`). De la más nueva a la más vieja. Lo resume la base: una fila por conversación, no los mensajes. Si dos mensajes empatan en la hora, el último es el de id más alto, como en el hilo.
 - **`GET /thread/:userId`** → `{ messages: [{ id, sender_id, receiver_id, body, read, created_at }], other }`. Trae los **últimos 300** en orden cronológico, sin paginar · 404.
-- **`POST /`** `{ to, body }`:
+- **`POST /`** `{ to, body, client_id? }`:
   - `body` no vacío, ≤ 2000. No se puede uno mandar a sí mismo y el destinatario tiene que existir.
   - **Errores:** 400 "Falta el destinatario", "Destinatario inválido", "Destinatario no encontrado", etc. (`MessageInputError`, el único texto de error que se muestra) · 429 pasados 60 mensajes en un minuto por cuenta.
   - Guarda y empuja por WebSocket. **201:** `{ message }`.
+  - `client_id` es un UUID que el cliente le pone a cada envío, para poder repetirlo si se perdió la respuesta. Con uno que esa persona ya usó, no se guarda ni se empuja nada: **200** con el `message` que ya estaba. Si el texto o el destinatario son otros, 400. Sin `client_id`, cada pedido es un mensaje.
 - **`PATCH /thread/:userId/read`** → `{ success: true }`.
 - **WebSocket** `ws://host/ws?token=<jwt>`:
   - Con un token inválido o de una sesión cerrada (§358) cierra con `4001`. Al cerrar las sesiones o borrar la cuenta también se cortan (`4001`) sus conexiones ya abiertas (`closeUserSockets`). Con la conexión ya anotada manda `{ type: 'connected' }` (lo que se guardó antes no lo manda: el cliente lo vuelve a pedir); después, `{ type: 'message', message }` por cada mensaje del chat y `{ type: 'notification', kind }` por cada notificación nueva.

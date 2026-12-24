@@ -166,6 +166,58 @@ describe('ChatThread: un mensaje que se está mandando cuando vuelve la conexió
   });
 });
 
+// Sin respuesta no se sabe si el servidor lo guardó. El id de cada envío le deja reconocer un reintento y no repetirlo.
+describe('ChatThread: mandar de nuevo lo que quedó sin respuesta', () => {
+  const lost = () => new NetworkError(new TypeError('Failed to fetch'));
+  const SENT = { message: from(ME, 5, 'Voy en camino') };
+  const ids = () => send.mock.calls.map(([, , id]) => id);
+  /** Manda `text` y espera a que termine: el botón se vuelve a poder usar o queda sin nada para mandar. */
+  const sendText = async (text: string) => {
+    type(text);
+    clickSend();
+    await waitFor(() => expect(document.querySelector('.animate-spin')).toBeNull());
+  };
+
+  test('el mismo texto va con el mismo id', async () => {
+    await open();
+    send.mockRejectedValueOnce(lost()).mockResolvedValue(SENT);
+    await sendText('Voy en camino');
+    expect(box()).toHaveValue('Voy en camino');
+    clickSend();
+    await waitFor(() => expect(bodies()).toEqual(['Hola', 'Voy en camino']));
+    expect(ids()[0]).toMatch(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+    expect(ids()).toEqual([ids()[0], ids()[0]]);
+    expect(box()).toHaveValue('');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  test('si el texto cambió es otro mensaje: va con otro id', async () => {
+    await open();
+    send.mockRejectedValueOnce(lost()).mockResolvedValue(SENT);
+    await sendText('Voy');
+    await sendText('Voy en camino');
+    expect(new Set(ids()).size).toBe(2);
+  });
+
+  test('el mismo texto después de uno que sí salió es otro mensaje', async () => {
+    await open();
+    send.mockResolvedValue(SENT);
+    await sendText('ok');
+    await sendText('ok');
+    expect(new Set(ids()).size).toBe(2);
+  });
+
+  // crypto.randomUUID solo está en https y en localhost: al abrir la app desde el celular con la IP de la PC, no.
+  test('si el navegador no puede armar el id, el mensaje sale igual', async () => {
+    await open();
+    vi.stubGlobal('crypto', {});
+    send.mockResolvedValue(SENT);
+    await sendText('Voy en camino');
+    expect(send).toHaveBeenCalledExactlyOnceWith('ana', 'Voy en camino', undefined);
+    expect(bodies()).toEqual(['Hola', 'Voy en camino']);
+  });
+});
+
 describe('ChatThread: la pantalla no se mueve si la persona está leyendo más arriba', () => {
   /** jsdom no dibuja: se le dicen las medidas de la lista. 1500 es el final. */
   const scrolledTo = (scrollTop: number) => {

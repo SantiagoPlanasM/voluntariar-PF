@@ -5,15 +5,15 @@
 //     no existe: el aviso no lleva a él ni promete volver a avisar.
 //   - A la vez que la ONG decide o que alguien se postula: nadie recibe un 500, no queda nada a medias y el aviso dice cómo
 //     quedó cada persona.
-const { test, describe, before, after, beforeEach, afterEach, mock } = require('node:test');
+const { test, describe, before, after, beforeEach, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { setupTestServer, waitUntil } = require('./helpers');
-const { crossedRequests } = require('./crossed-requests');
+const { whileRowLocked } = require('./crossed-requests');
 const { enrollmentScene } = require('./enrollment-scene');
 
 describe('Borrar la cuenta le avisa a quien contaba con esa persona o esa ONG', () => {
-  let server, db, scene, cross, n = 0;
+  let server, db, scene, n = 0;
   let project, person, interview, noticesOf;   // las ayudas de enrollment-scene.js
   let mails;
 
@@ -56,7 +56,6 @@ describe('Borrar la cuenta le avisa a quien contaba con esa persona o esa ONG', 
     require('../../src/routes/enrollments').bulkEmailGapMs = 1;
     scene = enrollmentScene(server, db);
     ({ project, person, interview, noticesOf } = scene);
-    cross = crossedRequests(db);
     mock.method(require('../../src/lib/email'), 'sendEmail', async (m) => { mails.push(m); return { ok: true }; });
   });
   after(async () => { mock.restoreAll(); if (server) await server.close(); });
@@ -164,19 +163,9 @@ describe('Borrar la cuenta le avisa a quien contaba con esa persona o esa ONG', 
   });
 
   describe('una ONG, a la vez que otro pedido', () => {
-    beforeEach(() => cross.open());
-    afterEach(() => cross.close());
-
     /** Los dos pedidos cruzados en el voluntariado: `first` llega antes. Devuelve las dos respuestas, en ese orden. */
-    async function crossed(projectId, first, second) {
-      await cross.hold('SELECT 1 FROM projects WHERE id=$1 FOR UPDATE', [projectId]);
-      const one = first();
-      await cross.untilWaiting(1);
-      const two = second();
-      await cross.untilWaiting(2);
-      await cross.release();
-      return Promise.all([one, two]);
-    }
+    const crossed = (projectId, first, second) =>
+      whileRowLocked(db, 'SELECT 1 FROM projects WHERE id=$1 FOR UPDATE', [projectId], [first, second]);
     const decide = (p, status, ngo) => call('PATCH', `/api/enrollments/${p.enrollment}`, { status }, ngo.coord.token);
     const GOES = /ya no hace falta que vayas/, WAITS = /tu postulación no sigue/;
     const decisions = {
@@ -221,11 +210,9 @@ describe('Borrar la cuenta le avisa a quien contaba con esa persona o esa ONG', 
       const p = await account('Persona que se postula');
       const confirm = await deletionOf(ngo.owner);
       // Como POST /api/enrollments antes de confirmar: ya insertó su fila, y el borrado todavía no la puede ver.
-      await cross.hold(`INSERT INTO enrollments (user_id, project_id, status) SELECT $1, id, 'pending' FROM projects WHERE id=$2 FOR KEY SHARE`, [p.id, id]);
-      const deletion = confirm();
-      await cross.untilWaiting(1);
-      await cross.release();
-      assert.equal((await deletion).status, 200);
+      const deletion = await whileRowLocked(db,
+        `INSERT INTO enrollments (user_id, project_id, status) SELECT $1, id, 'pending' FROM projects WHERE id=$2 FOR KEY SHARE`, [p.id, id], confirm);
+      assert.equal(deletion.status, 200);
       const told = await noticesOf(p);
       assert.equal(told.length, 1);
       assert.match(told[0].body, WAITS);
