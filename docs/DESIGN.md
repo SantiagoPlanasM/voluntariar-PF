@@ -922,6 +922,8 @@ La app ya usa **Lucide** (`lucide-react`): se queda, con `strokeWidth={1.75}` po
 
 - **Cargando:** esqueletos con la forma final (foto, líneas de texto, barras) en `surface-soft`, con
   un brillo suave de 1,6s. Nunca un spinner a pantalla completa.
+- **Pasando a otra pantalla:** si tarda más de 200ms en llegar, queda la anterior y una línea de 3px
+  en `ink` avanza arriba de todo.
 - **Feed vacío** (usuario nuevo): título en `display` "Empezá por una causa", texto corto y chips de
   categorías para elegir intereses, con el botón "Ver voluntariados".
 - **Sin resultados en Explorar:** "No encontramos voluntariados con esos filtros" + "Limpiar

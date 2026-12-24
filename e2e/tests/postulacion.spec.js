@@ -18,7 +18,7 @@ test('Una voluntaria se postula, la ONG la aprueba y a ella le llega el aviso en
   await ong.goto('/ngo/postulaciones');
   await ong.getByRole('searchbox', { name: 'Buscar' }).fill(voluntariado.title);
   await ong.getByRole('button', { name: 'Aprobar a María García' }).click();
-  await expect(ong.getByRole('status')).toContainText('1 aprobada');
+  await expect(ong.getByRole('status').filter({ hasText: '1 aprobada' })).toBeVisible();
 
   const aviso = maria.getByRole('link', { name: `¡Inscripción aprobada en "${voluntariado.title}"!` });
   await expect(aviso).toBeVisible();

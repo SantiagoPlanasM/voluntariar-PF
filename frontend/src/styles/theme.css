@@ -359,9 +359,12 @@
 @keyframes riseIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes sheetUp { from { transform: translateY(100%); } to { transform: none; } }
 @keyframes shimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
+@keyframes advance { from { transform: scaleX(0); } to { transform: scaleX(0.9); } }
 .animate-fadeIn { animation: fadeIn 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .animate-riseIn { animation: riseIn 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .animate-sheetUp { animation: sheetUp 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+/* No se sabe cuánto falta: avanza cada vez más lento y no llega al final. */
+.animate-advance { animation: advance 10s cubic-bezier(0.1, 0.8, 0.2, 1) both; transform-origin: left; }
 .skeleton {
   background: linear-gradient(90deg, var(--surface-soft) 25%, var(--surface-pressed) 50%, var(--surface-soft) 75%);
   background-size: 200% 100%;

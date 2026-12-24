@@ -4,7 +4,7 @@ import { api, Project } from '../../lib/api';
 import { useAuth } from '../../lib/AuthContext';
 import { userMessage } from '../../lib/format';
 import { InlineError } from './LoadError';
-import { ProjectMap } from './ProjectMap';
+import { ExploreMap } from './ExploreMap';
 import { FilterModal, FilterState, DEFAULT_FILTERS, filterProjects } from './FilterModal';
 import { VolunteeringTile } from '../volunteering/VolunteeringTile';
 import { Button } from '../ui/Button';
@@ -235,8 +235,7 @@ export function ExploreScreen() {
           <InlineError message={loadError} onRetry={loadProjects} />
         ) : mapView ? (
           // Con error de carga no se dibuja: un mapa sin pines también diría "no hay nada" (REVISION S1).
-          // 280 px de mínimo: lo que ocupan los controles de arriba más la tarjeta de abajo.
-          <ProjectMap projects={filteredProjects} className="flex-1 min-h-[280px]" />
+          <ExploreMap projects={filteredProjects} />
         ) : loading ? (
           <div role="status" aria-label="Cargando voluntariados" className="grid grid-cols-2 gap-x-2 gap-y-5">
             {Array.from({ length: 6 }).map((_, i) => (

@@ -52,7 +52,7 @@ describe('ExploreScreen: error al cargar el catálogo', () => {
     expect(screen.queryByText('Error al obtener proyectos')).not.toBeInTheDocument();
     // Rediseño: el mapa se abre con el botón flotante "Mapa" (y "Lista" vuelve).
     fireEvent.click(screen.getByRole('button', { name: 'Mapa' }));
-    expect(screen.getByTestId('mapa')).toHaveTextContent('1 pines');
+    expect(await screen.findByTestId('mapa')).toHaveTextContent('1 pines');
     fireEvent.click(screen.getByRole('button', { name: 'Lista' }));
     expect(screen.queryByTestId('mapa')).not.toBeInTheDocument();
   });

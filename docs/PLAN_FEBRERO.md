@@ -77,7 +77,7 @@
      Ahí corren end to end, smoke y el E2E de Mercado Pago; en producción, un smoke. Antes, decidir dónde: Render y Neon, como
      hoy, o Railway (ver "Para decidir").
 2. **Revisión del 22/12.** Confirmado en el código y sin tocar:
-   - Chicas: algunos parámetros con un tipo raro dan 500 en vez de 400; el JavaScript va en un solo archivo de 876 kB.
+   - Chicas: algunos parámetros con un tipo raro dan 500 en vez de 400.
 3. **Empleados de empresa, paso 4:** reservar cupos desde el acuerdo de patrocinio (`PLAN_EQUIPOS.md` §2). Toca la regla de
    cupos y tiene que convivir con los cupos por rol (§360): mostrar el diseño antes de programar.
 4. **`GUION_DEFENSA.md`:** reescribirlo para la presentación final. Siempre que se cite la encuesta, decir el tamaño y la

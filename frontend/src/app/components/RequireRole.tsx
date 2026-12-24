@@ -6,6 +6,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Navigate } from 'react-router';
 import { useAuth } from '../../lib/AuthContext';
+import { ScreenSkeleton } from './ScreenSkeleton';
 
 type Role = 'volunteer' | 'ngo' | 'company';
 
@@ -29,15 +30,7 @@ export function RequireRole({ role, children }: { role: Role; children: ReactNod
     // Solo cuando cambia la sesión: no reabrir el modal en cada render.
   }, [initializing, user]);
 
-  // Esqueleto y no spinner a pantalla completa (DESIGN.md → Estados; §335). Todavía no se sabe qué pantalla viene:
-  // la forma es la de un panel cualquiera (título y dos bloques).
-  if (initializing) return (
-    <div role="status" aria-label="Verificando sesión" className="min-h-screen bg-canvas-soft">
-      <div aria-hidden="true" className="w-full max-w-[640px] mx-auto p-4 md:pt-8 flex flex-col gap-4">
-        <div className="h-8 w-48 rounded skeleton" /><div className="h-24 rounded-xl skeleton" /><div className="h-64 rounded-xl skeleton" />
-      </div>
-    </div>
-  );
+  if (initializing) return <ScreenSkeleton label="Verificando sesión" />;
   if (!user) return <Navigate to="/" replace />;
   if (user.role !== role) return <Navigate to={homeFor(user.role)} replace />;
   return <>{children}</>;

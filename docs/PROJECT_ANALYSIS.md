@@ -142,3 +142,11 @@ Medido en local con 300 ONG, 3.000 voluntariados, 99.200 mensajes y 200.000 avis
 - **Finalizar algo que todavía no pasó se puede, pero la pregunta lo dice.** No se bloquea: a veces se termina antes de lo previsto.
 - **Rechazar pregunta antes** en el Panel, el detalle y Postulaciones. Un rechazo por error se arregla ahí mismo: una rechazada tiene "Aprobar".
 - **El certificado dice cuándo fue la actividad.** "Emitido el" era el día en que se abría y cambiaba solo: ahora es "Impreso el".
+
+## 381. La base, la red o un archivo que no llegan
+
+- **Cada pantalla se baja al abrirla:** quien visita baja 139 kB y no 267 (comprimidos) y, en un celular con red lenta, ve la portada un segundo antes. Explorar y la ficha van en el archivo inicial: afuera ahorraban 15 kB más, pero el primer clic pasaba de 0,9 a 1,6 s.
+- **Después de un deploy, los archivos de la versión anterior ya no existen:** si una pestaña vieja pide uno, la página se recarga sola, una vez por versión. No se usa `vite:preloadError`: también salta por una pieza de la pantalla en uso, y recargar ahí pierde lo escrito.
+- **Una base que acepta la conexión y se calla da el error a los 10 s.** `/health` sigue sin consultarla, a propósito: es el `healthCheckPath` de Render, y una caída de la base haría que reinicie la API sin parar. Para mirarla, `/health?db=1`.
+- **Cada mensaje del chat lleva un id de envío** (`messages.client_id`): si la respuesta se pierde y se manda de nuevo, la API contesta con el que ya tenía.
+- **⚠️ NO verificado:** un deploy de verdad con una pestaña abierta (se probó cambiando la versión del sitio en local).

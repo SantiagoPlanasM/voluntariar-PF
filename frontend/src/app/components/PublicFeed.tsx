@@ -75,8 +75,8 @@ export function PublicFeed() {
     if (cat === 'Todos') void load('Todos', '');   // si cambia la categoría, el pedido lo hace el efecto
   };
 
-  // Show nothing while auth is being verified to prevent flashing
-  if (initializing) {
+  // Con la sesión iniciada va camino a la pantalla de su rol, que puede tardar en bajarse: la portada no se muestra.
+  if (initializing || user) {
     return (
       <div role="status" aria-label="Cargando" className="min-h-screen bg-canvas flex items-center justify-center">
         <div className="w-8 h-8 border-[3px] border-hairline border-t-ink rounded-full animate-spin" />
