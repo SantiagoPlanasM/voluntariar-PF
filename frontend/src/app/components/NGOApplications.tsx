@@ -7,7 +7,7 @@
 // "Sumar un cupo" agrega un lugar (al rol y al total).
 // Con el voluntariado cancelado no se acepta a nadie: esas filas dicen por qué y solo dejan rechazar. La propia (quien
 // coordina también se puede postular) no tiene acciones ni se elige: la resuelve otra persona de la ONG.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { ArrowLeft, CalendarClock, Check, FileText, Loader2, Plus, X } from 'lucide-react';
 import { api, BulkSummary, ManagedProject, NgoEnrollment, NgoEnrollmentsPage } from '../../lib/api';
@@ -80,15 +80,21 @@ export function NGOApplications({ team = false }: { team?: boolean }) {
   const shown = filtered.slice(0, visible);
   const choosable = useMemo(() => filtered.filter((e) => !e.is_mine), [filtered]);
   const allSelected = choosable.length > 0 && choosable.every((e) => selected.has(e.id));
+  // Las elegidas que siguen a la vista, de la más vieja a la más nueva. La lista cambia sola con cada aviso, también con la pregunta
+  // abierta: `chosenNow` son las de este momento.
+  const chosen = useMemo(() => bulkOrder(choosable, selected), [choosable, selected]);
+  const chosenNow = useRef(chosen);
+  useEffect(() => { chosenNow.current = chosen; }, [chosen]);
 
   const toggle = (id: string) => setSelected((s) => { const next = new Set(s); if (next.has(id)) next.delete(id); else next.add(id); return next; });
   const toggleAll = () => setSelected(allSelected ? new Set() : new Set(choosable.map((e) => e.id)));
 
-  const decide = async (ids: string[], status: 'approved' | 'rejected') => {
+  /** `gone`: las que se habían elegido y ya no se deciden, porque dejaron de verse. */
+  const decide = async (ids: string[], status: 'approved' | 'rejected', gone = 0) => {
     setBusy(true);
     setNotice(null);
     setError('');
-    let total = ZERO;
+    let total: BulkSummary = { ...ZERO, stale: gone };
     let done = 0;
     try {
       for (const part of chunk(ids)) {
@@ -106,13 +112,16 @@ export function NGOApplications({ team = false }: { team?: boolean }) {
   };
 
   const decideSelected = async (status: 'approved' | 'rejected') => {
-    const ids = bulkOrder(list, selected);
-    const what = plural(ids.length, 'postulación', 'postulaciones');
+    const asked = chosen;
+    const what = plural(asked.length, 'postulación', 'postulaciones');
     const ok = await confirm(status === 'approved'
       ? { title: `¿Aprobar ${what}?`, confirmLabel: 'Aprobar', cancelLabel: 'Volver',
           body: 'Se aprueban por orden de llegada (las más viejas primero) hasta llenar los cupos de cada voluntariado; las que no entren siguen igual. A cada persona le llega un aviso y un email.' }
       : rejectManyQuestion(what));
-    if (ok) await decide(ids, status);
+    if (!ok) return;
+    const still = new Set(chosenNow.current);
+    const ids = asked.filter((id) => still.has(id));
+    await decide(ids, status, asked.length - ids.length);
   };
 
   const decideOne = async (e: NgoEnrollment, status: 'approved' | 'rejected') => {
@@ -232,12 +241,12 @@ export function NGOApplications({ team = false }: { team?: boolean }) {
         )}
       </div>
 
-      {selected.size > 0 && (
+      {chosen.length > 0 && (
         <section aria-label="Elegidas"
           className="fixed bottom-[calc(64px+env(safe-area-inset-bottom,0px))] md:bottom-4 inset-x-4 md:right-auto md:left-[calc(50%+36px)] lg:left-[calc(50%+122px)] md:-translate-x-1/2 md:w-[640px] z-30 rounded-2xl bg-surface border border-hairline shadow-lg p-3 flex flex-wrap items-center gap-2">
-          <p className="text-[15px] font-bold flex-1 min-w-[120px]">{plural(selected.size, 'elegida', 'elegidas')}</p>
-          <Button variant="primary" disabled={busy} onClick={() => void decideSelected('approved')}>Aprobar {selected.size}</Button>
-          <Button variant="danger" disabled={busy} onClick={() => void decideSelected('rejected')}>Rechazar {selected.size}</Button>
+          <p className="text-[15px] font-bold flex-1 min-w-[120px]">{plural(chosen.length, 'elegida', 'elegidas')}</p>
+          <Button variant="primary" disabled={busy} onClick={() => void decideSelected('approved')}>Aprobar {chosen.length}</Button>
+          <Button variant="danger" disabled={busy} onClick={() => void decideSelected('rejected')}>Rechazar {chosen.length}</Button>
           <Button variant="text" disabled={busy} onClick={() => setSelected(new Set())}>Quitar selección</Button>
         </section>
       )}

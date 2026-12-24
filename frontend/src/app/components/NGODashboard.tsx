@@ -2,12 +2,13 @@
 // importantes son texto grande en una sola franja (no tarjetas de colores), las listas son tablas simples y la
 // acción más común (aprobar postulaciones, crear un voluntariado) está a un toque desde la primera pantalla.
 import { useEffect, useState } from 'react';
-import { useNavigate, Link } from 'react-router';
+import { Link } from 'react-router';
 import { Bell, Plus, Search, Check, X, CalendarClock } from 'lucide-react';
 import { interviewWhen } from './InterviewPanel';
-import { api, ApiError, Project, PendingEnrollment, NGO, NGOStats, type NGOFunnelCounts } from '../../lib/api';
+import { api, Project, PendingEnrollment, NGO, NGOStats, type NGOFunnelCounts } from '../../lib/api';
 import { NGOFunnel } from './NGOFunnel';
 import { formatMoney, formatNumber, SAVED_NOT_REFRESHED, userMessage } from '../../lib/format';
+import { useExpiredSession } from '../../lib/useExpiredSession';
 import { useLatestRequest } from '../../lib/useLatestRequest';
 import { useLiveRefresh } from '../../lib/useLiveRefresh';
 import { InlineError } from './LoadError';
@@ -26,7 +27,7 @@ import { useMediaQuery } from '../../lib/useMediaQuery';
 const safeNum = (v: any, f = 0) => { const n = Number.parseFloat(v); return Number.isNaN(n) ? f : n; };
 
 export function NGODashboard() {
-  const navigate  = useNavigate();
+  const expired   = useExpiredSession();
   const toast     = useToast();
   const confirm   = useConfirm();
   const [ngo, setNgo]         = useState<NGO | null>(null);
@@ -64,10 +65,8 @@ export function NGODashboard() {
       return true;
     } catch (e) {
       if (!latest.isLatest(req)) return true;
-      // Sesión vencida → al inicio (antes se buscaba "Token" en el texto del mensaje). Cualquier otro error
-      // se muestra: antes se tragaba y el panel parecía el de una ONG sin proyectos (REVISION F9).
-      if (e instanceof ApiError && e.status === 401) navigate('/');
-      else if (!quiet) setLoadError(userMessage(e, 'No pudimos cargar tu panel. Revisá tu conexión.'));
+      // Cualquier otro error se muestra: antes se tragaba y el panel parecía el de una ONG sin proyectos (REVISION F9).
+      if (!expired(e) && !quiet) setLoadError(userMessage(e, 'No pudimos cargar tu panel. Revisá tu conexión.'));
       return false;
     } finally { if (latest.isLatest(req)) setLoading(false); }
   };

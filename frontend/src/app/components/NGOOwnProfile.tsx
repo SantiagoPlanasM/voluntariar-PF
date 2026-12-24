@@ -5,6 +5,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Menu, Save } from 'lucide-react';
 import { useNavigate, Link } from 'react-router';
 import { api, ApiError, NGO, Project } from '../../lib/api';
+import { userMessage } from '../../lib/format';
+import { useExpiredSession } from '../../lib/useExpiredSession';
+import { InlineError } from './LoadError';
 import { ProfilePhotoPicker } from './ProfilePhotoPicker';
 import { MercadoPagoAccountSection } from './MercadoPagoAccount';
 import { MomentsFeed } from './MomentsFeed';
@@ -28,20 +31,24 @@ export function NGOOwnProfile() {
   const [editing, setEditing] = useState(false);
   const [saving, setSaving]   = useState(false);
   const [saveErr, setSaveErr] = useState('');
+  const [loadError, setLoadError] = useState('');
+  const expired = useExpiredSession();
   const [form, setForm] = useState({ name: '', description: '', mission: '', location: '', category: '', cuit: '', transparency_url: '' });
   const [tab, setTab] = useState<'volunteering' | 'posts'>('volunteering');
 
   useEffect(() => { void load(); }, []);
 
   const load = async () => {
-    setLoading(true);
+    setLoading(true); setLoadError('');
     try {
       const { ngo: n, projects: p } = await api.ngos.me();
       setNgo(n); setProjects(p);
       setForm({ name: n.name, description: n.description || '', mission: n.mission || '', location: n.location || '', category: n.category || '',
         cuit: n.cuit || '', transparency_url: n.transparency_url || '' });
-    } catch { navigate('/'); }
-    finally { setLoading(false); }
+    } catch (e) {
+      // A la portada solo con la sesión vencida: con cualquier otro error, volvería acá y así sin parar.
+      if (!expired(e)) setLoadError(userMessage(e, 'No pudimos cargar tu perfil. Revisá tu conexión.'));
+    } finally { setLoading(false); }
   };
 
   /** Manda el perfil. Devuelve la pregunta del servidor si así la ONG perdería la insignia: en ese caso no guardó nada. */
@@ -88,6 +95,7 @@ export function NGOOwnProfile() {
       <div className="h-4 w-1/2 rounded skeleton" />
     </div>
   );
+  if (loadError) return <div className="w-full max-w-[640px] mx-auto p-4 md:pt-8"><InlineError message={loadError} onRetry={() => void load()} /></div>;
   if (!ngo) return null;
 
   const inp = PROFILE_FIELD;

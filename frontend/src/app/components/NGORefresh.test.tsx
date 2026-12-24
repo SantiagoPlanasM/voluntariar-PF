@@ -1,9 +1,10 @@
 // src/app/components/NGORefresh.test.tsx
 //
 // Lo que la ONG tiene abierto se actualiza sin pasar por "cargando" (el esqueleto achicaba la página y la ONG aparecía arriba de
-// todo): después de aceptar o rechazar a alguien, y cuando llega un aviso en vivo porque se postuló alguien más.
+// todo): después de aceptar o rechazar a alguien, y cuando llega un aviso en vivo porque se postuló alguien más. En Postulaciones, lo
+// elegido sigue a la lista: no se decide sobre quien ya no se ve. En el detalle, un refresco que venía en camino no pisa lo recién guardado.
 import { describe, test, expect, vi, beforeEach } from 'vitest';
-import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router';
 
 const { chat } = vi.hoisted(() => ({ chat: { notificationTick: 0 } }));
@@ -169,5 +170,110 @@ describe.each(Object.entries(PANTALLAS))('Llega un aviso en vivo con esto a la v
     await act(async () => { avisar(); });
     expect(aprobar(p)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull();
+  });
+});
+
+describe('El detalle: se guarda algo mientras viene en camino un refresco con lo de antes', () => {
+  const p = PANTALLAS.detalle;
+  /** Se postuló Juan y salió el refresco. Cada pedido trae lo que había en la base cuando salió, y llega recién cuando se lo suelta. */
+  const conRefrescoEnCamino = async (maria: object) => {
+    const base = { project: { ...project }, maria: { ...MARIA, ...maria } as typeof MARIA & { interview?: object }, nuevos: [] as object[] };
+    const respuestas: (() => void)[] = [];
+    vi.spyOn(api.projects, 'get').mockImplementation(async () => ({ project: { ...base.project } }) as never);
+    p.pedido().mockImplementation(() => {
+      const foto = { enrollments: [{ ...base.maria }, ...base.nuevos] } as never;
+      return new Promise(r => { respuestas.push(() => r(foto)); });
+    });
+    const { avisar } = abrir(p);
+    const llega = (n: number) => act(async () => { respuestas[n](); });
+    await llega(0);
+    base.nuevos = [JUAN];
+    avisar();
+    expect(respuestas).toHaveLength(2);
+    return { base, llega };
+  };
+
+  test('finalizar: sigue finalizado', async () => {
+    const { base, llega } = await conRefrescoEnCamino({ status: 'approved' });
+    vi.spyOn(api.projects, 'update').mockImplementation(async () => { base.project.status = 'completed'; return { project: { ...base.project } } as never; });
+    fireEvent.click(screen.getByRole('button', { name: 'Finalizar' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Finalizar voluntariado' }));
+    expect(await screen.findByText('Finalizado')).toBeInTheDocument();
+    await llega(1);
+    expect(screen.getByText('Finalizado')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Finalizar' })).not.toBeInTheDocument();
+  });
+
+  test('cargar horas: siguen las que se guardaron, y quien se postuló aparece igual', async () => {
+    const { base, llega } = await conRefrescoEnCamino({ status: 'approved' });
+    vi.spyOn(api.enrollments, 'logHours').mockImplementation(async (_, hours) => { base.maria.hours_logged = hours; return {} as never; });
+    const horas = screen.getByRole('spinbutton', { name: 'Horas de María García' });
+    fireEvent.change(horas, { target: { value: '4' } });
+    fireEvent.click(screen.getByRole('button', { name: /Guardar/ }));
+    expect(await screen.findByText('Guardaste 4 horas de María García')).toBeInTheDocument();
+    await llega(1);
+    expect(horas).toHaveValue(4);
+    await llega(2);
+    expect(horas).toHaveValue(4);
+    expect(screen.getByText('Juan Pérez')).toBeInTheDocument();
+  });
+
+  test('marcar la entrevista como realizada: sigue realizada', async () => {
+    const interview = { id: 'i1', enrollment_id: 'maria', date: '2020-01-10', time: '15:00', link: null, place: null, note: null, status: 'scheduled' };
+    const { base, llega } = await conRefrescoEnCamino({ interview });
+    vi.spyOn(api.enrollments, 'updateInterview').mockImplementation(async () => {
+      base.maria.interview = { ...interview, status: 'done' };
+      return { interview: base.maria.interview } as never;
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Marcar realizada' }));
+    expect(await screen.findByText('Entrevista realizada')).toBeInTheDocument();
+    await llega(1);
+    expect(screen.getByText('Entrevista realizada')).toBeInTheDocument();
+  });
+});
+
+describe('Postulaciones, con gente elegida: la lista cambia sola', () => {
+  const p = PANTALLAS.postulaciones;
+  const LUCIA = persona('lucia', 'Lucía Soto');
+  /** María se bajó y otra persona de la ONG ya aprobó a Juan. */
+  const DESPUES = [{ ...JUAN, status: 'approved' }, LUCIA];
+  const barra = () => screen.getByRole('region', { name: 'Elegidas' });
+  const elegirLasTres = async (despues: object[]) => {
+    p.pedido().mockResolvedValueOnce(p.con([JUAN, MARIA, LUCIA])).mockResolvedValue(p.con(despues));
+    const bulk = vi.spyOn(api.enrollments, 'bulk').mockImplementation(async (ids) => ({
+      results: [], summary: { applied: ids.length, unchanged: 0, full: 0, cancelled: 0, stale: 0, not_found: 0 } }));
+    const vista = await conJuan(p);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Elegir las 3 que se ven con estos filtros' }));
+    expect(barra()).toHaveTextContent('3 elegidas');
+    return { ...vista, bulk };
+  };
+  const preguntar = async (boton: string) => {
+    fireEvent.click(within(barra()).getByRole('button', { name: boton }));
+    return screen.findByRole('dialog');
+  };
+
+  test('quien ya no se ve no cuenta en la barra ni en la pregunta, y no se decide', async () => {
+    const { avisar, bulk } = await elegirLasTres(DESPUES);
+    await act(async () => { avisar(); });
+    expect(barra()).toHaveTextContent('1 elegida');
+    const pregunta = await preguntar('Rechazar 1');
+    expect(pregunta).toHaveTextContent('¿Rechazar 1 postulación?');
+    fireEvent.click(within(pregunta).getByRole('button', { name: 'Rechazar' }));
+    await waitFor(() => expect(bulk).toHaveBeenCalledWith(['lucia'], 'rejected'));
+  });
+
+  test('si cambia con la pregunta abierta, se decide lo que sigue a la vista y el resumen lo dice', async () => {
+    const { avisar, bulk } = await elegirLasTres(DESPUES);
+    const pregunta = await preguntar('Rechazar 3');
+    await act(async () => { avisar(); });
+    fireEvent.click(within(pregunta).getByRole('button', { name: 'Rechazar' }));
+    expect(await screen.findByText('1 rechazada · 2 cambiaron mientras tanto')).toBeInTheDocument();
+    expect(bulk.mock.calls).toEqual([[['lucia'], 'rejected']]);
+  });
+
+  test('si no queda ninguna a la vista, la barra se va', async () => {
+    const { avisar } = await elegirLasTres([]);
+    await act(async () => { avisar(); });
+    expect(screen.queryByRole('region', { name: 'Elegidas' })).not.toBeInTheDocument();
   });
 });
