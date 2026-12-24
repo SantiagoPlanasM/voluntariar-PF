@@ -622,12 +622,14 @@ function parseInterview({ date, time, link, place, note }) {
   return { value };
 }
 
-/** Por qué no se puede agendar una entrevista en esa postulación, que recién estaba. */
+/** Por qué no se guardó algo sobre una postulación que recién estaba: `reason` o, si ya no está, que la persona se bajó. */
+const unlessGone = async (id, reason) => ((await db.get('SELECT 1 AS x FROM enrollments WHERE id=$1', [id]))
+  ? reason : 'Esta postulación ya no está: puede que la persona la haya cancelado. Actualizá la pantalla.');
+
+/** Por qué no se puede agendar una entrevista en esa postulación. */
 async function whyNoInterview({ id, project_id }) {
   if (await isProjectCancelled(db, project_id)) return cancelledMessage('programar una entrevista');
-  return (await db.get('SELECT 1 AS x FROM enrollments WHERE id=$1', [id]))
-    ? 'Solo se puede agendar una entrevista con la postulación pendiente'
-    : 'Esta postulación ya no está: puede que la persona la haya cancelado. Actualizá la pantalla.';
+  return unlessGone(id, 'Solo se puede agendar una entrevista con la postulación pendiente');
 }
 
 // ── POST /api/enrollments/:id/entrevista ──────────────────────────────────
@@ -686,6 +688,20 @@ router.post('/:id/entrevista', requireAuth, requireRole('ngo', 'volunteer'), asy
   }
 });
 
+/** Cierra (`status`) o reprograma (`value`) una entrevista, solo si sigue programada: si otro pedido la cambió en el medio, no se
+ *  pisa. Devuelve cómo quedó, o undefined. RETURNING y no releerla: si la persona se baja en ese instante, ya no está. */
+async function updateInterview(id, status, value) {
+  const [saved] = status === undefined
+    ? await db.all(
+      `UPDATE reuniones SET fecha=$1, horario=$2, link=$3, lugar=$4, nota=$5, updated_at=CURRENT_TIMESTAMP
+       WHERE id=$6 AND estado='programada' RETURNING *`,
+      [value.date, value.time, value.link, value.place, value.note, id])
+    : await db.all(
+      `UPDATE reuniones SET estado=$1, updated_at=CURRENT_TIMESTAMP WHERE id=$2 AND estado='programada' RETURNING *`,
+      [status === 'done' ? 'realizada' : 'cancelada', id]);
+  return saved;
+}
+
 // ── PATCH /api/enrollments/:id/entrevista ─────────────────────────────────
 // Sobre la entrevista PROGRAMADA de la postulación: { status: 'cancelled' } la cancela, { status: 'done' } la marca
 // realizada (si ya pasó), y sin status la reprograma con los mismos datos y validaciones que el alta.
@@ -720,18 +736,10 @@ router.patch('/:id/entrevista', requireAuth, requireRole('ngo', 'volunteer'), as
     if (status === 'done' && Date.parse(`${current.fecha}T${current.horario}:00-03:00`) > Date.now())
       return res.status(409).json({ error: 'La entrevista todavía no pasó' });
 
-    // Compare-and-swap sobre el estado: si otro pedido la cambió en el medio, no se pisa.
-    const swap = status === undefined
-      ? await db.run(
-        `UPDATE reuniones SET fecha=$1, horario=$2, link=$3, lugar=$4, nota=$5, updated_at=CURRENT_TIMESTAMP
-         WHERE id=$6 AND estado='programada'`,
-        [value.date, value.time, value.link, value.place, value.note, current.id])
-      : await db.run(
-        `UPDATE reuniones SET estado=$1, updated_at=CURRENT_TIMESTAMP WHERE id=$2 AND estado='programada'`,
-        [status === 'done' ? 'realizada' : 'cancelada', current.id]);
-    if (swap.changes === 0)
-      return res.status(409).json({ error: 'La entrevista cambió mientras la editabas. Actualizá la pantalla.' });
-    const interview = fmtInterview(await db.get('SELECT * FROM reuniones WHERE id=$1', [current.id]));
+    const saved = await updateInterview(current.id, status, value);
+    if (!saved)
+      return res.status(409).json({ error: await unlessGone(req.params.id, 'La entrevista cambió mientras la editabas. Actualizá la pantalla.') });
+    const interview = fmtInterview(saved);
 
     if (status !== 'done') {
       const [y, m, d] = interview.date.split('-');

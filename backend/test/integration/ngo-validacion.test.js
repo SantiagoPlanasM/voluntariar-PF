@@ -137,6 +137,7 @@ describe('Validación de ONG', () => {
       [{ cuit: null }, 'El CUIT no es válido: son 11 números con el dígito verificador correcto'],
       [{ legal_type: 'sociedad_anonima' }, 'Elegí el tipo de personería'],
       [{ legal_type: null }, 'Elegí el tipo de personería'],
+      [{ legal_type: 'constructor' }, 'Elegí el tipo de personería'],   // no está en la tabla, pero lo hereda todo objeto
       [{ statute: null }, 'Falta el estatuto (PDF)'],
       [{ registration: null }, 'Falta la constancia de inscripción (PDF)'],
       [{ statute: Buffer.from('no soy un pdf') }, 'El estatuto no es un PDF válido'],
@@ -221,7 +222,7 @@ describe('Validación de ONG', () => {
       assert.equal(a.body.url, `https://firmado.example/${row.estatuto_id}`);
       const b = await call(ngo, '/api/ngos/me/validacion/documento/registration');
       assert.equal(b.body.url, `https://firmado.example/${row.constancia_id}`);
-      assert.equal((await call(ngo, '/api/ngos/me/validacion/documento/otro')).status, 404);
+      for (const type of ['otro', 'constructor']) assert.equal((await call(ngo, `/api/ngos/me/validacion/documento/${type}`)).status, 404, type);
     });
   });
 
@@ -389,7 +390,9 @@ describe('Validación de ONG', () => {
       const r = await call(admin, `/api/admin/validaciones/${row.id}/documento/registration`);
       assert.equal(r.status, 200);
       assert.equal(r.body.url, `https://firmado.example/${row.constancia_id}`);
-      assert.equal((await call(admin, '/api/admin/validaciones/no-existe/documento/statute')).status, 404);
+      for (const missing of ['no-existe/documento/statute', `${row.id}/documento/otro`, `${row.id}/documento/constructor`]) {
+        assert.equal((await call(admin, `/api/admin/validaciones/${missing}`)).status, 404, missing);
+      }
     });
 
     test('aprobar → validada, insignia en la ONG y en sus voluntariados, notificación y mail', async () => {

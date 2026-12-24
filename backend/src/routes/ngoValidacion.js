@@ -19,6 +19,7 @@ const { requireAuth, requireRole } = require('../middleware/auth');
 const { createLimiter, take } = require('../lib/rateLimit');
 const { tooMany } = require('../lib/authCommon');
 const { isUniqueViolation } = require('../lib/dbErrors');
+const { fromTable } = require('../lib/inputs');
 const { forLog } = require('../lib/logSafe');
 const { LEGAL_TYPES, adminAccounts, fmtValidation } = require('../lib/ngoValidation');
 const { notify } = require('../lib/notify');
@@ -91,7 +92,7 @@ router.post('/', (req, res, next) => {
     // 1. Validar todo antes de subir nada.
     const cuit = parseCuit(typeof req.body?.cuit === 'string' ? req.body.cuit : '');
     if (cuit.error || !cuit.value) return res.status(400).json({ error: cuit.error || 'El CUIT no es válido: son 11 números con el dígito verificador correcto' });
-    const personeria = LEGAL_TYPES[req.body?.legal_type];
+    const personeria = fromTable(LEGAL_TYPES, req.body?.legal_type);
     if (!personeria) return res.status(400).json({ error: 'Elegí el tipo de personería' });
     const files = {};
     for (const [field, doc] of Object.entries(DOCS)) {
@@ -163,7 +164,7 @@ router.post('/', (req, res, next) => {
 // ── GET /documento/:tipo ─────────────────────────────────────────────────
 router.get('/documento/:tipo', async (req, res) => {
   try {
-    const doc = DOCS[req.params.tipo];
+    const doc = fromTable(DOCS, req.params.tipo);
     const ngo = doc ? await myNgo(req.user.id) : null;
     const v = ngo ? await db.get(`SELECT ${COLS} FROM ngo_validaciones WHERE ngo_id=$1`, [ngo.id]) : null;
     if (!v) return res.status(404).json({ error: 'Documento no encontrado' });

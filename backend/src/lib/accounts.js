@@ -8,6 +8,10 @@ const { validateName } = require('./authCommon');
 
 const ROLES = ['volunteer', 'ngo', 'company'];
 
+/** La cuenta como la ve su dueño. La misma en /auth/me y en todo lo que la devuelve (registrarse, ingresar, Google, editar los
+ *  datos o la foto): la app se queda con la última que recibe, y un campo que falte lo daría por vacío. */
+const ACCOUNT_COLS = 'id, name, email, role, avatar, bio, location, created_at';
+
 /** Nombre, apellido (opcional) y rol del registro. Devuelve el primer error, o null. */
 function validateSignup({ name, apellido, role }) {
   const nameErr = validateName(name);
@@ -26,15 +30,14 @@ function validateSignup({ name, apellido, role }) {
  * Crea el usuario y el perfil de su rol, juntos o ninguno (REVISION B17: antes, si fallaba el perfil quedaba un
  * usuario sin perfil y ese email ya no se podía volver a registrar). El id se genera acá (regla 23). Un email o un
  * google_sub repetidos LANZAN el error de UNIQUE: el que llama responde 409 (isUniqueViolation).
- * Devuelve { id, name, email, role, avatar }.
+ * Devuelve la cuenta (ACCOUNT_COLS).
  */
 async function createAccount({ name, email, passwordHash, role, apellido, googleSub = null }) {
   const avatar = `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(name.trim())}`;
-  const user = { id: randomUUID(), name: name.trim(), email, role, avatar };
-  await db.transaction(async (tx) => {
-    await tx.run(
-      `INSERT INTO users (id, name, email, password, role, avatar, google_sub) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-      [user.id, user.name, user.email, passwordHash, role, avatar, googleSub]
+  return db.transaction(async (tx) => {
+    const [user] = await tx.all(
+      `INSERT INTO users (id, name, email, password, role, avatar, google_sub) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING ${ACCOUNT_COLS}`,
+      [randomUUID(), name.trim(), email, passwordHash, role, avatar, googleSub]
     );
 
     // Crear perfil extendido según rol
@@ -60,8 +63,8 @@ async function createAccount({ name, email, passwordHash, role, apellido, google
         [user.id, firstName, lastName, avatar]
       );
     }
+    return user;
   });
-  return user;
 }
 
-module.exports = { ROLES, validateSignup, createAccount };
+module.exports = { ROLES, ACCOUNT_COLS, validateSignup, createAccount };

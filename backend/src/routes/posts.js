@@ -207,19 +207,26 @@ router.get('/eligible-projects', requireAuth, requireRole('volunteer', 'ngo'), a
   }
 });
 
+/** El proyecto y el texto del formulario, o { error }. Un campo repetido o con corchetes (`caption[x]`) no llega como texto. */
+function readPostFields(body) {
+  const { project_id: project, caption = '' } = body ?? {};
+  if (typeof project !== 'string' || !project.trim()) return { error: 'Falta el proyecto' };
+  if (typeof caption !== 'string') return { error: 'El texto tiene que ser un texto' };
+  const text = caption.trim();
+  if (text.length > MAX_CAPTION) return { error: `El texto no puede superar los ${MAX_CAPTION} caracteres` };
+  if (text && hasBadWord(text)) return { error: 'El texto contiene palabras no permitidas' };
+  return { projectId: project.trim(), caption: text };
+}
+
 // ── POST /api/posts ─────────────────────────────────────────────────────────
 // Orden deliberado: sesión y rol ANTES de leer el cuerpo (no bufferizar hasta 40 MB para un anónimo);
 // y todas las validaciones ANTES de subir nada (no gastar cuota de Cloudinary en pedidos inválidos).
 router.post('/', requireAuth, requireRole('volunteer', 'ngo'), requireStorage, parseUpload, rejectNullChar, async (req, res) => {
   try {
     const files = req.files || [];
-    const projectId = String(req.body?.project_id ?? '').trim();
-    const caption = String(req.body?.caption ?? '').trim();
-
-    if (!projectId) return res.status(400).json({ error: 'Falta el proyecto' });
+    const { error, projectId, caption } = readPostFields(req.body);
+    if (error) return res.status(400).json({ error });
     if (files.length === 0) return res.status(400).json({ error: 'Subí al menos una foto' });
-    if (caption.length > MAX_CAPTION) return res.status(400).json({ error: `El texto no puede superar los ${MAX_CAPTION} caracteres` });
-    if (caption && hasBadWord(caption)) return res.status(400).json({ error: 'El texto contiene palabras no permitidas' });
 
     const project = await db.get('SELECT id, ngo_id FROM projects WHERE id=$1', [projectId]);
     if (!project) return res.status(404).json({ error: 'Proyecto no encontrado' });
@@ -292,8 +299,8 @@ router.get('/', optionalAuth, async (req, res) => {
 
     const where = [];
     const params = [];
-    if (req.query.project_id) { params.push(String(req.query.project_id)); where.push(`po.project_id = $${params.length}`); }
-    if (req.query.user_id)    { params.push(String(req.query.user_id));    where.push(`po.user_id = $${params.length}`); }
+    if (req.query.project_id) { params.push(req.query.project_id); where.push(`po.project_id = $${params.length}`); }
+    if (req.query.user_id)    { params.push(req.query.user_id);    where.push(`po.user_id = $${params.length}`); }
     if (req.query.ngo_id !== undefined) { params.push(req.query.ngo_id.trim()); where.push(`p.ngo_id = $${params.length}`); }
     params.push(limit + 1);
     const limitIdx = params.length;

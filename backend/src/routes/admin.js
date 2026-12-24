@@ -18,7 +18,7 @@ const email = require('../lib/email');       // por propiedad (email.sendEmail)
 const { requireAuth } = require('../middleware/auth');
 const { requireAdmin, fmtValidation } = require('../lib/ngoValidation');
 const { ngoValidationEmail } = require('../lib/emailTemplates');
-const { checkText } = require('../lib/inputs');
+const { checkText, fromTable } = require('../lib/inputs');
 const { forLog } = require('../lib/logSafe');
 const { toMillis } = require('../lib/time');
 const { notify } = require('../lib/notify');
@@ -55,7 +55,7 @@ router.get('/validaciones', async (req, res) => {
 // ── GET /validaciones/:id/documento/:tipo ────────────────────────────────
 router.get('/validaciones/:id/documento/:tipo', async (req, res) => {
   try {
-    const doc = DOCS[req.params.tipo];
+    const doc = fromTable(DOCS, req.params.tipo);
     const v = doc ? await load(req.params.id) : null;
     if (!v) return res.status(404).json({ error: 'Documento no encontrado' });
     const link = storage.pdfDownloadUrl(v[doc.col]);

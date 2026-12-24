@@ -39,7 +39,8 @@ class MessageInputError extends Error {}
 async function insertMessage(senderId, receiverId, body, clientId = null) {
   // Antes un `to` que no era string (p. ej. un objeto) llegaba a la consulta y fallaba con un error interno.
   if (typeof receiverId !== 'string' || !receiverId) throw new MessageInputError('Destinatario inválido');
-  const trimmed = (body || '').toString().trim();
+  if (body && typeof body !== 'string') throw new MessageInputError('El mensaje tiene que ser un texto');
+  const trimmed = (body || '').trim();
   if (!trimmed) throw new MessageInputError('El mensaje no puede estar vacío');
   if (trimmed.length > MAX_BODY_LEN) throw new MessageInputError(`El mensaje es demasiado largo (máx. ${MAX_BODY_LEN} caracteres)`);
   if (senderId === receiverId) throw new MessageInputError('No podés enviarte mensajes a vos mismo');

@@ -90,6 +90,21 @@ describe('GET /api/auth/me: profile con lista blanca de columnas (regla 8)', () 
     assert.equal(body.profile, null);
   });
 
+  // La app se queda con el `user` que recibe: al ingresar venía sin bio ni ubicación, "Editar perfil" mostraba los dos campos
+  // vacíos y al guardar se borraban.
+  test('registrarse, ingresar y editar los datos devuelven el mismo user que /auth/me', async () => {
+    const json = async (path, opts) => JSON.parse((await call(path, opts)).text);
+    const account = { name: 'Misma Forma', email: 'misma-forma@example.com', password: 'Password1', role: 'volunteer' };
+    const registered = await json('/api/auth/register', { method: 'POST', body: account });
+    const { token } = registered;
+    assert.deepEqual(registered.user, (await json('/api/auth/me', { token })).user, 'al registrarse');
+
+    const edited = await json('/api/auth/me', { token, method: 'PUT', body: { bio: 'Me gusta el río', location: 'Alta Gracia' } });
+    assert.deepEqual([edited.user.bio, edited.user.location], ['Me gusta el río', 'Alta Gracia']);
+    assert.deepEqual(edited.user, (await json('/api/auth/me', { token })).user, 'al editar');
+    assert.deepEqual((await json('/api/auth/login', { method: 'POST', body: account })).user, edited.user, 'al ingresar');
+  });
+
   test('user sigue con sus 8 campos', async () => {
     const { body } = await me('volunteer');
     assert.deepEqual(Object.keys(body.user).sort(),

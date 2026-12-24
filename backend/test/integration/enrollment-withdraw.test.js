@@ -5,7 +5,7 @@
 //   - Con el voluntariado finalizado, una aceptada no se puede dar de baja (409: su participación ya quedó registrada); una
 //     pendiente, sí.
 //   - A la vez que la aprueban, o que lo finalizan: los cupos ocupados siguen siendo la cantidad de aceptadas.
-//   - A la vez que le agendan una entrevista: la ONG recibe el motivo y no un error.
+//   - A la vez que le agendan, le cambian o le cancelan una entrevista: la ONG recibe el motivo y no un error.
 const { test, describe, before, after, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const { setupTestServer } = require('./helpers');
@@ -151,34 +151,68 @@ describe('Darse de baja de un voluntariado', () => {
     }
   });
 
-  describe('a la vez que la ONG le agenda una entrevista', () => {
+  describe('a la vez que la ONG toca su entrevista', () => {
+    const GONE = 'Esta postulación ya no está: puede que la persona la haya cancelado. Actualizá la pantalla.';
     const schedule = (p) => scene.call('POST', `/api/enrollments/${p.enrollment}/entrevista`, { date: '2030-03-10', time: '18:00', place: 'Sede' }, owner);
+    const change = (p, body) => scene.call('PATCH', `/api/enrollments/${p.enrollment}/entrevista`, body, owner);
     const interviewsOf = async (p) => (await db.all('SELECT id FROM reuniones WHERE user_id=$1', [p.id])).length;
-
-    test('si se baja antes de que se guarde, la ONG recibe el motivo', async () => {
-      const p = await scene.person(await scene.project());
-      const r = await whileRowLocked(db, 'DELETE FROM enrollments WHERE id=$1', [p.enrollment], () => schedule(p));
-      assert.deepEqual([r.status, r.body.error], [409, 'Esta postulación ya no está: puede que la persona la haya cancelado. Actualizá la pantalla.']);
-      assert.equal(await interviewsOf(p), 0);
-      assert.deepEqual((await scene.noticesOf(p)).map((x) => x.type), []);
-    });
-
-    test('si se baja apenas se guardó, tampoco es un error', async () => {
-      const p = await scene.person(await scene.project());
-      // La baja justo después del INSERT, lo mande por db.run o por db.all.
+    const noticeTypes = async (p) => (await scene.noticesOf(p)).map((x) => x.type);
+    /** Manda el pedido y, justo después de la consulta que contiene `text` (la mande por db.run o por db.all), hace `then`. */
+    const rightAfter = async (text, then, send) => {
       const wrapped = ['run', 'all'].map((method) => {
         const real = db[method];
         return mock.method(db, method, async (sql, params) => {
           const result = await real(sql, params);
-          if (sql.includes('INSERT INTO reuniones')) await real('DELETE FROM enrollments WHERE id=$1', [p.enrollment]);
+          if (sql.includes(text)) await then(real);
           return result;
         });
       });
-      const r = await schedule(p);
-      wrapped.forEach((m) => m.mock.restore());
-      assert.deepEqual([r.status, r.body.interview?.place], [201, 'Sede'], JSON.stringify(r.body));
-      assert.equal(await interviewsOf(p), 0);
-    });
+      try { return await send(); } finally { wrapped.forEach((m) => m.mock.restore()); }
+    };
+    const leaves = (p) => (query) => query('DELETE FROM enrollments WHERE id=$1', [p.enrollment]);
+
+    // Qué hace la ONG, si antes ya había una entrevista, y con qué contesta si la baja llega apenas se guardó.
+    const ACTIONS = [
+      ['la agenda', { send: schedule, answer: [201, 'scheduled', '2030-03-10'], table: 'INSERT INTO reuniones' }],
+      ['la cambia', { had: true, send: (p) => change(p, { date: '2030-04-11', time: '17:00', place: 'Otra' }), answer: [200, 'scheduled', '2030-04-11'], table: 'UPDATE reuniones' }],
+      ['la cancela', { had: true, send: (p) => change(p, { status: 'cancelled' }), answer: [200, 'cancelled', '2030-03-10'], table: 'UPDATE reuniones' }],
+    ];
+    for (const [action, { had, send, answer, table }] of ACTIONS) {
+      const invited = async () => {
+        const p = await scene.person(await scene.project());
+        if (had) assert.equal((await schedule(p)).status, 201);
+        return p;
+      };
+
+      test(`${action}: si se baja antes de que se guarde, recibe el motivo`, async () => {
+        const p = await invited();
+        const before = await noticeTypes(p);
+        const r = await whileRowLocked(db, 'DELETE FROM enrollments WHERE id=$1', [p.enrollment], () => send(p));
+        assert.deepEqual([r.status, r.body.error], [409, GONE]);
+        assert.equal(await interviewsOf(p), 0);
+        assert.deepEqual(await noticeTypes(p), before, 'sin otro aviso');
+      });
+
+      test(`${action}: si se baja apenas se guardó, tampoco es un error`, async () => {
+        const p = await invited();
+        const { status, body } = await rightAfter(table, leaves(p), () => send(p));
+        assert.deepEqual([status, body.interview?.status, body.interview?.date], answer, JSON.stringify(body));
+        assert.equal(await interviewsOf(p), 0);
+      });
+    }
+
+    for (const [action, body] of [['cambia', { date: '2030-04-11', time: '17:00', place: 'Otra' }], ['cancela', { status: 'cancelled' }]]) {
+      test(`la ${action}: si otra persona de la ONG la canceló recién, el motivo es ese`, async () => {
+        const p = await scene.person(await scene.project());
+        assert.equal((await schedule(p)).status, 201);
+        const before = await noticeTypes(p);
+        const r = await whileRowLocked(db, "UPDATE reuniones SET estado='cancelada' WHERE user_id=$1", [p.id], () => change(p, body));
+        assert.deepEqual([r.status, r.body.error], [409, 'La entrevista cambió mientras la editabas. Actualizá la pantalla.']);
+        const { fecha, estado } = await db.get('SELECT fecha, estado FROM reuniones WHERE user_id=$1', [p.id]);
+        assert.deepEqual([fecha, estado], ['2030-03-10', 'cancelada'], 'no se pisa');
+        assert.deepEqual(await noticeTypes(p), before, 'sin otro aviso');
+      });
+    }
   });
 
   test('si falla, responde 500 sin detalles y el error queda en el log', async () => {

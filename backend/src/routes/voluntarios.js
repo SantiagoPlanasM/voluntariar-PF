@@ -154,7 +154,7 @@ router.put('/me/habilidades', requireAuth, requireRole('volunteer'), async (req,
       if (!h || !h.habilidad_id)
         return res.status(400).json({ error: 'Cada habilidad necesita habilidad_id' });
       if (h.nivel && !NIVELES.includes(h.nivel))
-        return res.status(400).json({ error: `Nivel inválido: ${h.nivel}` });
+        return res.status(400).json({ error: 'El nivel tiene que ser básico, intermedio o avanzado' });
     }
 
     // Validar que las habilidades existan en el catálogo (evita filas huérfanas)

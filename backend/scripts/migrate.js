@@ -851,7 +851,7 @@ async function migrate() {
       respuesta: 'Entrá al proyecto que te interesa y tocá "Inscribirme". La ONG revisa tu inscripción y te avisamos por notificación cuando la aprueba o rechaza.',
       keywords: 'inscribir,inscribo,inscribirme,anotarme,participar,unirme,sumarme', orden: 1 },
     { categoria: 'voluntario', pregunta: '¿Cómo cancelo mi inscripción?',
-      respuesta: 'Entrá a "Mis voluntariados", pestaña "Postulaciones": en la postulación tocá "···" y elegí "Cancelar postulación". Se puede mientras la ONG todavía no la respondió.',
+      respuesta: 'Entrá a "Mis voluntariados" y tocá "···" en ese voluntariado. Si la ONG todavía no te respondió, elegí "Cancelar postulación"; si ya te aceptó, "Darme de baja".',
       keywords: 'cancelar,cancelo,baja,anular,desinscribir', orden: 2 },
     { categoria: 'voluntario', pregunta: '¿Cómo edito mi perfil?',
       respuesta: 'Andá a tu perfil y tocá "Editar perfil" para cambiar tu foto, tu nombre, "Sobre mí", tu ubicación y tus habilidades.',

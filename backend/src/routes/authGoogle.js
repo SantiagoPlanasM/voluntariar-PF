@@ -24,7 +24,7 @@ const { isUniqueViolation } = require('../lib/dbErrors');
 const { createLimiter, take } = require('../lib/rateLimit');
 const { clientIp } = require('../lib/clientIp');
 const { tooMany } = require('../lib/authCommon');
-const { validateSignup, createAccount } = require('../lib/accounts');
+const { ACCOUNT_COLS, validateSignup, createAccount } = require('../lib/accounts');
 
 /** Hash de 32 bytes al azar que nadie conoce: la columna es NOT NULL, pero con esto no se puede entrar con contraseña. */
 const unusablePassword = () => bcrypt.hash(randomBytes(32).toString('hex'), 10);
@@ -39,7 +39,7 @@ const EMAIL_TAKEN = 'Ya existe una cuenta con ese email';
 
 const session = (user) => ({
   token: signToken(user, { via: 'google' }),   // isAdmin lo exige
-  user: { id: user.id, name: user.name, email: user.email, role: user.role, avatar: user.avatar },
+  user,
 });
 
 // Límite, configuración y verificación, comunes a las dos rutas. Si responde, devuelve null.
@@ -62,18 +62,16 @@ async function verified(req, res) {
   return google;
 }
 
-const USER_COLS = 'id, name, email, role, avatar, google_sub';
-
 // ── POST /api/auth/google ──────────────────────────────────────────────────
 router.post('/google', async (req, res) => {
   try {
     const google = await verified(req, res);
     if (!google) return;
 
-    const bySub = await db.get(`SELECT ${USER_COLS} FROM users WHERE google_sub=$1`, [google.sub]);
+    const bySub = await db.get(`SELECT ${ACCOUNT_COLS} FROM users WHERE google_sub=$1`, [google.sub]);
     if (bySub) return res.json({ message: 'Sesión iniciada', ...session(bySub) });
 
-    const byEmail = await db.get(`SELECT ${USER_COLS} FROM users WHERE email=$1`, [google.email]);
+    const byEmail = await db.get(`SELECT ${ACCOUNT_COLS} FROM users WHERE email=$1`, [google.email]);
     if (byEmail) {
       // Compare-and-swap (regla 21): solo si sigue sin vincular. Si no cambió nada, se relee: vinculada a ESTA cuenta
       // de Google (otro pedido igual, a la vez) → entra; a otra → 409.

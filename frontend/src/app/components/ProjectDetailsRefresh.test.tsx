@@ -7,7 +7,7 @@ import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter, Routes, Route } from 'react-router';
 
 const { auth } = vi.hoisted(() => ({
-  auth: { user: { id: 'u1', name: 'María García', email: 'm@example.com', role: 'volunteer' }, openAuthModal: vi.fn() },
+  auth: { user: { id: 'u1', name: 'María García', email: 'm@example.com', role: 'volunteer' } as object | null, openAuthModal: vi.fn() },
 }));
 vi.mock('../../lib/AuthContext', () => ({ useAuth: () => auth }));
 vi.mock('../../lib/api', async () => {
@@ -47,18 +47,52 @@ const ACCIONES = [
     { my_enrollment: { id: 'e1', status: 'pending' } }, 'Postulado'],
 ] as const;
 
+const App = () => (
+  <UiProvider>
+    <MemoryRouter initialEntries={['/project/proj-1']}><Routes><Route path="/project/:id" element={<ProjectDetails />} /></Routes></MemoryRouter>
+  </UiProvider>
+);
 const mount = async () => {
-  render(
-    <UiProvider>
-      <MemoryRouter initialEntries={['/project/proj-1']}><Routes><Route path="/project/:id" element={<ProjectDetails />} /></Routes></MemoryRouter>
-    </UiProvider>);
+  render(<App />);
   return screen.findByRole('heading', { level: 1, name: 'Reforestación' });
 };
 
+const MARIA = auth.user;
 beforeEach(() => {
+  auth.user = MARIA;
   vi.mocked(api.projects.comment).mockReset().mockResolvedValue({} as never);
   vi.mocked(api.projects.rate).mockReset().mockResolvedValue({} as never);
   vi.mocked(api.enrollments.enroll).mockReset().mockResolvedValue({} as never);
+});
+
+// Quien ya estaba postulada y entraba sin sesión: al ingresar seguía diciendo "Inscribirme" y, al tocarlo, "Ya estás inscripto".
+describe('ProjectDetails: ingresar desde la página', () => {
+  const ingresar = async () => {
+    auth.user = null;
+    const { rerender } = render(<App />);
+    const title = await screen.findByRole('heading', { level: 1, name: 'Reforestación' });
+    expect(screen.getAllByRole('button', { name: 'Inscribirme' }).length).toBeGreaterThan(0);
+    auth.user = MARIA;
+    rerender(<App />);
+    return title;
+  };
+
+  test('dice que ya estás postulada, sin pasar por "cargando"', async () => {
+    vi.mocked(api.projects.get).mockReset().mockResolvedValueOnce(project({ my_enrollment: null })).mockResolvedValueOnce(project({ my_enrollment: { id: 'e1', status: 'pending' } }));
+    const title = await ingresar();
+    expect(screen.queryByRole('status', { name: 'Cargando voluntariado' })).toBeNull();
+    expect((await screen.findAllByText('Postulado')).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'Inscribirme' })).toBeNull();
+    expect(title).toBeInTheDocument();
+  });
+
+  test('si no se puede volver a pedir, la página queda como estaba: no se guardó nada, así que no dice nada', async () => {
+    vi.mocked(api.projects.get).mockReset().mockResolvedValueOnce(project({ my_enrollment: null })).mockRejectedValue(new TypeError('Failed to fetch'));
+    const title = await ingresar();
+    await waitFor(() => expect(api.projects.get).toHaveBeenCalledTimes(2));
+    expect(title).toBeInTheDocument();
+    expect(screen.queryByText(/no pudimos/i)).toBeNull();
+  });
 });
 
 describe('ProjectDetails: después de una acción', () => {

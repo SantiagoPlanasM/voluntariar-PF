@@ -91,6 +91,14 @@ export function ProjectDetails() {
     void load(id);
   }, [id]);
 
+  // Quien ingresa desde esta página puede estar ya inscripto: se vuelve a pedir, con la página a la vista.
+  const viewer = useRef(user?.id);
+  useEffect(() => {
+    if (viewer.current === user?.id) return;
+    viewer.current = user?.id;
+    if (id) void load(id, true);
+  }, [user?.id]);
+
   // useLayoutEffect, no useEffect: la precarga se aplica antes de pintar. Con useEffect había un render con el
   // proyecto ya cargado y el formulario todavía en 5 ★ (un parpadeo, y un test que a veces lo leía; §241).
   useLayoutEffect(() => {
@@ -100,9 +108,9 @@ export function ProjectDetails() {
     if (own) { setUserRating(own.rating); setRatingComment(own.comment ?? ''); }
   }, [project, user?.id]);
 
-  /** `refresh`: después de comentar, reseñar o inscribirse. La página queda a la vista mientras llega lo nuevo: con el
-   *  esqueleto se achicaba, y la persona aparecía arriba de todo. */
-  const load = async (pid: string, refresh = false) => {
+  /** `refresh`: con la página a la vista mientras llega lo nuevo (con el esqueleto se achicaba, y la persona aparecía arriba de
+   *  todo). Si falla no lo dice: devuelve `false`. */
+  const load = async (pid: string, refresh = false): Promise<boolean> => {
     const req = latest.start();
     if (!refresh) setLoading(true);
     setLoadError(null);
@@ -111,17 +119,20 @@ export function ProjectDetails() {
         api.projects.get(pid),
         api.follows.projectStatus(pid).catch(() => ({ following: false })),
       ]);
-      if (!latest.isLatest(req)) return;
+      if (!latest.isLatest(req)) return true;
       setProject(projRes.project);
       setIsFollowing(followRes.following);
+      return true;
     }
     catch (e) {
-      if (!latest.isLatest(req)) return;
-      if (refresh) toast(SAVED_NOT_REFRESHED, { kind: 'error' });
-      else setLoadError(describeLoadError(e, 'No encontramos este voluntariado'));
+      if (!latest.isLatest(req)) return true;
+      if (!refresh) setLoadError(describeLoadError(e, 'No encontramos este voluntariado'));
+      return false;
     }
     finally { if (latest.isLatest(req)) setLoading(false); }
   };
+  /** Después de comentar, reseñar o inscribirse. */
+  const refreshSaved = async () => { if (!(await load(id!, true))) toast(SAVED_NOT_REFRESHED, { kind: 'error' }); };
 
   const handleToggleFollow = async () => {
     if (!user) {
@@ -151,7 +162,7 @@ export function ProjectDetails() {
     const p = phone.trim();
     try {
       await api.enrollments.enroll(id!, { ...(p ? { phone: p } : {}), ...(roleId ? { role_id: roleId } : {}) });
-      setEnrollMsg('Inscripción enviada.'); setPhone(''); setRoleId(''); void load(id!, true);
+      setEnrollMsg('Inscripción enviada.'); setPhone(''); setRoleId(''); void refreshSaved();
       return true;
     }
     catch (e: any) { setEnrollMsg(e.message); return false; }
@@ -174,7 +185,7 @@ export function ProjectDetails() {
     const invalid = commentError(c);   // app/volunteering/projectFacts (§299)
     if (invalid) { setCommentErr(invalid); return; }
     setCommenting(true); setCommentErr('');
-    try { await api.projects.comment(id!, c); setComment(''); void load(id!, true); }
+    try { await api.projects.comment(id!, c); setComment(''); void refreshSaved(); }
     catch (e: any) { setCommentErr(e.message); }
     finally { setCommenting(false); }
   };
@@ -191,7 +202,7 @@ export function ProjectDetails() {
       setRatingMsg('¡Calificación guardada con éxito!');
       // No se vacía: al recargar, el formulario muestra lo que guardó el servidor (que ahora es "tu reseña").
       prefillPending.current = true;
-      void load(id, true);
+      void refreshSaved();
     } catch (err: any) {
       setRatingErr(err.message || 'Error al calificar');
     } finally {

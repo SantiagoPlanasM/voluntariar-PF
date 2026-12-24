@@ -9,8 +9,9 @@
 - **Altas:** id con `crypto.randomUUID()`, insertar y releer por id (regla 23).
 - **Respuestas:** pasan por las listas blancas `fmt`/`fmtNgo`/`fmtEmpresa` (regla 8).
 - **Cuerpo:** solo JSON, de hasta 100 KB (**413**); los archivos van por multipart, con su propio límite.
-- **Carácter nulo** (U+0000, `%00`): Postgres no lo acepta. En la dirección o en el JSON de cualquier ruta, y en los campos de `POST /api/posts` → **400** "Hay un carácter que no se puede guardar. Borralo y probá de nuevo." (`middleware/nullChar.js`).
+- **Carácter nulo** (U+0000, `%00`): Postgres no lo acepta. En la dirección o en el JSON de cualquier ruta, y en los campos de `POST /api/posts` → **400** "Hay un carácter que no se puede guardar. Borralo y probá de nuevo." (`middleware/nullChar.js`). Medio emoji (un sustituto UTF-16 suelto) en el JSON, lo mismo.
 - **Textos libres:** `checkText` (`lib/inputs.js`). Si no es texto → 400 "<Campo> tiene que ser un texto"; si se pasa del largo → 400 "<Campo> puede tener hasta N caracteres".
+- **Números:** en el body, un número o un texto de número (`toNumber`, `lib/inputs.js`); otra cosa (`true`, `[5]`, un objeto) → 400 con el texto del campo. Un `limit` o un `offset` que no es un entero válido vale lo de siempre (`clampInt`).
 - **Límites de frecuencia:** en memoria y por proceso (`lib/rateLimit.js`); responden **429** con `Retry-After`. Valen también para pedidos simultáneos: cada intento se cuenta antes de mirar la base y, donde solo cuentan los fallidos, se descuenta si salió bien. Los que son por IP usan `lib/clientIp.js`.
 - **Fotos:** JPEG, PNG o WebP de hasta 8.000.000 bytes, validadas por la cabecera real.
 - **CORS:** solo desde los orígenes de `CORS_ORIGINS` (fuera de producción, cualquiera). El permiso previo (`OPTIONS`) vale 2 horas (`maxAge`): el navegador lo pide una vez por dirección.
@@ -94,7 +95,7 @@
   - `role` es `volunteer` (por defecto), `ngo` o `company`; otro valor → 400 "Rol inválido".
   - `apellido` es opcional (hasta 50, misma regla que el nombre). Si falta, se toma del nombre completo. Solo se guarda en `voluntarios`.
 - Crea `users` y el perfil del rol **en una transacción**.
-- **Respuesta 201:** `{ message, token, user }`.
+- **Respuesta 201:** `{ message, token, user }`. `user` es el mismo que en `GET /me`, acá y en todo lo que devuelve la cuenta (ingreso, Google, `PUT /me`, foto): la app se queda con el último que recibe.
 - **Errores:** 400 validación · 409 "Ya existe una cuenta con ese email" (también si llegan dos a la vez, por el UNIQUE) · 429 pasados 20 registros por IP por hora (cuentan todos los intentos).
 
 ### `POST /login`
@@ -134,7 +135,7 @@
   - **200:** `{ sent: true }`.
   - **Errores:** 429 (más de 3 por hora) · 503 sin Resend · 502 si falla el mail. En los dos últimos casos no queda ningún link.
 - **`POST /delete-account`** (sin sesión): body `{ token }`.
-  - En una transacción borra sus postulaciones, corrige los contadores (seguidores y `cupos_ocupados`, un lugar por cada aprobada) y borra el usuario. El resto cae en cascada, menos sus donaciones, que quedan sin la persona (`user_id` NULL). Bloquea en el mismo orden que una decisión de la ONG (la postulación antes que el voluntariado), también cuando la que se borra es la ONG: si coinciden, una espera a la otra.
+  - En una transacción borra sus postulaciones, corrige los contadores (seguidores y `cupos_ocupados`, un lugar por cada aprobada) y borra el usuario. El resto cae en cascada, menos sus donaciones, que quedan sin la persona (`user_id` NULL). Bloquea en el mismo orden que una decisión de la ONG (la postulación antes que el voluntariado), también cuando la que se borra es la ONG: si coinciden, una espera a la otra. Lo mismo un pago que se acredita o se revierte.
   - Después del COMMIT avisa a quienes contaban con esa cuenta, según lo que quedó en esa transacción (si un aviso falla, la respuesta no cambia):
     - **Una persona:** a la dueña de la ONG, por cada voluntariado `active` donde estaba aprobada (`enrollment_cancelled`, con `data: { project_id }`). No dice quién era. Por una pendiente, nada.
     - **Una ONG:** a las personas aprobadas y pendientes de sus voluntariados `active` (`project_cancelled` con `data: {}`, porque el voluntariado ya no existe) y un mail a las aprobadas, de a uno y sin que la respuesta los espere.
@@ -373,7 +374,7 @@
 - `{ status: 'cancelled' }` → aviso `interview_cancelled`.
 - `{ status: 'done' }` solo si ya pasó; si no, 409 "La entrevista todavía no pasó".
 - Sin `status`, la reprograma con las validaciones del alta → aviso `interview_rescheduled`.
-- Es un compare-and-swap sobre `programada` (409).
+- Si cambió en el medio, 409 "La entrevista cambió mientras la editabas. Actualizá la pantalla."; si la persona se baja o borra su cuenta en ese momento, el mismo 409 que al agendarla.
 - **200:** `{ interview }`.
 
 ### `PATCH /api/enrollments/:id/horas` — ngo dueña o coordinación
@@ -710,6 +711,7 @@ Solo cuentan los activos. Editar voluntariados, KPIs, Mercado Pago, patrocinios 
 6. Aprobado: en una transacción, compare-and-swap `pendiente` → `completada` y `recaudado += monto` → `credited`.
    - Si la donación ya no estaba pendiente y este pago no está registrado (la persona pagó dos veces la misma preferencia): una fila nueva de `donaciones` con `donacion_original_id`, que también suma → `credited_extra`.
    - Si ya estaba registrado, también por otro aviso a la vez (índice único de `external_payment_id`) → `already`.
+   - La transacción empieza por quien donó, la ONG y el voluntariado (`waitForDeletions`), como un borrado: si hay uno en curso lo espera y el pago queda igual, sin lo que se borró.
 7. Después del COMMIT avisa a la ONG (`donation_received`: "Recibiste una donación" o, si otro pago de la misma donación sigue acreditado, "Posible pago doble"). Si Mercado Pago o la base fallan, **lanza**.
 
 ## Cuenta de Mercado Pago de la ONG (`routes/mercadopago.js`)

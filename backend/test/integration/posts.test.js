@@ -166,6 +166,12 @@ describe('Publicaciones (Momentos)', () => {
       assert.ok([null, ''].includes(r.body.post.caption));
     });
 
+    test('los espacios de los costados se recortan', async () => {
+      const r = await createPost(maria, { project_id: ' proj-1 ', caption: '  Gran día  ' });
+      assert.equal(r.status, 201, JSON.stringify(r.body));
+      assert.deepEqual([r.body.post.project.id, r.body.post.caption], ['proj-1', 'Gran día']);
+    });
+
     test('la ONG dueña del proyecto también puede publicar (con su rol en el autor)', async () => {
       const r = await createPost(ngo1, { project_id: 'proj-1', caption: 'Foto oficial' });
       assert.equal(r.status, 201, JSON.stringify(r.body));

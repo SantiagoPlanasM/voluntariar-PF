@@ -12,6 +12,7 @@ const { isUniqueViolation } = require('../lib/dbErrors');
 const { ngoAccess } = require('../lib/ngoAccess');
 const { validateEmail, tooMany } = require('../lib/authCommon');
 const { createLimiter, take } = require('../lib/rateLimit');
+const { fromTable } = require('../lib/inputs');
 const { pendingEnrollmentsOf } = require('./ngos');
 const { notify: createNotification } = require('../lib/notify');
 
@@ -69,7 +70,7 @@ router.post('/miembros', requireAuth, requireRole('ngo'), async (req, res) => {
   try {
     const { email, role } = req.body || {};
     if (validateEmail(email)) return res.status(400).json({ error: 'Email inválido' });
-    const rol = ROLE_TO_DB[role];
+    const rol = fromTable(ROLE_TO_DB, role);
     if (!rol) return res.status(400).json({ error: INVALID_ROLE });
     const { wait } = take([INVITES_PER_ACCOUNT, req.user.id]);
     if (wait) return tooMany(res, wait, TOO_MANY_INVITES);
@@ -100,7 +101,7 @@ router.post('/miembros', requireAuth, requireRole('ngo'), async (req, res) => {
 // ── Dueño: PATCH /api/equipo/miembros/:id { role } ───────────────────────────
 router.patch('/miembros/:id', requireAuth, requireRole('ngo'), async (req, res) => {
   try {
-    const rol = ROLE_TO_DB[req.body?.role];
+    const rol = fromTable(ROLE_TO_DB, req.body?.role);
     if (!rol) return res.status(400).json({ error: INVALID_ROLE });
     const ngo = await ownNgo(req.user.id);
     const [changed] = await db.all(
