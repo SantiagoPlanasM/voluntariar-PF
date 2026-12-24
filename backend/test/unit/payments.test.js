@@ -15,7 +15,7 @@ const { test, describe, beforeEach, afterEach, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 
-const ENV_KEYS = ['MP_ACCESS_TOKEN', 'MP_WEBHOOK_SECRET'];
+const ENV_KEYS = ['MP_ACCESS_TOKEN', 'MP_WEBHOOK_SECRET', 'MP_TOKEN_KEY'];
 const fresh = () => {
   delete require.cache[require.resolve('../../src/lib/payments')];
   return require('../../src/lib/payments');
@@ -304,6 +304,8 @@ describe('createPreference() / getPayment() / configuración', () => {
   });
 
   describe('describePaymentsConfig() (línea del log de arranque)', () => {
+    beforeEach(() => { process.env.MP_TOKEN_KEY = crypto.randomBytes(32).toString('base64'); });
+
     test('nunca muestra el token ni el secreto; con TEST- dice que usa el checkout de sandbox', () => {
       process.env.MP_WEBHOOK_SECRET = 'SECRETO_RECONOCIBLE';
       const d = fresh().describePaymentsConfig();
@@ -318,10 +320,20 @@ describe('createPreference() / getPayment() / configuración', () => {
       const d = fresh().describePaymentsConfig();
       assert.equal(d, 'Mercado Pago');
     });
-    test('sin token: avisa que no se pueden recibir donaciones; sin secreto, que no se aceptan avisos', () => {
+    // Se cobra con la cuenta de cada ONG, y sus tokens se guardan cifrados: lo indispensable es esa clave (§215).
+    test('sin MP_TOKEN_KEY, o con una que no es de 32 bytes, avisa que no se pueden recibir donaciones aunque haya token', () => {
+      process.env.MP_ACCESS_TOKEN = 'APP_USR-123';
+      for (const key of [undefined, '', 'corta']) {
+        if (key === undefined) delete process.env.MP_TOKEN_KEY; else process.env.MP_TOKEN_KEY = key;
+        assert.match(fresh().describePaymentsConfig(), /sin configurar.*MP_TOKEN_KEY.*no se pueden recibir donaciones/, String(key));
+      }
+    });
+    test('sin MP_ACCESS_TOKEN se puede donar igual: no dice "sin configurar"', () => {
       delete process.env.MP_ACCESS_TOKEN;
-      assert.match(fresh().describePaymentsConfig(), /sin configurar/i);
-      process.env.MP_ACCESS_TOKEN = 'TEST-x';
+      process.env.MP_WEBHOOK_SECRET = 's';
+      assert.equal(fresh().describePaymentsConfig(), 'Mercado Pago');
+    });
+    test('sin secreto, avisa que no se aceptan avisos de pago', () => {
       assert.match(fresh().describePaymentsConfig(), /MP_WEBHOOK_SECRET/);
     });
   });

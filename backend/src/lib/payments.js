@@ -4,8 +4,10 @@
 // mismo criterio que lib/storage.js y lib/email.js (decisión P2 del usuario, PLAN_FALTANTE.md).
 //
 // Configuración (variables de entorno, leídas en cada llamada):
-//   MP_ACCESS_TOKEN    — access token de la aplicación. NUNCA se loguea. OJO (verificado en prod, §173): en el panel
-//                        actual las credenciales de PRUEBA también empiezan con "APP_USR-"; "TEST-" es el formato viejo.
+//   MP_ACCESS_TOKEN    — access token de la aplicación. Solo para consultar los pagos de donaciones cobradas con la cuenta
+//                        de la aplicación (antes de §217): las nuevas usan el de cada ONG. NUNCA se loguea. OJO (verificado
+//                        en prod, §173): en el panel actual las credenciales de PRUEBA también empiezan con "APP_USR-";
+//                        "TEST-" es el formato viejo.
 //   MP_WEBHOOK_SECRET  — clave secreta de los webhooks de la aplicación (Tus integraciones → Webhooks). Sin ella no se
 //                        acepta ningún aviso.
 //   MP_CLIENT_ID, MP_CLIENT_SECRET, MP_OAUTH_REDIRECT_URI — Marketplace (§215): la ONG vincula su cuenta de vendedor
@@ -22,6 +24,7 @@
 // desestructurado), para que los tests puedan reemplazarlas sin tocar Mercado Pago.
 
 const crypto = require('node:crypto');
+const { isTokenKeyConfigured } = require('./tokenCrypto');
 
 const API = 'https://api.mercadopago.com';
 const TIMEOUT_MS = 20000;
@@ -249,10 +252,13 @@ function verifyWebhookSignature({ xSignature, xRequestId, dataId, secret = getCo
   return safeEqual(expected, v1);
 }
 
-/** Una línea para el log de arranque. Nunca incluye el token ni el secreto. */
+/**
+ * Una línea para el log de arranque. Nunca incluye el token ni el secreto. Se cobra con la cuenta de cada ONG, así que lo
+ * indispensable es la clave que cifra sus tokens; MP_ACCESS_TOKEN solo sirve para consultar pagos viejos.
+ */
 function describePaymentsConfig() {
   const { accessToken, webhookSecret } = getConfig();
-  if (!accessToken) return 'sin configurar (falta MP_ACCESS_TOKEN): no se pueden recibir donaciones';
+  if (!isTokenKeyConfigured()) return 'sin configurar (falta MP_TOKEN_KEY, 32 bytes en base64): no se pueden recibir donaciones';
   // Con APP_USR- no se puede saber desde acá si son credenciales de prueba o de producción (§173): no se afirma ninguna.
   const mode = isTestToken(accessToken) ? 'Mercado Pago (token TEST-: checkout de sandbox)' : 'Mercado Pago';
   return webhookSecret ? mode : `${mode}, sin MP_WEBHOOK_SECRET: no se aceptan avisos de pago`;
