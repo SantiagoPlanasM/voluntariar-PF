@@ -1,14 +1,16 @@
 // Las pantallas se bajan al abrirlas. Criterio de aceptación:
 //  - mientras llega una, queda la anterior; al entrar directo, el esqueleto adentro del armazón;
 //  - si no llega porque hubo un deploy, la pestaña se recarga sola, una vez por versión; nunca en bucle;
-//  - si no llega por otra cosa (sin conexión), el error con "Reintentar", sin perder el armazón ni recargar sin que se lo pidan.
+//  - si no llega por otra cosa (sin conexión), el error con "Reintentar", sin perder el armazón ni recargar sin que se lo pidan. Volver a
+//    tocarla en el menú es pedirlo: el router guarda el archivo que falló y solo no lo busca de nuevo.
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { ReactElement } from 'react';
 import { act, fireEvent, render, screen as ui, waitFor } from '@testing-library/react';
 import { createMemoryRouter, Link, Outlet, RouterProvider } from 'react-router';
 import { screen } from './lazyScreen';
 
-const MISSING = new TypeError('Failed to fetch dynamically imported module');
+/** Uno por vez, como en la app: cada recarga empieza sin saber de los errores de antes. */
+const missing = () => new TypeError('Failed to fetch dynamically imported module');
 const index = (entry: string) => `<!doctype html><html><head><script type="module" crossorigin src="${entry}"></script></head><body></body></html>`;
 const OLD = '/assets/index-vieja.js';
 const NEW = '/assets/index-nueva.js';
@@ -75,7 +77,7 @@ describe('después de un deploy el archivo ya no está', () => {
   beforeEach(() => publish(NEW));
 
   test('la pestaña se recarga en la pantalla que se tocó, sin mostrar un error', async () => {
-    const { router } = open(() => Promise.reject(MISSING));
+    const { router } = open(() => Promise.reject(missing()));
     go('Panel');
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
     expect(router.state.location.pathname).toBe('/panel');
@@ -86,12 +88,12 @@ describe('después de un deploy el archivo ya no está', () => {
   });
 
   test('si después de recargar sigue sin estar, no se recarga de nuevo: el error con "Reintentar"', async () => {
-    const first = open(() => Promise.reject(MISSING), { at: '/panel' });
+    const first = open(() => Promise.reject(missing()), { at: '/panel' });
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
     first.unmount();
 
     // La recarga volvió con la versión vieja (una caché en el medio). `sessionStorage` sobrevive a la recarga.
-    open(() => Promise.reject(MISSING), { at: '/panel' });
+    open(() => Promise.reject(missing()), { at: '/panel' });
     expect(await error()).toHaveTextContent('No pudimos abrir esta pantalla');
     framed();
     expect(reload).toHaveBeenCalledTimes(1);
@@ -100,7 +102,7 @@ describe('después de un deploy el archivo ya no está', () => {
   test('una vez por versión, aunque se alternen; con otro deploy, otra vez', async () => {
     const visit = async (entry: string, reloads: number) => {
       publish(entry);
-      const { unmount } = open(() => Promise.reject(MISSING), { at: '/panel' });
+      const { unmount } = open(() => Promise.reject(missing()), { at: '/panel' });
       await waitFor(() => expect(site).toHaveBeenCalled());
       await act(async () => {});
       expect(reload).toHaveBeenCalledTimes(reloads);
@@ -115,7 +117,7 @@ describe('después de un deploy el archivo ya no está', () => {
 
   test('si el navegador no deja anotar que ya se recargó, no se recarga sola', async () => {
     vi.stubGlobal('sessionStorage', { getItem: () => { throw new Error('bloqueado'); } });
-    open(() => Promise.reject(MISSING), { at: '/panel' });
+    open(() => Promise.reject(missing()), { at: '/panel' });
     expect(await error()).toBeInTheDocument();
     expect(reload).not.toHaveBeenCalled();
   });
@@ -124,7 +126,7 @@ describe('después de un deploy el archivo ya no está', () => {
 describe('no llega por otro motivo', () => {
   test('sin conexión: el error, y "Reintentar" recarga recién cuando el sitio contesta', async () => {
     publish(null);
-    open(() => Promise.reject(MISSING));
+    open(() => Promise.reject(missing()));
     go('Panel');
     expect(await error()).toHaveTextContent('Revisá tu conexión');
     framed();
@@ -140,13 +142,13 @@ describe('no llega por otro motivo', () => {
   });
 
   test('con la versión publicada: el error, sin recargar', async () => {
-    open(() => Promise.reject(MISSING), { at: '/panel' });
+    open(() => Promise.reject(missing()), { at: '/panel' });
     expect(await error()).toBeInTheDocument();
     expect(reload).not.toHaveBeenCalled();
   });
 
   test('de una pantalla que no abre a otra que tampoco: cada una se mira por separado', async () => {
-    open(() => Promise.reject(MISSING), { at: '/panel', other: () => Promise.reject(new TypeError('otra')) });
+    open(() => Promise.reject(missing()), { at: '/panel', other: () => Promise.reject(new TypeError('otra')) });
     await error();
     publish(NEW);
     go('Otra');
@@ -154,8 +156,29 @@ describe('no llega por otro motivo', () => {
     expect(ui.queryByRole('alert')).not.toBeInTheDocument();
   });
 
+  test('se vuelve a tocar en el menú: con conexión, se recarga ahí; sin conexión, el error de nuevo', async () => {
+    publish(null);
+    const { router } = open(() => Promise.reject(missing()), { other: async () => <h1>La otra</h1> });
+    go('Panel');
+    await error();
+    const again = async () => {
+      go('Otra');
+      await ui.findByRole('heading', { name: 'La otra' });
+      go('Panel');
+    };
+    await again();
+    expect(await error()).toHaveTextContent('Revisá tu conexión');
+    expect(reload).not.toHaveBeenCalled();
+
+    publish(OLD);
+    await again();
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(router.state.location.pathname).toBe('/panel');
+    expect(ui.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   test('y de ahí a una que sí', async () => {
-    open(() => Promise.reject(MISSING), { at: '/panel', other: async () => <h1>La otra</h1> });
+    open(() => Promise.reject(missing()), { at: '/panel', other: async () => <h1>La otra</h1> });
     await error();
     go('Otra');
     expect(await ui.findByRole('heading', { name: 'La otra' })).toBeInTheDocument();

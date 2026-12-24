@@ -16,7 +16,7 @@ vi.mock('react-router', async () => {
 });
 
 vi.mock('../../lib/AuthContext', () => ({
-  useAuth: () => ({ user: { id: 'u1', name: 'Test', email: 't@example.com', role: 'ngo' }, logout: vi.fn() }),
+  useAuth: () => ({ user: { id: 'u1', name: 'Test', email: 't@example.com', role: 'ngo' }, logout: vi.fn(), openAuthModal: vi.fn() }),
 }));
 
 vi.mock('../../lib/api', async () => {

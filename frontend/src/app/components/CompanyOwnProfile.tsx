@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Menu, Pencil, Plus, Sprout, Send, Trash2 } from 'lucide-react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { api, Empresa, Patrocinio, Project } from '../../lib/api';
-import { useAuth } from '../../lib/AuthContext';
 import { formatMoney, userMessage } from '../../lib/format';
+import { useExpiredSession } from '../../lib/useExpiredSession';
 import {
   POINT_TYPE_LABEL, PointFormValue, SPONSORSHIP_BADGE, SPONSORSHIP_LABEL, editPointForm, formFields, newPointForm,
 } from '../../lib/sponsorship';
@@ -28,14 +28,14 @@ const MAX_POINTS = 20;
 const CATEGORIES = ['Medio Ambiente','Educación','Salud','Animales','Alimentación','Tecnología','Arte y Cultura','Deportes'];
 
 export function CompanyOwnProfile() {
-  const { logout } = useAuth();
-  const navigate    = useNavigate();
   const confirm     = useConfirm();
   const [empresa, setEmpresa] = useState<Empresa | null>(null);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving]   = useState(false);
   const [saveErr, setSaveErr] = useState('');
+  const [loadError, setLoadError] = useState('');
+  const expired = useExpiredSession();
   const [form, setForm] = useState({ name: '', description: '', mission: '', location: '', industry: '', category: '' });
 
   const [patrocinios, setPatrocinios] = useState<Patrocinio[]>([]);
@@ -138,7 +138,7 @@ export function CompanyOwnProfile() {
   };
 
   const load = async () => {
-    setLoading(true);
+    setLoading(true); setLoadError('');
     try {
       const { empresa: e } = await api.empresas.me();
       setEmpresa(e);
@@ -146,8 +146,10 @@ export function CompanyOwnProfile() {
         name: e.name, description: e.description || '', mission: e.mission || '',
         location: e.location || '', industry: e.industry || '', category: e.category || '',
       });
-    } catch { navigate('/'); }
-    finally { setLoading(false); }
+    } catch (e) {
+      // A la portada solo con la sesión vencida: con cualquier otro error, volvería acá y así sin parar.
+      if (!expired(e)) setLoadError(userMessage(e, 'No pudimos cargar tu perfil. Revisá tu conexión.'));
+    } finally { setLoading(false); }
   };
 
   const handleSave = async () => {
@@ -167,6 +169,7 @@ export function CompanyOwnProfile() {
       </div>
     </div>
   );
+  if (loadError) return <div className="w-full max-w-[640px] mx-auto p-4 md:pt-8"><InlineError message={loadError} onRetry={() => void load()} /></div>;
   if (!empresa) return null;
 
   const inp = PROFILE_FIELD;

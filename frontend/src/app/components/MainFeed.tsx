@@ -144,7 +144,9 @@ export function MainFeed() {
     return [...a, ...b].sort((x, y) => (Number.isNaN(y.at) ? 0 : y.at) - (Number.isNaN(x.at) ? 0 : x.at));
   }, [followingProjects, posts]);
 
-  const nothingFollowed = !loadingFollowing && !feedError && followingProjects.length === 0;
+  // Si la sesión había vencido, se cierra con la pantalla ya a la vista: sus errores se van con ella, porque no hay qué reintentar.
+  const shownFeedError = isVolunteer ? feedError : '';
+  const nothingFollowed = !loadingFollowing && !shownFeedError && followingProjects.length === 0;
   const firstName = user?.name?.split(' ')[0] || 'Voluntario';
 
   return (
@@ -206,8 +208,8 @@ export function MainFeed() {
                 </div>
               ))}
             </div>
-          ) : feedError ? (
-            <InlineError message={feedError} onRetry={loadFollowingFeed} />
+          ) : shownFeedError ? (
+            <InlineError message={shownFeedError} onRetry={loadFollowingFeed} />
           ) : (
             <>
               {items.map(it => it.kind === 'project'
@@ -231,7 +233,7 @@ export function MainFeed() {
             followingNgoIds={followingNgoIds}
             onFollowNgo={handleFollowSuggestedNgo}
             urgentProjects={urgentProjects}
-            suggestionsError={suggestionsError}
+            suggestionsError={isVolunteer ? suggestionsError : ''}
             onRetrySuggestions={retrySidebar}
             followError={followError}
             sendingNgoIds={sendingNgoIds}

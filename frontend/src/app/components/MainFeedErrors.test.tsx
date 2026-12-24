@@ -7,10 +7,11 @@ import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 
-vi.mock('../../lib/AuthContext', () => {
-  const auth = { user: { id: 'u-me', name: 'María', email: 'm@x.com', role: 'volunteer' }, logout: vi.fn() };
-  return { useAuth: () => auth };
+const { auth, MARIA } = vi.hoisted(() => {
+  const MARIA = { id: 'u-me', name: 'María', email: 'm@x.com', role: 'volunteer' };
+  return { MARIA, auth: { user: MARIA as typeof MARIA | null, logout: vi.fn() } };
 });
+vi.mock('../../lib/AuthContext', () => ({ useAuth: () => auth }));
 vi.mock('./FeedPostCard', () => ({ FeedPostCard: ({ project }: { project: { title: string } }) => <p>{project.title}</p> }));
 vi.mock('../../lib/api', async () => {
   const actual = await vi.importActual<typeof import('../../lib/api')>('../../lib/api');
@@ -46,6 +47,7 @@ const suggestionsBox = () => screen.getByRole('region', { name: 'ONGs para segui
 const EMPTY = /Empezá por una causa/;
 
 beforeEach(() => {
+  auth.user = MARIA;
   m.feed.mockReset().mockResolvedValue({ projects: [post] } as never);
   m.myNgos.mockReset().mockResolvedValue({ ngos: [azul] });
   m.ngos.mockReset().mockResolvedValue({ ngos: [verde, azul] } as never);
@@ -71,6 +73,21 @@ describe('Inicio: errores de carga (REVISION S1)', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('No pudimos cargar tu feed. Revisá tu conexión.');
     expect(alert).not.toHaveTextContent('Failed to fetch');
+  });
+
+  // La app arranca con la sesión guardada y la cierra cuando la API contesta que venció: los errores de esos pedidos quedaban a la
+  // vista, con un "Reintentar" que no pedía nada.
+  test('si la sesión había vencido, no quedan los errores de la sesión que se cerró', async () => {
+    const vencida = new ApiError('Token inválido o expirado', 401);
+    m.feed.mockReset().mockRejectedValue(vencida);
+    m.myNgos.mockReset().mockRejectedValue(vencida);
+    const { rerender } = mount();
+    expect(await screen.findAllByRole('alert')).toHaveLength(2);
+    auth.user = null;
+    rerender(<MemoryRouter><MainFeed /></MemoryRouter>);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument();
+    expect(screen.getByText(EMPTY)).toBeInTheDocument();
   });
 
   test('feed vacío de verdad: sigue el estado vacío, sin error', async () => {

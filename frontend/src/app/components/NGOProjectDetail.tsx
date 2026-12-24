@@ -1,5 +1,5 @@
 import { useParams, useNavigate, useLocation, Link } from 'react-router';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { ArrowLeft, Check, FileText, MessageCircle, Pencil, X } from 'lucide-react';
 import { api, ApiError, Project, EnrollmentWithVolunteer } from '../../lib/api';
 import { OWN_APPLICATION } from '../../lib/applications';
@@ -89,10 +89,12 @@ export function NGOProjectDetail({ team = false }: { team?: boolean } = {}) {
     if (markedLoaded) document.getElementById(`postulacion-${marked}`)?.scrollIntoView({ block: 'center' });
   }, [markedLoaded, marked]);
 
+  const inFlight = useRef(0);
   /** `quiet`: con la pantalla a la vista, después de una decisión o cuando llega un aviso (con el esqueleto se achicaba, y la
    *  ONG aparecía arriba de todo). Si falla no lo dice: devuelve `false`. */
   const load = async (quiet = false): Promise<boolean> => {
     const req = latest.start();
+    inFlight.current += 1;
     if (!quiet) { setLoading(true); setLoadError(null); }
     try {
       const [{ project: p }, { enrollments: e }] = await Promise.all([
@@ -106,9 +108,14 @@ export function NGOProjectDetail({ team = false }: { team?: boolean } = {}) {
       if (!latest.isLatest(req)) return true;
       if (!quiet) setLoadError(describeLoadError(e, 'No encontramos este voluntariado'));
       return false;
-    } finally { if (latest.isLatest(req)) setLoading(false); }
+    } finally {
+      inFlight.current -= 1;
+      if (latest.isLatest(req)) setLoading(false);
+    }
   };
   useLiveRefresh(!loading, () => void load(true));
+  /** Lo que se guarda se muestra en el momento. Si venía en camino un pedido, trae lo de antes: se lo cambia por otro. */
+  const replaceInFlight = () => { if (inFlight.current > 0) void load(true); };
 
   const handle = async (id: string, status: 'approved' | 'rejected') => {
     if (status === 'rejected' && !(await confirm(rejectQuestion(enrollments.find(e => e.id === id)!.volunteer_name, project!.title)))) return;
@@ -131,6 +138,7 @@ export function NGOProjectDetail({ team = false }: { team?: boolean } = {}) {
       const { project: p } = await api.projects.update(projectId!, { status });
       setProject(prev => (prev ? { ...prev, status: p.status } : prev));
       if (p.status === 'cancelled') setEnrollments(prev => prev.map(withoutInterview));
+      replaceInFlight();
     } catch (e) {
       setStatusError(userMessage(e, 'No pudimos guardar el cambio. Revisá tu conexión y probá de nuevo.'));
     } finally {
@@ -149,6 +157,7 @@ export function NGOProjectDetail({ team = false }: { team?: boolean } = {}) {
     try {
       await api.enrollments.logHours(id, val);
       setEnrollments(prev => prev.map(e => e.id === id ? { ...e, hours_logged: val } : e));
+      replaceInFlight();
       // Lo que se haya escrito mientras se guardaba queda.
       setHoursDraft(({ [id]: draft, ...rest }) => (Number.parseFloat(draft) === val ? rest : { ...rest, [id]: draft }));
       toast(`Guardaste ${formatNumber(val)} ${val === 1 ? 'hora' : 'horas'} de ${name}`);
@@ -314,7 +323,7 @@ export function NGOProjectDetail({ team = false }: { team?: boolean } = {}) {
                   )}
                   {!e.is_mine && (
                     <InterviewPanel enrollment={e} startOpen={e.id === marked} projectCancelled={cancelled}
-                      onChange={iv => setEnrollments(prev => prev.map(x => (x.id === e.id ? { ...x, interview: iv } : x)))} />
+                      onChange={iv => { setEnrollments(prev => prev.map(x => (x.id === e.id ? { ...x, interview: iv } : x))); replaceInFlight(); }} />
                   )}
                   {!e.is_mine && e.status === 'approved' && (
                     <div className="flex items-center gap-2 mt-3 ml-13">
