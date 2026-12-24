@@ -325,9 +325,9 @@ La API corre `npm run db:migrate && npm start` al arrancar.
 | `EMAIL_REDIRECT_TO` | opcional | Modo prueba: manda todos los emails a esa casilla |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | vacías (no se suben fotos ni CV: 503) | Las tres, de la cuenta de Cloudinary |
 | `CLOUDINARY_FOLDER` | opcional | Carpeta base; cada tipo va a su subcarpeta (perfiles, momentos, voluntariados, cv, validaciones) |
-| `MP_ACCESS_TOKEN` | vacía (no se puede donar) | Token de la aplicación de Mercado Pago |
+| `MP_ACCESS_TOKEN` | opcional | Token de la aplicación de Mercado Pago. Solo consulta los pagos de donaciones viejas: las nuevas usan el de cada ONG |
 | `MP_WEBHOOK_SECRET` | opcional | Clave para validar la firma de los avisos |
-| `MP_TOKEN_KEY` | opcional | Clave (32 bytes en base64) para cifrar los tokens de las ONG. **Tiene que ser la misma en Render y en el `.env` local** |
+| `MP_TOKEN_KEY` | vacía (no se puede donar ni vincular la cuenta de una ONG: 503) | Clave (32 bytes en base64) que cifra los tokens de las ONG. **Tiene que ser la misma en Render y en el `.env` local** |
 | `MP_CLIENT_ID`, `MP_CLIENT_SECRET`, `MP_OAUTH_REDIRECT_URI` | opcionales | OAuth para que cada ONG vincule su cuenta (hecho, sin probar en vivo) |
 | `GOOGLE_CLIENT_ID` | opcional (sin él, no hay login con Google) | ID de cliente de OAuth de Google (no es secreto; el mismo que `VITE_GOOGLE_CLIENT_ID`) |
 | `ADMIN_EMAILS` | opcional (sin ella, no hay admin) | Mails que deciden la validación de las ONG, separados por coma. Solo cuentan si entraron con Google |
@@ -403,8 +403,9 @@ al backend. Las principales:
 | Contraseña | De 8 caracteres a 72 bytes (límite de bcrypt), con una mayúscula y un número |
 | Nombre y apellido | Solo letras y espacios, al menos 2 caracteres |
 | Monto de una donación | Pesos enteros, de $100 a $500.000 |
-| Fotos y CV | El tipo se lee de los primeros bytes (JPEG, PNG o WebP; PDF), no del que declara el navegador; hasta 8.000.000 bytes |
-| Cupos, horas, reseñas | Enteros estrictos (`"3.7"` o `"1e21"` se rechazan) |
+| Fotos y PDF | El tipo se lee de los primeros bytes (JPEG, PNG o WebP; PDF), no del que declara el navegador. Hasta 8.000.000 bytes por foto y 5 MB por PDF (el CV y los de la validación) |
+| Cupos, horas por semana, reseñas | Enteros estrictos (`"3.7"` o `"1e21"` se rechazan) |
+| Horas que certifica la ONG | De 0 a 10.000, con decimales |
 | Comentarios y publicaciones | Palabras no permitidas, por palabra completa y sin distinguir acentos |
 | Rol, estados, montos | También con `CHECK` en la base |
 

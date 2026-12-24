@@ -6,13 +6,20 @@
 //     terminar. Nunca toca la base de desarrollo.
 //   - DATABASE_URL se vacía a propósito: un test jamás debe poder apuntar a producción. Vacía y no borrada: si falta,
 //     dotenv la vuelve a cargar de tu .env.
+//   - Lo mismo con las claves de los servicios: quedan vacías, así un test corre igual en tu PC que en el CI y ninguno
+//     llega a Cloudinary, Resend ni Mercado Pago con las tuyas.
 //   - La conexión sale de TEST_PG_HOST / TEST_PG_PORT / TEST_PG_DB / TEST_PG_USER / TEST_PG_PASSWORD (por defecto:
 //     localhost, 5432, voluntariar_test, postgres, ''), no de las DB_* de desarrollo.
 
+const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { Client } = require('pg');
 const { connectionMessage } = require('../../src/lib/dbErrors');
+
+// Al cargar este archivo, antes que dotenv: no pisa lo que ya está definido. La lista sale de .env.example.
+const envExample = fs.readFileSync(path.join(__dirname, '../../.env.example'), 'utf8');
+for (const [, name] of envExample.matchAll(/^#? ?([A-Z][A-Z0-9_]*)=/gm)) process.env[name] ??= '';
 
 const pgConfig = () => ({
   host:     process.env.TEST_PG_HOST     || 'localhost',
@@ -85,7 +92,6 @@ async function setupTestServer({ seed = false } = {}) {
   process.env.NODE_ENV      = 'test';
   process.env.CORS_ORIGINS  = 'http://localhost:5173';
   process.env.RESEND_API_KEY = ''; // sin key en tests — sendEmail() debe omitir sin romper nada
-  process.env.VAPID_PUBLIC_KEY = ''; process.env.VAPID_PRIVATE_KEY = ''; // sin push aunque tu .env tenga las claves (§365)
 
   const scriptsDir = path.join(__dirname, '../../scripts');
   const env = { ...process.env };

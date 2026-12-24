@@ -1,8 +1,8 @@
 # PLAN_EQUIPOS.md — Equipo de la ONG con cuentas reales y empleados de empresa con cupos reservados
 
-> **Estado (4/11):** pasos 1 y 2 hechos y en producción (§293–§296: equipo de la ONG con coordinador y comunicador). Pasos
-> 3 y 4 (empresa con cupos reservados), después del 5/11: tocan la regla de cupos, probada contra la concurrencia, y no
-> conviene cambiarla justo antes de la defensa. En el IPI va como trabajo futuro. Pedido del usuario el 2026-10-29.
+> **Estado:** pasos 1, 2 y 3 hechos y en producción (§293–§296, el equipo de la ONG; §355, los empleados de la empresa).
+> Falta el 4, los cupos reservados: toca la regla de cupos, probada contra la concurrencia. En el IPI va como trabajo
+> futuro. Se invita solo a quien ya tiene cuenta: el email para registrarse no se hizo. Pedido del usuario el 2026-10-29.
 > Las secciones de abajo son el plan original: las de la ONG quedan como antecedente.
 
 ## 1. Equipo de la ONG con cuentas reales

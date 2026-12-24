@@ -857,7 +857,7 @@ async function migrate() {
       respuesta: 'Andá a tu perfil y tocá "Editar perfil" para cambiar tu foto, tu nombre, "Sobre mí", tu ubicación y tus habilidades.',
       keywords: 'perfil,editar,modificar,foto,datos', orden: 3 },
     { categoria: 'ngo', pregunta: '¿Cómo creo un nuevo voluntariado?',
-      respuesta: 'Desde el panel de tu ONG, tocá "Crear voluntariado" (en el celular, "Crear") y completá los tres pasos: Básico, Detalles y Extras.',
+      respuesta: 'Desde el panel de tu ONG, tocá "Crear voluntariado" (en el celular, "Crear") y completá los pasos: Lo básico, Cuándo y dónde, Personas, Dinero y Revisar. El de Dinero es opcional.',
       keywords: 'crear,creo,publicar,armar,cargar,proyecto', orden: 1 },
     { categoria: 'ngo', pregunta: '¿Cómo apruebo o rechazo inscripciones?',
       respuesta: 'En el detalle de cada proyecto vas a ver la lista de inscriptos pendientes, con botones para aprobar o rechazar cada uno.',

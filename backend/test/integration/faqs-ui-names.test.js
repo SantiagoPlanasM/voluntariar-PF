@@ -9,6 +9,7 @@
 // con las respuestas viejas las actualiza, sin tocar lo demás de la fila (por ejemplo, una FAQ desactivada sigue así).
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { setupTestServer } = require('./helpers');
@@ -18,7 +19,7 @@ const OLD = {
   '¿Cómo edito mi perfil?': 'Andá a tu perfil y tocá el ícono de lápiz para editar tu foto, descripción, ubicación y habilidades.',
   '¿Cómo creo un nuevo voluntariado?': 'Desde el panel de tu ONG, tocá "Nuevo Voluntariado" y completá el formulario con título, descripción, cupos y categoría.',
 };
-const STALE = [/Mi Participación/, /lápiz/, /"Nuevo Voluntariado"/];
+const STALE = [/Mi Participación/, /lápiz/, /"Nuevo Voluntariado"/, /tres pasos/];
 const CURRENT = {
   '¿Cómo cancelo mi inscripción?': /"Mis voluntariados".*"Cancelar postulación".*"Darme de baja"/,   // pendiente y aceptada
   '¿Cómo edito mi perfil?': /"Editar perfil"/,
@@ -52,6 +53,19 @@ describe('FAQs: las respuestas nombran la interfaz actual (D24)', () => {
       for (const re of STALE) assert.doesNotMatch(respuesta, re, `"${pregunta}" todavía dice ${re}`);
     }
     for (const [pregunta, re] of Object.entries(CURRENT)) assert.match(faqs.get(pregunta).respuesta, re, pregunta);
+  });
+
+  test('la de crear un voluntariado nombra los pasos del formulario, todos y en su orden', async () => {
+    // Arrange: los títulos salen del formulario, así que un paso nuevo o renombrado obliga a corregir la respuesta
+    const form = fs.readFileSync(path.join(__dirname, '../../../frontend/src/app/volunteering/projectForm.ts'), 'utf8');
+    const titles = [.../STEP_TITLES = \[(.+?)\]/.exec(form)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+    const list = `${titles.slice(0, -1).join(', ')} y ${titles.at(-1)}`;
+
+    // Act
+    const { respuesta } = (await answers()).get('¿Cómo creo un nuevo voluntariado?');
+
+    // Assert
+    assert.ok(titles.length > 1 && respuesta.includes(list), `falta "${list}" en: ${respuesta}`);
   });
 
   test('migrar una base que tiene las respuestas viejas las actualiza y no reactiva una FAQ desactivada', async () => {
