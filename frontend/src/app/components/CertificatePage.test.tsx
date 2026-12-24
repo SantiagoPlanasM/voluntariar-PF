@@ -105,6 +105,17 @@ describe('Certificado de participación', () => {
     }
   });
 
+  test('si no se pudo cargar: el motivo y "Reintentar", que lo trae', async () => {
+    vi.mocked(api.enrollments.my).mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValue({ enrollments: [item()] });
+    render(<MemoryRouter initialEntries={['/certificado/enr-1']}><Routes>
+      <Route path="/certificado/:enrollmentId" element={<CertificatePage />} />
+    </Routes></MemoryRouter>);
+    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos cargar el certificado. Revisá tu conexión.');
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+    expect(await screen.findByRole('article', { name: 'Certificado de participación' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   test('sin sesión: pide iniciar sesión', async () => {
     auth.user = null;
     mount([item()]);

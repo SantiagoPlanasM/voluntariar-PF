@@ -6,7 +6,7 @@
 // El menú "···" de cada fila deja cancelar una postulación pendiente, o darse de baja de un voluntariado activo en el que ya
 // te aceptaron. Las dos piden confirmación en un diálogo propio.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { CalendarClock, Check, Clock, MoreHorizontal } from 'lucide-react';
 import { api, EnrollmentWithProject, Project } from '../../lib/api';
 import { useAuth } from '../../lib/AuthContext';
@@ -98,11 +98,13 @@ export function MyParticipation() {
   const [followed, setFollowed] = useState<Project[]>([]);
   const [loading, setLoading]   = useState(true);
   const [error, setError]       = useState('');
+  // ?ver=postulaciones (los avisos y el mail de una entrevista): empezar por ahí.
+  const asked = useSearchParams()[0].get('ver') === 'postulaciones';
   const [tab, setTab]           = useState<TabKey>('applications');
   const [menuFor, setMenuFor]   = useState<string | null>(null);
   const menu = useMenu(menuFor !== null, () => setMenuFor(null));
   const [reviewTarget, setReviewTarget] = useState<{ id: string; title: string } | null>(null);
-  const tabChosen = useRef(false);
+  const tabChosen = useRef(asked);
 
   const load = () => {
     setLoading(true);

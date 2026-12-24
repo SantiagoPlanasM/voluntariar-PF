@@ -53,7 +53,7 @@ export function CompanyOwnProfile() {
   const [pointForm, setPointForm] = useState<PointFormValue | null>(null);
   const nextPointKey = useRef(0);
   // ?proponer=<id> (desde ProjectDetails): abrir el formulario con ese proyecto ya elegido, o su acuerdo si ya tiene, una sola vez.
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const preselectId = searchParams.get('proponer');
   const preselectDone = useRef(false);
 
@@ -108,6 +108,7 @@ export function CompanyOwnProfile() {
       if (points.length > 0) await api.empresas.patrocinios.propose(proposeProjectId, proposeMsg || undefined, points);
       else await api.empresas.patrocinios.propose(proposeProjectId, proposeMsg || undefined);
       setShowPropose(false); setProposeProjectId(''); setProposeMsg(''); setProposePoints(emptyDraft());
+      if (preselectId) setSearchParams({}, { replace: true });   // ya se mandó: recargar no lo vuelve a abrir
       void loadPatrocinios();
     } catch (e: any) { setProposeErr(e.message); }
     finally { setProposing(false); }

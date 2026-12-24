@@ -9,6 +9,7 @@ import { FileText, Loader2 } from 'lucide-react';
 import { api, AdminValidation, ApiError, ValidationDoc } from '../../lib/api';
 import { useAuth } from '../../lib/AuthContext';
 import { openSignedLink } from '../../lib/cv';
+import { useLatestRequest } from '../../lib/useLatestRequest';
 import { timeAgo, userMessage } from '../../lib/format';
 import { REASON_MAX, checkRejectReason, legalTypeLabel } from '../../lib/ngoValidation';
 import { Button } from '../ui/Button';
@@ -40,19 +41,21 @@ export function AdminValidations() {
   const [items, setItems] = useState<Row[] | null>(null);
   const [error, setError] = useState<{ message: string; forbidden: boolean } | null>(null);
   const results = useRef<HTMLElement>(null);
+  const latest = useLatestRequest();
 
   const load = useCallback(() => {
+    const req = latest.start();
     setError(null);
     setItems(null);
     api.admin.validations.list(all)
-      .then(({ validations }) => setItems(validations))
-      .catch((err) => setError(err instanceof ApiError && err.status === 403
+      .then(({ validations }) => { if (latest.isLatest(req)) setItems(validations); })
+      .catch((err) => latest.isLatest(req) && setError(err instanceof ApiError && err.status === 403
         // §356: el admin tiene que haber entrado con Google; la API lo distingue con este mensaje.
         ? { message: err.message === GOOGLE_REQUIRED
               ? 'Para administrar, cerrá sesión y entrá con Google.'
               : 'Esta pantalla es solo para el equipo de Sumate.', forbidden: true }
         : { message: userMessage(err, NETWORK_ERROR), forbidden: false }));
-  }, [all]);
+  }, [all, latest]);
   useEffect(() => { if (user) load(); }, [user, load]);
 
   // Una que decidió otro administrador no se va de "En revisión": queda con el mensaje que lo dice.

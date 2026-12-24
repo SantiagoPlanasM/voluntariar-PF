@@ -54,7 +54,7 @@ const seguido = (id: string, title: string) => ({
   id, ngo_id: 'n1', ngo_name: 'Sustentando', title, description: '', category: 'Ambiente', location: 'Córdoba', type: 'fugaz',
   status: 'active', volunteers_needed: 5, current_volunteers: 0, funding_goal: 0, current_funding: 0, cost_per_person: 0,
 });
-const montar = () => render(<MemoryRouter><UiProvider><MyParticipation /></UiProvider></MemoryRouter>);
+const montar = (url = '/participation') => render(<MemoryRouter initialEntries={[url]}><UiProvider><MyParticipation /></UiProvider></MemoryRouter>);
 const pestaña = (nombre: RegExp) => screen.getByRole('tab', { name: nombre });
 const panel = () => screen.getByRole('tabpanel');
 
@@ -127,6 +127,17 @@ describe('MyParticipation: pestañas', () => {
     expect(screen.getByRole('dialog', { name: 'Reseñas de Proyecto 3' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'cerrar reseñas' }));
     expect(screen.queryByRole('dialog', { name: 'Reseñas de Proyecto 3' })).not.toBeInTheDocument();
+  });
+
+  // El aviso de una entrevista abría Próximos, donde la entrevista no está.
+  test('con ?ver=postulaciones se empieza por Postulaciones aunque haya algo próximo; con otra cosa, como siempre', async () => {
+    const { unmount } = montar('/participation?ver=postulaciones');
+    expect(await within(panel()).findByText('Proyecto 1')).toBeInTheDocument();
+    expect(pestaña(/Postulaciones/)).toHaveAttribute('aria-selected', 'true');
+    unmount();
+    montar('/participation?ver=cualquiera');
+    await waitFor(() => expect(pestaña(/Próximos/)).toHaveAttribute('aria-selected', 'true'));
+    expect(within(panel()).getByText('Proyecto 2')).toBeInTheDocument();
   });
 
   test('sin nada próximo se empieza por Postulaciones', async () => {
