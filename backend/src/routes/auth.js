@@ -88,6 +88,7 @@ router.post('/login', async (req, res) => {
     // Los errores de validación (arriba) no cuentan como intento; acá ya es un intento de verdad.
     const ip = clientIp(req);
     const accountKey = `${email.trim().toLowerCase()}|${ip}`;
+    const at = Date.now();   // antes de leer la contraseña: ver closeSessions (lib/sessions.js)
     const { wait, value: user } = await countFailures([[LOGIN_FAILS_PER_ACCOUNT, accountKey], [LOGIN_FAILS_PER_IP, ip]], async () => {
       const row = await db.get(
         `SELECT password, ${ACCOUNT_COLS} FROM users WHERE email=$1`,
@@ -103,7 +104,7 @@ router.post('/login', async (req, res) => {
     if (!user) return res.status(401).json({ error: 'Email o contraseña incorrectos' });
     LOGIN_FAILS_PER_ACCOUNT.reset(accountKey);
 
-    res.json({ message: 'Sesión iniciada', token: signToken(user), user });
+    res.json({ message: 'Sesión iniciada', token: signToken(user, { at }), user });
   } catch (err) {
     console.error('login error:', err);
     res.status(500).json({ error: 'Error interno del servidor' });

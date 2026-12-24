@@ -5,13 +5,14 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { ArrowLeft, ChevronDown, Loader2, Trash2 } from 'lucide-react';
 import { api, CompanyEmployee } from '../../lib/api';
+import { recoverFocus } from '../../lib/focus';
 import { formatNumber, userMessage } from '../../lib/format';
 import { useLatestRequest } from '../../lib/useLatestRequest';
 import { InlineError } from './LoadError';
 import { Avatar } from '../ui/Avatar';
 import { PROFILE_FIELD } from '../ui/fieldStyles';
 import { useConfirm, useToast } from '../ui/UiProvider';
-import { cancelInviteDialog, personLabel, removeButtonLabel } from '../team/invites';
+import { cancelInviteDialog, notRemovedText, personLabel, removeButtonLabel, removedText } from '../team/invites';
 
 /** "12 h en 2 voluntariados" para un empleado activo; null para un invitado (la fila dice "Invitación enviada"). */
 export function participationSummary(e: CompanyEmployee): string | null {
@@ -85,7 +86,9 @@ export function CompanyEmployees() {
   const [email, setEmail] = useState('');
   const [position, setPosition] = useState('');
   const [inviting, setInviting] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState('');   // el de invitar; el de sacar sale como aviso
+  const [removed, setRemoved] = useState(0);
+  const list = useRef<HTMLElement>(null);
   const confirm = useConfirm();
   const toast = useToast();
   const latest = useLatestRequest();
@@ -103,6 +106,7 @@ export function CompanyEmployees() {
     } finally { if (latest.isLatest(req)) setLoading(false); }
   };
   useEffect(() => { void load(); }, []);
+  useEffect(() => { if (removed > 0) recoverFocus(list.current); }, [removed]);
 
   const invite = async (ev: React.FormEvent) => {
     ev.preventDefault();
@@ -111,6 +115,7 @@ export function CompanyEmployees() {
       const { employee } = await api.employees.invite(email.trim(), position.trim() || undefined);
       setEmployees((xs) => [...xs, employee]);
       setEmail(''); setPosition('');
+      toast(`Invitaste a ${personLabel(employee)}`);
     } catch (e) { setError(userMessage(e, 'No pudimos mandar la invitación.')); }
     finally { setInviting(false); }
   };
@@ -128,11 +133,12 @@ export function CompanyEmployees() {
       confirmLabel: 'Sacar', cancelLabel: 'Volver', danger: true,
     });
     if (!ok) return;
-    setError('');
     try {
       await api.employees.remove(e.id);
       setEmployees((xs) => xs.filter((x) => x.id !== e.id));
-    } catch (err) { setError(userMessage(err, 'No pudimos sacarla.')); }
+      setRemoved((n) => n + 1);
+      toast(removedText(e, `Sacaste a ${e.name} de tus empleados`));
+    } catch (err) { toast(userMessage(err, notRemovedText(e, `No pudimos sacar a ${e.name} de tus empleados`)), { kind: 'error' }); }
   };
 
   return (
@@ -168,7 +174,7 @@ export function CompanyEmployees() {
           </button>
         </form>
 
-        <section aria-label="Tus empleados" className="flex flex-col gap-2">
+        <section ref={list} tabIndex={-1} aria-label="Tus empleados" className="flex flex-col gap-2">
           <h2 className="px-1 text-xs font-semibold text-ink-soft">Tus empleados</h2>
           {loading ? (
             <div role="status" aria-label="Cargando empleados" className="py-8 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-ink-muted" /></div>

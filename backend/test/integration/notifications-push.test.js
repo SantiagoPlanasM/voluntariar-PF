@@ -8,7 +8,7 @@
 //   - sin conexión abierta no pasa nada (la notificación queda guardada);
 //   - ningún archivo fuera de lib/notify.js inserta en `notifications` (si no, esa no avisaría).
 // Seed: Sustentando (ngo-1, user-ngo-1, admin@sustentando.org), María y Juan (voluntarios).
-const { test, describe, before, after } = require('node:test');
+const { test, describe, before, after, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -137,6 +137,17 @@ describe('Notificaciones instantáneas por el WebSocket', () => {
     const r = await call('/api/enrollments', { token: juan.token, method: 'POST', body: { project_id: p } });
     assert.equal(r.status, 201, JSON.stringify(r.body));
     assert.equal(await count(ngo.id, 'new_enrollment'), before + 1);
+  });
+
+  // Casi todos llaman con `.catch(() => {})`: sin esto, un aviso que no se guardó no dejaba ningún rastro.
+  test('lib/notify: si no se puede guardar, queda en el log de qué tipo era, sin el texto', async () => {
+    const log = mock.method(console, 'error', () => {});
+    try {
+      await assert.rejects(require('../../src/lib/notify').notify('no-existe', 'new_follower', 'Título', 'Alguien te sigue'));
+      const lines = log.mock.calls.map((c) => c.arguments.join(' '));
+      assert.equal(lines.filter((l) => l.startsWith('notify new_follower:')).length, 1, lines.join('\n'));
+      assert.equal(lines.some((l) => l.includes('Alguien te sigue')), false);
+    } finally { log.mock.restore(); }
   });
 
   test('lib/notify: si no se puede guardar, rechaza y no avisa', async () => {

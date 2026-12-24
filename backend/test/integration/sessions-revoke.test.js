@@ -30,12 +30,13 @@ describe('Cerrar las sesiones de una cuenta', () => {
     assert.equal(r.status, 200, `login ${email}`);
     return r.body.token;
   };
+  // Con createAccount y no con POST /register, que deja 20 por hora desde la misma dirección.
   const register = async () => {
     seq += 1;
     const email = `sesion${seq}@example.com`;
-    const r = await call('/api/auth/register', { method: 'POST', body: { name: 'Sesión', email, password: 'Password1', role: 'volunteer' } });
-    assert.equal(r.status, 201, JSON.stringify(r.body));
-    return { email, id: r.body.user.id, token: r.body.token };
+    const { createAccount } = require('../../src/lib/accounts');
+    const { id } = await createAccount({ name: 'Sesión', email, passwordHash: await bcrypt.hash('Password1', 4), role: 'volunteer' });
+    return { email, id, token: await login(email) };
   };
   const meStatus = async (token) => (await call('/api/auth/me', { token })).status;
   // Abre el socket y resuelve con 'connected' o con el código de cierre.
@@ -218,6 +219,41 @@ describe('Cerrar las sesiones de una cuenta', () => {
         if (typeof args[1] === 'number') meanwhile = await login(u.email);   // con un número es un hash nuevo; `compare` pasa la sal
         return hash(...args);
       });
+      assert.equal((await change(u)).status, 200);
+      assert.equal(typeof meanwhile, 'string', 'entró en el medio');
+      assert.equal(await meStatus(meanwhile), 401);
+    });
+
+    test(`${what} cierra también la de quien ya había puesto la contraseña de antes y estaba entrando`, async (t) => {
+      const u = await register();
+      const { compare } = bcrypt;
+      const signal = () => { let done; const wait = new Promise((r) => { done = r; }); return { done, wait }; };
+      const compared = signal(), changed = signal();
+      let first = true;
+      t.mock.method(bcrypt, 'compare', async (...args) => {
+        const ok = await compare(...args);
+        if (first) { first = false; compared.done(); await changed.wait; }
+        return ok;
+      });
+      const entering = login(u.email);
+      await compared.wait;
+      const r = await change(u);
+      changed.done();
+      assert.equal(r.status, 200);
+      assert.equal(await meStatus(await entering), 401);
+    });
+
+    test(`${what} cierra también la que se abrió un instante antes de que quede guardado`, async (t) => {
+      const u = await register();
+      let meanwhile;
+      for (const method of ['run', 'transaction']) {
+        const real = db[method];
+        t.mock.method(db, method, async (...args) => {
+          const saving = method === 'transaction' || /^UPDATE users SET (password|google_sub)/.test(args[0]);
+          if (saving && !meanwhile) meanwhile = await login(u.email);
+          return real.apply(db, args);
+        });
+      }
       assert.equal((await change(u)).status, 200);
       assert.equal(typeof meanwhile, 'string', 'entró en el medio');
       assert.equal(await meStatus(meanwhile), 401);

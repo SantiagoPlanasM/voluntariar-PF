@@ -1,17 +1,18 @@
 // "Acceso del equipo" (/ngo/equipo, §296): el dueño de la ONG suma voluntarios que lo ayudan, con un rol cada uno.
 // Reemplazó a las fichas de empleados sin cuenta (sacadas en §349): acá cada persona tiene su cuenta y entra con ella.
 // La persona invitada acepta desde el aviso del Inicio o desde "Equipos" en su perfil; hasta entonces no ve nada.
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { ArrowLeft, Loader2, Trash2 } from 'lucide-react';
 import { api, TeamMember, TeamRole } from '../../lib/api';
+import { recoverFocus } from '../../lib/focus';
 import { userMessage } from '../../lib/format';
 import { useLatestRequest } from '../../lib/useLatestRequest';
 import { InlineError } from './LoadError';
 import { Avatar } from '../ui/Avatar';
 import { PROFILE_FIELD } from '../ui/fieldStyles';
-import { useConfirm } from '../ui/UiProvider';
-import { cancelInviteDialog, personLabel, removeButtonLabel } from '../team/invites';
+import { useConfirm, useToast } from '../ui/UiProvider';
+import { cancelInviteDialog, notRemovedText, personLabel, removeButtonLabel, removedText } from '../team/invites';
 import { TEAM_ROLE_HINT, TEAM_ROLE_LABEL, TEAM_ROLES } from '../team/teamRoles';
 
 export function NGOTeam() {
@@ -21,8 +22,11 @@ export function NGOTeam() {
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<TeamRole>('coordinator');
   const [inviting, setInviting] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState('');   // el de invitar; los de cada fila salen como aviso
+  const [removed, setRemoved] = useState(0);
+  const list = useRef<HTMLElement>(null);
   const confirm = useConfirm();
+  const toast = useToast();
   const latest = useLatestRequest();
   const emailId = useId();
   const roleId = useId();
@@ -38,6 +42,7 @@ export function NGOTeam() {
     } finally { if (latest.isLatest(req)) setLoading(false); }
   };
   useEffect(() => { void load(); }, []);
+  useEffect(() => { if (removed > 0) recoverFocus(list.current); }, [removed]);
 
   const invite = async (ev: React.FormEvent) => {
     ev.preventDefault();
@@ -46,16 +51,17 @@ export function NGOTeam() {
       const { member } = await api.team.invite(email.trim(), role);
       setMembers((ms) => [...ms, member]);
       setEmail('');
+      toast(`Invitaste a ${personLabel(member)}`);
     } catch (e) { setError(userMessage(e, 'No pudimos mandar la invitación.')); }
     finally { setInviting(false); }
   };
 
   const changeRole = async (m: TeamMember, next: TeamRole) => {
-    setError('');
     try {
       const { member } = await api.team.setRole(m.id, next);
       setMembers((ms) => ms.map((x) => (x.id === m.id ? member : x)));
-    } catch (e) { setError(userMessage(e, 'No pudimos cambiar el rol.')); }
+      toast(`El rol de ${personLabel(m)} ahora es ${TEAM_ROLE_LABEL[next]}`);
+    } catch (e) { toast(userMessage(e, `No pudimos cambiar el rol de ${personLabel(m)}. Revisá tu conexión.`), { kind: 'error' }); }
   };
 
   const remove = async (m: TeamMember) => {
@@ -65,11 +71,12 @@ export function NGOTeam() {
       confirmLabel: 'Sacar', cancelLabel: 'Volver', danger: true,
     });
     if (!ok) return;
-    setError('');
     try {
       await api.team.remove(m.id);
       setMembers((ms) => ms.filter((x) => x.id !== m.id));
-    } catch (e) { setError(userMessage(e, 'No pudimos sacarla del equipo.')); }
+      setRemoved((n) => n + 1);
+      toast(removedText(m, `Sacaste a ${m.name} del equipo`));
+    } catch (e) { toast(userMessage(e, notRemovedText(m, `No pudimos sacar a ${m.name} del equipo`)), { kind: 'error' }); }
   };
 
   return (
@@ -106,7 +113,7 @@ export function NGOTeam() {
           </button>
         </form>
 
-        <section aria-label="Tu equipo" className="flex flex-col gap-2">
+        <section ref={list} tabIndex={-1} aria-label="Tu equipo" className="flex flex-col gap-2">
           <h2 className="px-1 text-xs font-semibold text-ink-soft">Tu equipo</h2>
           {loading ? (
             <div role="status" aria-label="Cargando equipo" className="py-8 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-ink-muted" /></div>

@@ -83,7 +83,7 @@
 
 ## Auth (`routes/auth.js` y `routes/authPassword.js`)
 
-**Sesiones cerradas** (`lib/sessions.js`, §358): `users.sesiones_desde` marca desde cuándo valen los tokens de la cuenta (el token lleva `iat_ms`). Uno anterior da 401 "Tu sesión se cerró. Volvé a ingresar." en todo endpoint con sesión (sin token, "Iniciá sesión para seguir."; con uno vencido o inválido, "Tu sesión venció. Volvé a ingresar."); con `optionalAuth`, cuenta como sin sesión; en el WebSocket, cierre `4001`. Se cierran al vincular Google a una cuenta con contraseña, al cambiar la contraseña, al recuperarla y al borrar la cuenta (sin cuenta no hay sesión).
+**Sesiones cerradas** (`lib/sessions.js`, §358): `users.sesiones_desde` marca desde cuándo valen los tokens de la cuenta (el token lleva `iat_ms`). Uno anterior da 401 "Tu sesión se cerró. Volvé a ingresar." en todo endpoint con sesión (sin token, "Iniciá sesión para seguir."; con uno vencido o inválido, "Tu sesión venció. Volvé a ingresar."); con `optionalAuth`, cuenta como sin sesión; en el WebSocket, cierre `4001`. Se cierran al vincular Google a una cuenta con contraseña, al cambiar la contraseña, al recuperarla y al borrar la cuenta (sin cuenta no hay sesión). También queda afuera quien estaba entrando con la contraseña de antes: su token vale desde que la leyó, y `closeSessions` vuelve a poner la hora con la nueva ya guardada.
 
 **Validaciones comunes** (`lib/authCommon.js`, iguales en `AuthModal.tsx`):
 - `validateName`: letras y espacios, de 2 a 50.

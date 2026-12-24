@@ -126,7 +126,7 @@ const outcome = await db.transaction(async (tx) => {
 |---|---|
 | `requireAuth` | Exige `Authorization: Bearer <token>`; si no verifica, 401. Si la cuenta ya no existe o el token es de antes de `users.sesiones_desde` (`currentSession` de `lib/sessions.js`, una consulta por pedido), 401 "Tu sesión se cerró…". Deja el payload en `req.user` (`{ id, email, role, name, iat_ms, via? }`), con el `name` de hoy y no el del token |
 | `optionalAuth` | Igual, pero nunca bloquea (endpoints públicos que personalizan si hay sesión); una sesión cerrada cuenta como sin sesión |
-| `signToken(user, { via })` | Firma el JWT (`JWT_EXPIRES_IN`, 7 días por defecto; el secreto sale de `jwtSecret.js`) con `iat_ms` (§358) y `via: 'google'` si la sesión empezó con Google (lo exige el admin, §356) |
+| `signToken(user, { via, at })` | Firma el JWT (`JWT_EXPIRES_IN`, 7 días por defecto; el secreto sale de `jwtSecret.js`) con `iat_ms` (§358) y `via: 'google'` si la sesión empezó con Google (lo exige el admin, §356). `at`: desde cuándo vale; el ingreso manda cuándo leyó la contraseña |
 | `requireRole(...roles)` | Después de `requireAuth`: 401 sin usuario, 403 con otro rol |
 
 **Propiedad del recurso:** se resuelve en la consulta. Si no es de la ONG de la sesión, no hay fila y se responde 404, que no revela si existe:

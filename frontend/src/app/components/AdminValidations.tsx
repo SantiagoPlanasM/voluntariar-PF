@@ -9,6 +9,7 @@ import { FileText, Loader2 } from 'lucide-react';
 import { api, AdminValidation, ApiError, ValidationDoc } from '../../lib/api';
 import { useAuth } from '../../lib/AuthContext';
 import { openSignedLink } from '../../lib/cv';
+import { recoverFocus } from '../../lib/focus';
 import { useLatestRequest } from '../../lib/useLatestRequest';
 import { timeAgo, userMessage } from '../../lib/format';
 import { REASON_MAX, checkRejectReason, legalTypeLabel } from '../../lib/ngoValidation';
@@ -27,12 +28,6 @@ const DOCS: { key: ValidationDoc; view: string }[] = [
 
 /** `decided`: se decidió acá, desde que se cargó la lista. */
 type Row = AdminValidation & { decided?: boolean };
-
-/** Al decidir, los botones se deshabilitan o se van, y el foco se pierde con ellos: lo pone en `el`. A quien ya está en otro
- *  lado no lo mueve. */
-function recoverFocus(el: HTMLElement | null) {
-  if (!document.activeElement || document.activeElement === document.body) el?.focus({ preventScroll: true });
-}
 
 export function AdminValidations() {
   const { user, openAuthModal } = useAuth();
