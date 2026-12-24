@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useParams, useNavigate } from 'react-router';
+import { useLocation, useParams, useNavigate } from 'react-router';
 import { ArrowLeft, Send, Loader2 } from 'lucide-react';
 import { Avatar } from '../ui/Avatar';
 import { VerifiedBadge } from '../ui/VerifiedBadge';
@@ -25,6 +25,7 @@ export function ChatThread() {
 
 function Thread({ userId }: { userId: string }) {
   const navigate    = useNavigate();
+  const { pathname, state } = useLocation();
   const { user }    = useAuth();
   const { onMessage, refreshConversations, connectionTick } = useChat();
 
@@ -32,7 +33,8 @@ function Thread({ userId }: { userId: string }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loading, setLoading]   = useState(true);
   const [loadError, setLoadError] = useState('');
-  const [draft, setDraft]       = useState('');
+  // `state.draft`: lo que quedó sin mandar en otra pantalla (la charla de un acuerdo de patrocinio que se cerró).
+  const [draft, setDraft]       = useState<string>(state?.draft ?? '');
   const [sending, setSending]   = useState(false);
   const [sendError, setSendError] = useState('');
   // El envío del que todavía no hubo respuesta. Puede haberse guardado igual: el mismo texto se vuelve a mandar con el mismo id.
@@ -49,6 +51,8 @@ function Thread({ userId }: { userId: string }) {
     toEnd.current = scroll;
     setMessages(shown => mergeMessages(shown, incoming));
   };
+  // Ya pasó al campo: si siguiera en la dirección, al recargar volvería a aparecer aunque se haya mandado.
+  useEffect(() => { if (state) navigate(pathname, { replace: true }); }, []);
   const markRead = () => { api.messages.markRead(userId).then(refreshConversations).catch(() => {}); };
   /** Con un margen: a un par de renglones del final todavía se lo está siguiendo. */
   const readingAbove = () => {

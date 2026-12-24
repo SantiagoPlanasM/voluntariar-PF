@@ -19,7 +19,7 @@ const agreement = (over: Partial<SponsorshipAgreement> = {}): SponsorshipAgreeme
   company_id: 'e1', project_id: 'p1', company_name: 'TechCorp', ngo_name: 'Sustentando', project_title: 'Censo de árboles',
   status: 'propuesto', version: 3, message: 'Queremos acompañar el censo', my_side: 'ngo',
   accepted: { company: true, ngo: false }, accepted_versions: { company: 3, ngo: 2 }, accepted_at: { company: '2026-11-11T18:52:00.000Z', ngo: null },
-  points: [], messages: [], first_version: 1, project_status: 'active', ...over,
+  points: [], messages: [], first_version: 1, project_status: 'active', other_user_id: 'u-emp', ...over,
 });
 const versions: SponsorshipVersion[] = [
   { version: 3, side: 'ngo', author_name: 'Ana Pérez', created_at: '2026-11-11T18:40:00.000Z',
@@ -92,6 +92,13 @@ describe('Historial de versiones del acuerdo', () => {
   test('una versión que nadie aceptó lo dice', async () => {
     mount(agreement(), [{ ...versions[0], accepted_by: [] }, ...versions.slice(1)]);
     expect(await screen.findByRole('button', { name: /^Versión 3\b/ })).toHaveTextContent('Nadie la aceptó');
+  });
+
+  test('la que aceptaron las dos partes lo dice en plural', async () => {
+    const both = [...versions[1].accepted_by, ...versions[0].accepted_by];
+    mount(agreement({ status: 'aceptado' }), [{ ...versions[0], accepted_by: both }, ...versions.slice(1)]);
+    expect(await screen.findByRole('button', { name: /^Versión 3\b/ })).toHaveTextContent('La aceptaron Sustentando y TechCorp');
+    expect(version(2)).toHaveTextContent('La aceptó Sustentando');
   });
 
   test('una versión sin cambios que no es la 1 (historial que empieza tarde) no muestra el mensaje de la propuesta', async () => {

@@ -5,10 +5,13 @@
 // El botón "Patrocinar este proyecto" de ProjectDetails llevaba al perfil sin decir cuál proyecto: si no
 // estaba entre esos 20, la empresa no podía patrocinarlo. Ahora el botón lleva `?proponer=<id>` y el perfil
 // abre el formulario con ese proyecto ya elegido (aunque no esté en la lista).
+//
+// Si la empresa ya tiene una propuesta o un acuerdo ahí, los dos caminos llevan a verlo: se seguía ofreciendo patrocinar, y
+// el formulario se abría sin ese proyecto. Una rechazada se puede volver a proponer.
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
-import { MemoryRouter, Routes, Route } from 'react-router';
-import type { Project } from '../../lib/api';
+import { MemoryRouter, Routes, Route, useLocation, useNavigationType } from 'react-router';
+import type { Patrocinio, Project } from '../../lib/api';
 
 vi.mock('../../lib/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'u-comp', name: 'TechCorp', email: 'c@example.com', role: 'company' }, logout: vi.fn(), openAuthModal: vi.fn() }),
@@ -37,8 +40,22 @@ const project = (n: number, extra: Partial<Project> = {}) =>
   ({ id: `proj-${n}`, title: `Proyecto ${n}`, status: 'active', ngo_id: 'ngo-1', ...extra }) as Project;
 const first20 = Array.from({ length: 20 }, (_, i) => project(i + 1));
 
+/** El acuerdo, para ver a cuál se llegó y si reemplazó a la dirección anterior ("atrás" no vuelve al formulario). */
+function Agreement() {
+  return <p>acuerdo {useLocation().pathname} {useNavigationType()}</p>;
+}
 const mount = (url: string) =>
-  render(<MemoryRouter initialEntries={[url]}><CompanyOwnProfile /></MemoryRouter>);
+  render(
+    <MemoryRouter initialEntries={[url]}>
+      <Routes>
+        <Route path="/company/profile" element={<CompanyOwnProfile />} />
+        <Route path="/company/patrocinios/:empresaId/:projectId" element={<Agreement />} />
+      </Routes>
+    </MemoryRouter>);
+/** Los patrocinios de la empresa: uno en `proj-5`, con ese estado. */
+const sponsored = (estado: Patrocinio['estado']) => vi.mocked(api.empresas.patrocinios.list).mockResolvedValue({
+  patrocinios: [{ empresa_id: 'emp-1', project_id: 'proj-5', estado, aporte: 0, created_at: '', updated_at: '', project_title: 'Proyecto 5', project_status: 'active' }],
+} as never);
 
 describe('Proponer patrocinio con el proyecto preseleccionado (?proponer=)', () => {
   beforeEach(() => {
@@ -77,12 +94,16 @@ describe('Proponer patrocinio con el proyecto preseleccionado (?proponer=)', () 
     expect(api.projects.get).not.toHaveBeenCalled();
   });
 
-  test('si ya hay una propuesta vigente para ese proyecto, lo dice', async () => {
-    vi.mocked(api.empresas.patrocinios.list).mockResolvedValue({
-      patrocinios: [{ empresa_id: 'emp-1', project_id: 'proj-5', estado: 'propuesto', aporte: 0, created_at: '', updated_at: '', project_title: 'Proyecto 5' }],
-    } as never);
+  test.each(['propuesto', 'aceptado'] as const)('con uno %s en ese proyecto, abre ese acuerdo en vez del formulario', async (estado) => {
+    sponsored(estado);
     mount('/company/profile?proponer=proj-5');
-    await waitFor(() => expect(screen.getByText(/Ya tenés una propuesta vigente para este proyecto/)).toBeInTheDocument());
+    expect(await screen.findByText('acuerdo /company/patrocinios/emp-1/proj-5 REPLACE')).toBeInTheDocument();
+  });
+
+  test('si se lo rechazaron, abre el formulario con ese proyecto: puede volver a proponer', async () => {
+    sponsored('rechazado');
+    mount('/company/profile?proponer=proj-5');
+    await waitFor(() => expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('proj-5'));
   });
 
   test('si el proyecto no está activo, lo dice y no lo ofrece', async () => {
@@ -99,9 +120,11 @@ describe('Proponer patrocinio con el proyecto preseleccionado (?proponer=)', () 
   });
 });
 
-describe('ProjectDetails: el botón de la empresa lleva el proyecto', () => {
-  test('"Patrocinar este proyecto" apunta a /company/profile?proponer=<id>', async () => {
-    vi.mocked(api.projects.get).mockReset().mockResolvedValue({ project: { ...project(30), comments: [], ratings: [], kpis: [] } } as never);
+describe('ProjectDetails: el botón de la empresa', () => {
+  const agreement = '/company/patrocinios/emp-1/proj-30';
+  const propose = '/company/profile?proponer=proj-30';
+  const open = (extra: Record<string, unknown>) => {
+    vi.mocked(api.projects.get).mockReset().mockResolvedValue({ project: { ...project(30), comments: [], ratings: [], kpis: [], ...extra } } as never);
     vi.mocked(api.follows.projectStatus).mockResolvedValue({ following: false });
     vi.mocked(api.posts.list).mockResolvedValue({ posts: [] } as never);
     render(
@@ -109,7 +132,31 @@ describe('ProjectDetails: el botón de la empresa lleva el proyecto', () => {
         <Routes><Route path="/project/:id" element={<ProjectDetails />} /></Routes>
       </MemoryRouter>
     );
-    const links = await screen.findAllByRole('link', { name: /Patrocinar este proyecto/ });
-    for (const a of links) expect(a).toHaveAttribute('href', '/company/profile?proponer=proj-30');
+  };
+  test.each([
+    [null, 'Patrocinar este proyecto', propose],
+    ['propuesto', 'Ver tu propuesta', agreement],
+    ['aceptado', 'Ver el acuerdo', agreement],
+    ['rechazado', 'Patrocinar este proyecto', propose],
+  ])('con su patrocinio %s dice "%s" y lleva ahí', async (status, label, to) => {
+    open({ my_sponsorship: status && { company_id: 'emp-1', status } });
+    // La barra del celular y la caja de escritorio.
+    const links = await screen.findAllByRole('link', { name: /Patrocinar este proyecto|Ver tu propuesta|Ver el acuerdo/ });
+    expect(links.map(a => [a.textContent, a.getAttribute('href')])).toEqual([[label, to], [label, to]]);
+  });
+
+  // La API solo deja proponer en uno activo: el botón llevaba al formulario, que contestaba "no está activo".
+  test.each([['completed', null, 'Finalizado'], ['cancelled', null, 'Cancelado'], ['completed', 'rechazado', 'Finalizado']])(
+    'en uno %s, con su patrocinio %s, no ofrece patrocinar: dice "%s"', async (status, mine, label) => {
+      open({ status, my_sponsorship: mine && { company_id: 'emp-1', status: mine } });
+      const buttons = await screen.findAllByRole('button', { name: label });
+      expect(buttons).toHaveLength(2);
+      for (const b of buttons) expect(b).toBeDisabled();
+      expect(screen.queryByRole('link', { name: 'Patrocinar este proyecto' })).toBeNull();
+    });
+
+  test.each([['propuesto', 'Ver tu propuesta'], ['aceptado', 'Ver el acuerdo']])('en uno finalizado, su patrocinio %s se sigue viendo', async (mine, label) => {
+    open({ status: 'completed', my_sponsorship: { company_id: 'emp-1', status: mine } });
+    expect(await screen.findAllByRole('link', { name: label })).toHaveLength(2);
   });
 });

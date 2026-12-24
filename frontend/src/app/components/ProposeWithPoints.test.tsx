@@ -148,6 +148,16 @@ describe('Proponer un patrocinio con puntos', () => {
     expect(screen.getByRole('button', { name: 'Agregar punto' })).toBeInTheDocument();
   });
 
+  // Quedaba en la lista como "$ 0", y el error salía recién al enviar, arriba de todo.
+  test('un punto de dinero sin monto no se agrega y lo dice en el campo', async () => {
+    await abrir();
+    agregar('money', 'Plata', '');
+    expect(screen.getByLabelText('Monto en pesos')).toHaveAccessibleDescription('Poné un monto mayor a 0');
+    expect(screen.queryByRole('list', { name: 'Puntos de la propuesta' })).not.toBeInTheDocument();
+    completar('money', 'Plata', '1000');
+    expect(within(lista()).getByRole('listitem')).toHaveTextContent('$ 1.000');
+  });
+
   test('con un punto a medio escribir no se manda: pide terminarlo o cancelarlo', async () => {
     await abrir();
     fireEvent.click(screen.getByRole('button', { name: 'Agregar punto' }));
@@ -162,20 +172,20 @@ describe('Proponer un patrocinio con puntos', () => {
   });
 
   test('si el backend rechaza la propuesta, muestra su mensaje y los puntos siguen ahí', async () => {
-    vi.mocked(api.empresas.patrocinios.propose).mockRejectedValue(new ApiError('Un punto de dinero necesita un monto mayor a 0', 400));
+    vi.mocked(api.empresas.patrocinios.propose).mockRejectedValue(new ApiError('El monto puede ser hasta 1.000.000.000', 400));
     await abrir();
-    agregar('money', 'Plata', '');
+    agregar('money', 'Plata', '2000000000');
     enviar();
-    expect(await screen.findByText('Un punto de dinero necesita un monto mayor a 0')).toBeInTheDocument();
+    expect(await screen.findByText('El monto puede ser hasta 1.000.000.000')).toBeInTheDocument();
     expect(within(lista()).getAllByRole('listitem')).toHaveLength(1);
     // El error se va al seguir armando la propuesta: al agregar otro punto o al editar uno.
     fireEvent.click(screen.getByRole('button', { name: 'Agregar punto' }));
-    expect(screen.queryByText('Un punto de dinero necesita un monto mayor a 0')).not.toBeInTheDocument();
+    expect(screen.queryByText('El monto puede ser hasta 1.000.000.000')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
     enviar();
-    expect(await screen.findByText('Un punto de dinero necesita un monto mayor a 0')).toBeInTheDocument();
+    expect(await screen.findByText('El monto puede ser hasta 1.000.000.000')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Editar punto: Plata' }));
-    expect(screen.queryByText('Un punto de dinero necesita un monto mayor a 0')).not.toBeInTheDocument();
+    expect(screen.queryByText('El monto puede ser hasta 1.000.000.000')).not.toBeInTheDocument();
   });
 
   test('con 20 puntos ya no se puede agregar otro, y lo dice', async () => {

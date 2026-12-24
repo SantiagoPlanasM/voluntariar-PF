@@ -20,6 +20,7 @@ import { Button, ButtonLink } from '../ui/Button';
 import { Sheet } from '../ui/Sheet';
 import { DualGoal } from '../ui/Meter';
 import { formatMoney, formatNumber, SAVED_NOT_REFRESHED } from '../../lib/format';
+import { sponsorLink } from '../../lib/sponsorship';
 import { Photo } from '../ui/Photo';
 import { TypeBadge } from '../ui/TypeBadge';
 import { useToast } from '../ui/UiProvider';
@@ -27,6 +28,7 @@ import { DonateButton, JoinButton } from './FeedPostCard';
 import { PROFILE_FIELD } from '../ui/fieldStyles';
 import { imagePositionClass } from '../volunteering/imagePosition';
 import { StatusChip } from '../volunteering/StatusChip';
+import { PROJECT_STATUS_LABEL } from '../volunteering/status';
 import { projectFacts, commentError, scheduleLabel } from '../volunteering/projectFacts';
 import { cardActions } from '../volunteering/cardActions';
 import { isRemote } from '../volunteering/isRemote';
@@ -234,14 +236,14 @@ export function ProjectDetails() {
   // §364: en la barra, "Inscribirme" abre la hoja con el rol y el teléfono (sin sesión, pide entrar como siempre).
   const ActionButtons = ({ mobile = false }: { mobile?: boolean }) => {
     if (user?.role === 'company') {
+      const sponsor = sponsorLink(project);
       return (
         <div className="flex flex-wrap gap-2 w-full">
-          <ButtonLink
-            // ?proponer: el perfil abre "Proponer" con este proyecto ya elegido (REVISION F6)
-            to={`/company/profile?proponer=${encodeURIComponent(project.id)}`}
-            variant="secondary" className="flex-1 h-12 rounded-[12px]">
-            <Briefcase size={16} strokeWidth={1.75} aria-hidden="true" />Patrocinar este proyecto
-          </ButtonLink>
+          {sponsor ? (
+            <ButtonLink to={sponsor.to} variant="secondary" className="flex-1 h-12 rounded-[12px]">
+              <Briefcase size={16} strokeWidth={1.75} aria-hidden="true" />{sponsor.label}
+            </ButtonLink>
+          ) : <Button variant="status" disabled className="flex-1">{PROJECT_STATUS_LABEL[project.status]}</Button>}
           {canDonate && <Button variant="donate" onClick={() => setShowDonate(true)} className="flex-1">Donar</Button>}
         </div>
       );

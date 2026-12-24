@@ -1,8 +1,9 @@
 // Propuestas de patrocinio de la ONG (/ngo/patrocinios). Pantalla de panel (DESIGN.md → Paneles de gestión):
 // fondo `canvas-soft`, bloques `surface` con borde `hairline`, sin sombras. Las pendientes arriba, con lo que ofrece la
-// empresa y "Ver acuerdo"; abajo, el historial con el estado como chip. Acá no se acepta ni se rechaza: cerrar un acuerdo
-// no tiene vuelta, y se hace adentro, con los puntos a la vista.
+// empresa y "Ver acuerdo"; abajo, el historial con el estado como chip, y cada fila lleva a su acuerdo. Acá no se acepta
+// ni se rechaza: cerrar un acuerdo no tiene vuelta, y se hace adentro, con los puntos a la vista.
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
 import { api, Patrocinio } from '../../lib/api';
 import { userMessage } from '../../lib/format';
 import { SPONSORSHIP_BADGE, SPONSORSHIP_LABEL, offerText } from '../../lib/sponsorship';
@@ -86,17 +87,19 @@ export function NGOPatrocinios() {
             {decididas.length > 0 && (
               <section className="flex flex-col gap-2">
                 <h2 className={SECTION_TITLE}>Historial</h2>
-                <ul className={`${BLOCK} divide-y divide-hairline`}>
+                <ul className={`${BLOCK} divide-y divide-hairline overflow-hidden`}>
                   {decididas.map(p => (
-                    <li key={`${p.empresa_id}-${p.project_id}`} className="p-3 flex items-center gap-3">
-                      <Avatar src={p.empresa_logo} name={p.empresa_name ?? ''} kind="org" size={36} />
-                      <p className="min-w-0 flex-1 text-[15px] break-words">
-                        <span className="font-semibold">{p.empresa_name}</span>
-                        <span className="text-ink-soft"> · {p.project_title}</span>
-                      </p>
-                      <span className={`h-7 px-2.5 rounded-full text-xs font-semibold inline-flex items-center flex-shrink-0 ${SPONSORSHIP_BADGE[p.estado]}`}>
-                        {SPONSORSHIP_LABEL[p.estado]}
-                      </span>
+                    <li key={`${p.empresa_id}-${p.project_id}`}>
+                      <Link to={`/ngo/patrocinios/${p.empresa_id}/${p.project_id}`} className="p-3 flex items-center gap-3 hover:bg-surface-soft transition-colors">
+                        <Avatar src={p.empresa_logo} name={p.empresa_name ?? ''} kind="org" size={36} />
+                        <p className="min-w-0 flex-1 text-[15px] break-words">
+                          <span className="font-semibold">{p.empresa_name}</span>
+                          <span className="text-ink-soft"> · {p.project_title}</span>
+                        </p>
+                        <span className={`h-7 px-2.5 rounded-full text-xs font-semibold inline-flex items-center flex-shrink-0 ${SPONSORSHIP_BADGE[p.estado]}`}>
+                          {SPONSORSHIP_LABEL[p.estado]}
+                        </span>
+                      </Link>
                     </li>
                   ))}
                 </ul>

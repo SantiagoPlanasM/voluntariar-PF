@@ -111,7 +111,7 @@ describe('perfil propio: errores de carga (REVISION S1)', () => {
     expect(screen.getByText('Primeros auxilios · Básico')).toBeInTheDocument();
     expect(stat('Seguidores')).toHaveTextContent('2');
     expect(stat('Siguiendo')).toHaveTextContent('1');
-    expect(stat('Voluntariados')).toHaveTextContent('1');
+    expect(stat('Voluntariado')).toHaveTextContent('1');
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByText('No se pudo cargar.')).toBeNull();
     for (const fn of Object.values(m)) expect(fn).toHaveBeenCalledTimes(2);

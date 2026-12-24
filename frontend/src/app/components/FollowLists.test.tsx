@@ -69,8 +69,10 @@ const pub = () => render(
   <MemoryRouter initialEntries={['/volunteer/user-55']}><Routes>
     <Route path="/volunteer/:id" element={<VolunteerPublicProfile />} />
   </Routes></MemoryRouter>);
+/** El contador: "1 Seguidor", "2 Seguidores". */
+const COUNTER = { Seguidores: /Seguidor/, Siguiendo: /Siguiendo/ };
 const open = async (name: 'Seguidores' | 'Siguiendo') => {
-  fireEvent.click(await screen.findByRole('button', { name: new RegExp(name) }));
+  fireEvent.click(await screen.findByRole('button', { name: COUNTER[name] }));
   return screen.findByRole('dialog', { name });
 };
 
@@ -101,7 +103,7 @@ describe('listas de seguidores/seguidos', () => {
   test('perfil propio: pide mis listas', async () => {
     own();
     // Al montar, el perfil propio ya llama a las dos para los contadores: se cuentan solo las de la lista.
-    await screen.findByRole('button', { name: /Seguidores/ });
+    await screen.findByRole('button', { name: COUNTER.Seguidores });
     await vi.waitFor(() => expect(f.myFollowers).toHaveBeenCalled());
     f.myFollowers.mockClear();
     await open('Seguidores');
@@ -207,7 +209,7 @@ describe('listas de seguidores/seguidos', () => {
     const d = await open('Seguidores');
     fireEvent.click(await within(d).findByRole('link', { name: /Juan/ }));
     await vi.waitFor(() => expect(api.voluntarios.getProfile).toHaveBeenLastCalledWith('u-2'));
-    expect(await screen.findByRole('button', { name: /Seguidores/ })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: COUNTER.Seguidores })).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
@@ -228,7 +230,7 @@ describe('foto del voluntario: users.avatar, nunca la copia vieja de voluntarios
       habilidades: [], stats: { approved_enrollments: 0, total_horas: 0 }, participaciones: [],
     } as never);
     const { container } = pub();
-    await screen.findByRole('button', { name: /Seguidores/ });
+    await screen.findByRole('button', { name: COUNTER.Seguidores });
     // Rediseño (§240): el avatar sin foto son las iniciales con nombre accesible (un <span role="img">, no una <img>).
     const avatar = screen.getByRole('img', { name: 'Ana' });
     expect(avatar.tagName).toBe('SPAN');

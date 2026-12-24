@@ -483,6 +483,8 @@ export interface ProjectDetail extends Project {
   can_manage?: boolean;
   /** §266: las empresas con el acuerdo de patrocinio aceptado (público: sin puntos ni montos). */
   sponsors?: { id: string; name: string; logo: string | null }[];
+  /** La propuesta o el acuerdo de la empresa que mira; null para cualquier otro. */
+  my_sponsorship?: { company_id: string; status: Patrocinio['estado'] } | null;
   /** §359: a qué se destina el dinero, en el orden que lo cargó la ONG ([] si no cargó nada). */
   money_uses: MoneyUse[];
 }
@@ -658,6 +660,8 @@ export interface SponsorshipAgreement {
   company_id: string; project_id: string; company_name: string; ngo_name: string; project_title: string; project_status: string;
   status: 'propuesto' | 'aceptado' | 'rechazado'; version: number; message: string | null;
   my_side: 'company' | 'ngo'; points: SponsorshipPoint[];
+  /** La cuenta de la otra parte, para escribirle por el chat. */
+  other_user_id: string;
   /** §264: si cada parte aceptó la versión VIGENTE. */
   accepted: { company: boolean; ngo: boolean };
   /** §324: la última versión que aceptó cada parte, y cuándo aceptó la VIGENTE (null si no la aceptó). */
@@ -703,6 +707,8 @@ export interface EligibleProject { id: string; title: string }
 // GET /api/empresas/me/dashboard — KPIs de patrocinio de la empresa (backend: routes/empresas.js).
 // `impact` mide el impacto de los PROYECTOS con patrocinio aceptado, no de personas de la empresa.
 export interface CompanyDashboardProject {
+  /** La empresa: con `project_id`, la dirección del acuerdo. */
+  company_id: string;
   project_id: string; title: string; image: string | null; project_status: string;
   volunteers_needed: number; current_volunteers: number;
   ngo_id: string; ngo_name: string; ngo_logo: string | null;

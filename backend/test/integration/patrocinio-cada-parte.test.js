@@ -1,7 +1,8 @@
 // test/integration/patrocinio-cada-parte.test.js
 //
-// Lo que cada parte sabe de un acuerdo de patrocinio sin tener que abrirlo: a quién le toca aceptar; en la lista de la ONG,
-// qué ofrece la empresa; y, con un aviso, que la otra parte cambió los puntos.
+// Lo que cada parte sabe de un acuerdo de patrocinio: a quién le toca aceptar; en la lista de la ONG, qué ofrece la empresa;
+// con un aviso, que la otra parte cambió los puntos; con quién seguir hablando; y, en la página del voluntariado, que ya
+// propuso (los demás no se enteran de una propuesta pendiente).
 const { test, describe, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const { setupTestServer } = require('./helpers');
@@ -112,13 +113,54 @@ describe('Qué ofrece la empresa, en la lista de la ONG', () => {
   });
 });
 
+const ngoUser = async (projectId) =>
+  (await db.get('SELECT n.user_id FROM projects p JOIN ngos n ON n.id = p.ngo_id WHERE p.id = $1', [projectId])).user_id;
+
+// Cerrado el acuerdo, lo que sigue se habla en el chat.
+test('el acuerdo le dice a cada parte cuál es la cuenta de la otra; un tercero no lo ve', async () => {
+  const projectId = await newProject();
+  await propose(projectId);
+  const other = async (token) => (await ok(call(`/patrocinios/${empresaId}/${projectId}`, { token }))).agreement.other_user_id;
+  assert.deepEqual([await other(company), await other(ngo)], [await ngoUser(projectId), 'user-comp-1']);
+  assert.equal((await call(`/patrocinios/${empresaId}/${projectId}`, { token: otherNgo })).status, 404);
+});
+
+// Con la propuesta hecha, la página le seguía ofreciendo "Patrocinar este proyecto".
+test('la página del voluntariado le muestra a la empresa su propuesta; los demás solo ven las aceptadas', async () => {
+  const { token: otherCompany } = await ok(call('/auth/register', {
+    method: 'POST', body: { name: 'Otra Corp SA', email: 'otra@corp.com', password: 'Password1', role: 'company' },
+  }), 201);
+  const others = {
+    'sin sesión': undefined, 'otra empresa': otherCompany, 'la ONG dueña': ngo, 'otra ONG': otherNgo, 'una voluntaria': await login('maria@example.com'),
+  };
+  const page = async (projectId, token) => (await ok(call(`/projects/${projectId}`, { token }))).project;
+  const check = async (projectId, status, isPublic) => {
+    assert.deepEqual((await page(projectId, company)).my_sponsorship, status && { company_id: empresaId, status });
+    for (const [who, token] of Object.entries(others)) {
+      const seen = await page(projectId, token);
+      assert.equal(seen.my_sponsorship, null, `${who}, ${status}`);
+      assert.equal(JSON.stringify(seen).includes(empresaId), isPublic, `${who}, ${status}: si la respuesta nombra a la empresa`);
+    }
+  };
+
+  const projectId = await newProject();
+  await check(projectId, null, false);
+  await propose(projectId);
+  await check(projectId, 'propuesto', false);
+  await accept(projectId, ngo, 1);
+  await check(projectId, 'aceptado', true);
+
+  const rejected = await newProject();
+  await propose(rejected);
+  await ok(call(`/patrocinios/${empresaId}/${rejected}/rechazar`, { token: ngo, method: 'POST' }));
+  await check(rejected, 'rechazado', false);
+});
+
 // Guardar cambios le baja la aceptación a la otra parte: sin aviso, sigue creyendo que ya aceptó.
 describe('Cambiar los puntos le avisa a la otra parte', () => {
   const notices = async (projectId) => (await db.all(
     `SELECT user_id, title, body, data FROM notifications WHERE type = 'sponsorship_changed' ORDER BY created_at`
   )).filter((n) => n.data.project_id === projectId);
-  const ngoUser = async (projectId) =>
-    (await db.get('SELECT n.user_id FROM projects p JOIN ngos n ON n.id = p.ngo_id WHERE p.id = $1', [projectId])).user_id;
 
   test('uno por guardado, no por punto: quién, en qué voluntariado, la versión y con qué abrir el acuerdo', async () => {
     const projectId = await newProject();

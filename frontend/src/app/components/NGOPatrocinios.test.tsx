@@ -48,6 +48,14 @@ describe('<NGOPatrocinios />', () => {
     expect(aceptado.className).toContain('bg-people-soft text-people-text');
     expect(screen.getByText('Rechazado').className).toContain('bg-surface-soft text-ink-soft');
   });
+
+  test('cada fila del historial lleva a su acuerdo', async () => {
+    list({ ...pendiente, estado: 'aceptado', project_id: 'proj-a' }, { ...pendiente, estado: 'rechazado', project_id: 'proj-r' });
+    mount();
+    await screen.findByText('Aceptado');
+    expect(screen.getAllByRole('listitem').map(li => within(li).getByRole('link').getAttribute('href')))
+      .toEqual(['/ngo/patrocinios/emp-1/proj-a', '/ngo/patrocinios/emp-1/proj-r']);
+  });
 });
 
 // Aceptar cierra el acuerdo y no tiene vuelta: se decide adentro, con los puntos a la vista.

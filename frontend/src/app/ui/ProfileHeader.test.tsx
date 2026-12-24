@@ -15,4 +15,14 @@ describe('ProfileHeader: estadísticas', () => {
     within(stats).getByRole('button', { name: /Seguidores/ }).click();
     expect(verSeguidores).toHaveBeenCalledTimes(1);
   });
+
+  test.each([
+    [1, '1Voluntariado1Voluntario1Seguidor1Patrocinio1Siguiendo'],
+    [0, '0Voluntariados0Voluntarios0Seguidores0Patrocinios0Siguiendo'],
+    ['—', '—Voluntariados—Voluntarios—Seguidores—Patrocinios—Siguiendo'],
+  ])('con %s, la palabra concuerda con el número', (n, text) => {
+    const stats = ['Voluntariados', 'Voluntarios', 'Seguidores', 'Patrocinios', 'Siguiendo'].map(label => ({ n, label }));
+    render(<ProfileHeader name="Sustentando" kind="org" stats={stats} />);
+    expect(screen.getByRole('group', { name: 'Estadísticas' })).toHaveTextContent(text);
+  });
 });
