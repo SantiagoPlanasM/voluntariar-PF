@@ -46,9 +46,9 @@ export function VolunteerProfile() {
   const [tab, setTab] = useState<TabKey>('volunteering');
 
   const [skillCatalog, setSkillCatalog] = useState<SkillCatalogItem[]>([]);
-  const [mySkills, setMySkills]         = useState<VolunteerSkill[]>([]);
+  const [mySkills, setMySkills]         = useState<VolunteerSkill[] | null>(null);   // null: todavía no llegaron
   const [draftSkills, setDraftSkills]   = useState<{ habilidad_id: string; nivel: string }[] | null>(null);   // null: sin tocar
-  const skills = draftSkills ?? mySkills.map(s => ({ habilidad_id: s.id, nivel: s.nivel }));
+  const skills = draftSkills ?? (mySkills ?? []).map(s => ({ habilidad_id: s.id, nivel: s.nivel }));
 
   const [myFollowerCount, setMyFollowerCount] = useState(0);
   const [myFollowingCount, setMyFollowingCount] = useState(0);
@@ -187,10 +187,10 @@ export function VolunteerProfile() {
             <p className="text-[15px] font-semibold">{user.name}</p>
             {!editing && user.bio && <p className="text-[15px] leading-[1.45] whitespace-pre-line wrap-anywhere">{user.bio}</p>}
             <p className="text-[13px] text-ink-muted">{[user.location, user.email].filter(Boolean).join(' · ')}</p>
-            {!editing && (mySkills.length > 0 || failed.has('skills')) && (
+            {!editing && (!!mySkills?.length || failed.has('skills')) && (
               <div className="flex flex-wrap gap-1.5 mt-1.5">
                 {failed.has('skills') && <span className="text-[13px] text-ink-muted">No se pudieron cargar las habilidades.</span>}
-                {mySkills.map(s => (
+                {mySkills?.map(s => (
                   <span key={s.id} className="h-8 px-3 rounded-full bg-surface-soft text-xs font-semibold inline-flex items-center">
                     {s.nombre} · {NIVEL_LABELS[s.nivel]}
                   </span>
@@ -241,6 +241,9 @@ export function VolunteerProfile() {
                 <p className="text-xs font-semibold text-ink-soft">Habilidades</p>
                 {skillsUnavailable ? (
                   <p className="text-[13px] text-ink-muted">No pudimos cargar tus habilidades: reintentá para editarlas.</p>
+                ) : mySkills === null ? (
+                  // Se guarda la lista entera: elegir una sin tener las que ya estaban las borraría.
+                  <p className="text-[13px] text-ink-muted">Cargando tus habilidades…</p>
                 ) : (<>
                   <div className="flex flex-wrap gap-1.5">
                     {skillCatalog.map(s => {
