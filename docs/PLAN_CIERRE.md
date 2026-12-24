@@ -45,11 +45,11 @@
 - [x] **Cloudinary por carpetas:** hecho en §351 (26/11). Falta la prueba real en producción (ver `PLAN_FEBRERO.md`, "Te toca a vos").
 
 **Diseñado o pedido, sin fecha:**
-- **Verificación de ONG:** el objetivo 11, que sigue sin cumplirse. Los datos de transparencia son el primer paso.
+- **Verificación de ONG** (el objetivo 11): hecha en §317.
 - **Donaciones recurrentes de montos chicos** (suscripciones de Mercado Pago), de la entrevista a FONBEC.
 - **Probar la vinculación OAuth de Mercado Pago** con credenciales productivas, y **pagar el patrocinio** por la pasarela.
-- **Seguridad de la sesión:** revocar las sesiones al cambiar la contraseña (versión de sesión en `users`) y pasar el token del WebSocket al primer mensaje (S8480).
-- **Notificaciones instantáneas,** recordatorios de entrevistas y reputación de usuarios.
+- **Seguridad de la sesión:** revocar las sesiones al cambiar la contraseña, hecho en §358. Falta pasar el token del WebSocket al primer mensaje (S8480).
+- **Notificaciones instantáneas:** hechas en §336 y §365. Faltan los recordatorios de entrevistas y la reputación de usuarios.
 - **Recomendaciones por distancia real** (coordenadas del navegador), paginación de los listados y estado compartido para escalar.
 - **Material de capacitación por voluntariado** y un asistente que guíe al donante.
 - **Detalles vistos al probar el plan B (§308):** `npm run dev` se reiniciaba solo en Windows (resuelto en §352: ahora vigila solo `src`), y `NGOProjectDetail.tsx` muestra lo recaudado con el formato del navegador (`$8,500` en un Chrome en inglés).

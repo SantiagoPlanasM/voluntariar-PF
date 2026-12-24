@@ -10,7 +10,7 @@ Express monolítico sin capas de servicio: cada handler valida, consulta y forma
 ```
 backend/
 ├── src/
-│   ├── index.js          # cabeceras de seguridad, cors, json, carácter nulo, rutas, catálogos (/api/categorias, /roles, /habilidades), 404, errorHandler, listen
+│   ├── index.js          # cabeceras de seguridad, cors, json, carácter nulo, rutas, /health (con ?db=1 prueba la base), /api/stats, catálogos (/api/categorias, /roles, /habilidades), 404, errorHandler, listen
 │   ├── db/index.js       # único acceso a la base (PostgreSQL): consultas y transacciones
 │   ├── middleware/auth.js# requireAuth, optionalAuth, requireRole, signToken
 │   ├── middleware/nullChar.js # rejectNullChar: 400 si llega un carácter nulo o medio emoji. Una vez para toda la API; un formulario con archivos que guarda un campo lo repite detrás de multer
@@ -28,8 +28,8 @@ backend/
 | `auth.js` | `/api/auth` | Registro, login, `me`, foto de perfil, borrar la cuenta; monta `authGoogle.js` y `authPassword.js` |
 | `authGoogle.js` | `/api/auth/google` | Entrar y registrarse con Google |
 | `authPassword.js` | `/api/auth` | Cambiar la contraseña, "¿Olvidaste tu contraseña?" y el aviso por correo |
-| `projects.js` | `/api/projects` | CRUD, búsqueda, comentarios, calificaciones, KPIs, recomendaciones, estado. Exporta `fmt`, `validateProject`, `hasBadWord` |
-| `projectPhoto.js` | `/api/projects` | `PUT /:id/photo` (foto del voluntariado y su encuadre) |
+| `projects.js` | `/api/projects` | CRUD, búsqueda, comentarios, calificaciones, KPIs, recomendaciones, estado. Exporta `fmt`, `validateProject`, `RATINGS_SELECT`, `SKILL_TO_ROLE` |
+| `projectPhoto.js` | `/api/projects` | `PUT /:id/photo` (foto del voluntariado; el encuadre va en el alta y la edición) |
 | `enrollments.js` | `/api/enrollments` | Postulación, aprobación con cupos, horas, entrevistas |
 | `ngos.js` | `/api/ngos` | Perfil, panel, embudo, patrocinios del lado ONG. Exporta `fmtNgo` |
 | `mercadopago.js` | `/api/ngos/me/mercadopago` | Vincular, ver y desvincular la cuenta de la ONG (OAuth) |
@@ -71,6 +71,8 @@ validaciones; lo controla `test/unit/async-handlers.test.js`. Por lo mismo, el W
 | `rateLimit.js` | Limitador en memoria (ventana deslizante): login, registro, contraseñas, donaciones, propuestas de patrocinio, postulaciones, CV, fotos, Momentos, invitaciones, comentarios y mensajes (el chat y los acuerdos). `take([tope, clave], …)` mira y cuenta en el mismo paso, antes de cualquier `await`: si no, los pedidos que llegan juntos pasan todos. `countFailures` es lo mismo para los topes que cuentan solo los fallidos |
 | `clientIp.js` | `clientIp(req)`: la dirección de quien pide, para los topes por IP. En Render (variable `RENDER`, la pone Render) es `CF-Connecting-IP`; si no, `req.ip`. Nadie más usa `req.ip` (lo controla un test) |
 | `time.js` | `toMillis()`: fecha (`Date` o string) → ms |
+| `sessions.js` | Cerrar las sesiones de una cuenta (`users.sesiones_desde`): `currentSession`, `closeSessions`, `closeLiveChannels` |
+| `notify.js` | `notify()`: el único lugar que crea avisos (sección 6) |
 | `push.js` | Push a los dispositivos (VAPID, `web-push`): `sendPush`, alta y baja. `transport.send` se reemplaza en los tests |
 | `logSafe.js` | Texto seguro para los logs (sin saltos de línea inyectados) |
 | `storage.js` | Cloudinary por REST: imágenes y PDF privados |
@@ -138,7 +140,7 @@ const recurso = await db.get('SELECT ... WHERE id=$1 AND ngo_id=$2', [req.params
 
 **Equipo de la ONG:** donde puede actuar un miembro (postulaciones, CV, entrevistas, horas, Momentos), el endpoint pregunta a `ngoAccess` en vez de buscar la ONG por `user_id`:
 - la coordinación gestiona postulaciones, CV, entrevistas y horas;
-- la comunicación publica Momentos;
+- la coordinación y la comunicación publican Momentos;
 - editar voluntariados, Mercado Pago y patrocinios sigue exigiendo la cuenta de la ONG.
 
 ## 4. Respuestas: `fmt()` y nombres de campos
@@ -203,7 +205,7 @@ Con `onboarding@resend.dev`, Resend solo entrega a la casilla de la cuenta (403 
 Todas se crean con `notify(userId, type, title, body, data)` de `lib/notify.js`: guarda la fila y, ya guardada, manda `{ type: 'notification', kind: type }` por el WebSocket a las conexiones abiertas del destinatario (`sendToUser`). Ningún otro archivo inserta en `notifications` (lo controla `notifications-push.test.js`). Un aviso que nombra a una persona lleva su id en `data` (`user_id`): así se va si ella borra su cuenta.
 
 - Se llama después de la operación principal y del COMMIT (regla 21), nunca dentro de `db.transaction()`.
-- Si el alta falla, `notify` rechaza y no avisa. Casi todos los que llaman lo ignoran con `.catch(() => {})`: no se registra y no se reintenta.
+- Si el alta falla, `notify` lo deja en el log, rechaza y no avisa. Casi todos los que llaman lo ignoran con `.catch(() => {})`: no se reintenta.
 - **Push (§365):** después del WebSocket, `notify` llama a `sendPush` de `lib/push.js` sin esperarlo: título (120) y texto (300) a todos los dispositivos de la cuenta, cifrados. Un 404/410 borra el dispositivo; otro error se registra sin el `endpoint`. Los mensajes del chat no pasan por `notify`: no mandan push.
   - Variables: `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY` (sin las dos, no hay push) y `VAPID_SUBJECT` (opcional; por defecto `APP_URL`). Cambiarlas obliga a cada persona a activar de nuevo.
   - `closeLiveChannels` (`lib/sessions.js`) borra los dispositivos al cerrar las sesiones de una cuenta.
@@ -211,8 +213,8 @@ Todas se crean con `notify(userId, type, title, body, data)` de `lib/notify.js`:
 
 ## 7. Problemas conocidos
 
-- **Rutas después de `module.exports`:** `projects.js`, `ngos.js` y `empresas.js` registran rutas después de exportar el router. Es el patrón para exportar helpers.
+- **Rutas después de `module.exports`:** `projects.js` registra las de los KPIs después de exportar el router. Andan igual: es el mismo objeto.
 - **`attachAssoc` repetido:** el mismo bloque sigue copiado en `GET /api/follows/project` y `/feed`.
 - **Sin paginación real:** el `limit` por defecto es 20 y el tope 500, que es lo que pide Explorar.
 - **Búsquedas sin índice:** `ILIKE` sobre título y descripción hace un recorrido completo.
-- **Notificaciones silenciosas:** si fallan, nadie se entera.
+- **Notificaciones silenciosas:** si fallan, solo queda en el log.

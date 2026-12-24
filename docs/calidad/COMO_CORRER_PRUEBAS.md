@@ -18,7 +18,7 @@
 | **Unitarias + integración (API) del backend** | `npm test` | `backend/` | `node --test`: `test/unit/` y `test/integration/` contra PostgreSQL 18. Hasta el 22/12/2026 corrían también contra SQLite, y el informe habla de las dos (808 y 810 en el CI #15) |
 | Con la zona horaria de Córdoba | `TZ=America/Argentina/Cordoba npm test` (en PowerShell: `$env:TZ='America/Argentina/Cordoba'; npm test`) | `backend/` | Detecta fechas corridas un día |
 | **Cobertura del backend** | `node --test --experimental-test-coverage --test-coverage-include='src/**' --test-coverage-include='scripts/**'` | `backend/` | La misma medición que el CI |
-| **Unitarias / componentes del frontend** | `npm test` | `frontend/` | Vitest + Testing Library (699) |
+| **Unitarias / componentes del frontend** | `npm test` | `frontend/` | Vitest + Testing Library |
 | **Cobertura del frontend** | `npm run test:coverage` | `frontend/` | Falla si las líneas bajan del 80 % |
 | **Tipos** | `npm run typecheck` | `frontend/` | TypeScript 7 (nunca `npx tsc`) |
 | **End to end** | `npm test` (uno solo: `npm test -- chat`) | `e2e/` | Playwright maneja el Chrome instalado, sin abrir ventanas, contra la app levantada con Docker. Si algo falla, muestra el comando para ver la grabación paso a paso |

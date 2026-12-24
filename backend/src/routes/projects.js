@@ -443,20 +443,12 @@ router.get('/', optionalAuth, async (req, res) => {
 });
 
 // ── GET /api/projects/recommended ─────────────────────────────────────────
-// Recomendación basada en reglas (sin ML/IA), usando 8 señales disponibles
-// en la plataforma para un scoring de 0-100 puntos explicable y portable.
-//
-// Señales: afinidad temática (30pts), match de habilidades (20pts),
-// afinidad con ONG (15pts), actividad social (15pts), proximidad
-// geográfica (10pts), urgencia de cupos (8pts), novedad (7pts),
-// popularidad/rating (5pts), momentum (5pts).
+// Recomendación basada en reglas (sin ML/IA), con un puntaje que se puede explicar. Las 9 señales, sus puntos, el arranque
+// en frío y la diversidad están en src/lib/recommender.js (§287); acá se juntan los datos.
 //
 // IMPORTANTE: esta ruta tiene que estar declarada ANTES de GET /:id — si
 // fuera después, Express interpretaría "recommended" como si fuera el
 // parámetro :id y esta ruta nunca se alcanzaría.
-
-// El puntaje (9 señales, arranque en frío, diversidad) está en src/lib/recommender.js (§287); acá se juntan los datos.
-
 router.get('/recommended', requireAuth, requireRole('volunteer'), async (req, res) => {
   try {
     // clampInt como los otros listados: antes `Math.min(parseInt(limit) || 10, 30)` dejaba pasar un negativo,

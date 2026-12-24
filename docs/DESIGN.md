@@ -770,9 +770,8 @@ Después: un aviso "¡Listo! Te avisamos cuando **Verde Futuro** responda", y el
 en Mis voluntariados → Postulaciones. La respuesta de la ONG llega como notificación y por
 email.
 
-> Los cupos por rol ya se guardan (`project_roles.cantidad`), pero la inscripción no registra qué
-> rol eligió la persona ni cuántos lugares de cada rol quedan. Hasta agregarlo en el backend, el paso
-> 2 muestra los roles como información y la hoja sigue igual.
+> **Hecho (§360):** el rol se elige al inscribirse, con los lugares que quedan de cada uno, o "Donde
+> haga falta". Se guarda con la postulación, y la ONG lo puede cambiar.
 
 ### Donación
 
@@ -936,7 +935,7 @@ La app ya usa **Lucide** (`lucide-react`): se queda, con `strokeWidth={1.75}` po
   palabras simples y "Probar de nuevo".
 
 > En la app, los estados de error ya tienen componentes con sus reglas (`LoadError` para una pantalla
-> que carga un recurso por id, `InlineError` para una sección; ver `FRONTEND_CONTEXT.md` §12). El
+> que carga un recurso por id, `InlineError` para una sección; ver `FRONTEND_CONTEXT.md` §5). El
 > rediseño cambia cómo se ven, no cuándo aparecen.
 
 ## Accesibilidad
@@ -953,7 +952,7 @@ La app ya usa **Lucide** (`lucide-react`): se queda, con `strokeWidth={1.75}` po
 - La app tiene que funcionar con el texto agrandado al 200% sin que se corten nombres ni botones.
 - Se mantienen las reglas que la app ya cumple y que tienen tests: nombres accesibles en botones de
   ícono, `aria-pressed` en los que alternan, etiquetas asociadas, tarjetas que son `<Link>`
-  (`FRONTEND_CONTEXT.md` §13, `A11yNames.test.tsx`).
+  (`FRONTEND_CONTEXT.md` §5, `A11yNames.test.tsx`).
 
 ## Voz y textos
 
@@ -1077,7 +1076,8 @@ Al construir una pantalla con este archivo:
   Córdoba, para sumarte o donar"), los tres números reales de `GET /api/stats` en `number` y un
   botón primario "Crear cuenta". Si los números son 0, no se muestran (como hoy, §129).
 - Tocar "Inscribirme", "Donar", "Seguir" o "me gusta" abre el ingreso **y vuelve a esa acción** al
-  terminar (hoy se pierde el contexto: `FRONTEND_CONTEXT.md` §10).
+  terminar (hoy el ingreso se abre encima de la página, pero después hay que tocar el botón otra vez,
+  y desde la portada lleva al Inicio).
 
 ### Registro e ingreso (onboarding)
 
@@ -1243,8 +1243,8 @@ Al construir una pantalla con este archivo:
 - **Hecho (T8):** los cinco pasos, la barra y "Atrás" como texto. El borrador queda en el navegador
   (sin la foto) y al volver lo avisa con "Empezar de nuevo". En "Revisar", debajo de la tarjeta, un
   resumen de lo que la tarjeta no muestra (lugar marcado, fecha, roles, costo, meta, destino del
-  dinero). Al editar, "Guardar cambios" está en todos los pasos. **Falta, porque necesita backend:**
-  cupos por rol.
+  dinero). Al editar, "Guardar cambios" está en todos los pasos.
+- **Hecho (§360):** en el paso 3, cada rol con sus lugares; con roles, el total es la suma.
 - **Hecho (§359):** en el paso 4, "A qué se destina el dinero (opcional)": concepto y monto con
   "Agregar destino", cada destino con su botón de quitar (ícono de 44px) y el total; hasta 10. Viaja
   con el borrador y se guarda también al editar.
@@ -1341,7 +1341,7 @@ sueltos numerados.
 ### Pendientes que quedan
 
 - Publicaciones de empresas, comentarios y guardados en publicaciones, "Seguido por…", patrocinadores
-  en la tarjeta, lugares reservados por empresas, el rol elegido al inscribirse, intereses
-  guardados, donación mensual, presencia en el chat y preferencias de avisos:
-  están diseñados acá, pero **necesitan backend** (ver `docs/archivo/PLAN_REDISENO_FRONTEND.md`, parte 4).
+  en la tarjeta, lugares reservados por empresas, intereses guardados, donación mensual, presencia en
+  el chat y preferencias de avisos: están diseñados acá, pero **necesitan backend** (ver
+  `docs/archivo/PLAN_REDISENO_FRONTEND.md`, parte 4).
 - El reporte mensual descargable (PDF) de la ONG.

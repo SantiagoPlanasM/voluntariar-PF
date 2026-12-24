@@ -12,7 +12,8 @@
 | `UUID_PK` | `TEXT PRIMARY KEY DEFAULT gen_random_uuid()` |
 | `NOW` | `TIMESTAMPTZ DEFAULT NOW()`; llega como `Date` |
 
-- Las tablas con entidad propia usan `id TEXT` (UUID), pero las altas no usan el default: generan el id con `crypto.randomUUID()` y releen por id (regla 23).
+- Las tablas con entidad propia usan `id TEXT` (UUID). Las altas lo generan con `crypto.randomUUID()` y releen por id (regla 23).
+  - Usan el default las que no lo necesitan: los perfiles (`voluntarios`, `ngos`, `empresas`), `notifications`, `requisitos`, `ratings`, los roles y categorías que se crean al publicar, y `enrollments`, que se relee por su UNIQUE de persona y voluntariado.
 - Las tablas N:M tienen PK compuesta.
 - Cuatro tienen otra PK: los dos tokens de un solo uso y `mp_oauth_states`, el hash del código; `ngo_cuentas_mp`, el `ngo_id`.
 - `created_at` no identifica una fila (regla 23), y para ordenar lleva un desempate: dos filas de una misma transacción tienen la misma fecha.
@@ -33,7 +34,7 @@
 
 ## 2. Columnas
 
-Notación: `FK→tabla` con su `ON DELETE` (CASCADE si no se dice otra cosa). Todas tienen `created_at`; las marcadas con `upd` tienen también `updated_at`.
+Notación: `FK→tabla` con su `ON DELETE` (CASCADE si no se dice otra cosa). Todas tienen `created_at`, salvo `ngo_categorias`, `empresa_categorias`, `project_categorias`, `project_roles`, `voluntario_habilidades` y `patrocinio_retiros`; las marcadas con `upd` tienen también `updated_at`.
 
 ### Usuarios y perfiles
 - **`users`** (upd): id · name NOT NULL · email NOT NULL UNIQUE · password (hash bcrypt) · role (`volunteer`/`ngo`/`company`, default `volunteer`) · avatar · avatar_provider_id · bio · location · google_sub (UNIQUE, NULL sin Google; §314) · sesiones_desde (BIGINT, ms; los tokens emitidos antes no valen; NULL = nunca se cerraron; §358).
@@ -46,9 +47,9 @@ Notación: `FK→tabla` con su `ON DELETE` (CASCADE si no se dice otra cosa). To
   - `cuit` se guarda normalizado (`XX-XXXXXXXX-X`, con dígito verificador válido) y `transparencia_url` es https. Son públicos (`cuit`, `transparency_url`) y **no son una verificación**.
 - **`empresas`** (upd): id · user_id UNIQUE FK→users · nombre · descripcion · mision · ubicacion · foto_perfil · banner · industria · followers.
 - **`ngo_miembros`** (upd): id · ngo_id FK→ngos · user_id FK→users (un voluntario) · rol (`coordinador`/`comunicador`) · estado (`invitado`/`activo`, default `invitado`) · invitado_por FK→users SET NULL · `UNIQUE(ngo_id, user_id)`.
-- **`empresa_voluntarios`** (upd, §355): id · empresa_id FK→empresas · user_id FK→users (un voluntario) · cargo (opcional) · estado (`invitado`/`activo`, default `invitado`) · invitado_por FK→users SET NULL · `UNIQUE(empresa_id, user_id)`. Todavía no reserva cupos.
   - El dueño no está acá: es `ngos.user_id`.
   - Solo cuentan los `activo` (`lib/ngoAccess.js`), y una persona puede estar en varias ONG.
+- **`empresa_voluntarios`** (upd, §355): id · empresa_id FK→empresas · user_id FK→users (un voluntario) · cargo (opcional) · estado (`invitado`/`activo`, default `invitado`) · invitado_por FK→users SET NULL · `UNIQUE(empresa_id, user_id)`. Todavía no reserva cupos.
 - **`ngo_validaciones`** (upd): id · ngo_id UNIQUE FK→ngos · cuit (normalizado) · personeria (`asociacion_civil`/`fundacion`/`cooperativa`/`mutual`/`otra`) · estatuto_id · constancia_id · estado (`en_revision`/`aprobada`/`rechazada`, default `en_revision`) · motivo · revisado_por FK→users SET NULL · revisado_at.
   - `estatuto_id` y `constancia_id` son `public_id` de PDF **privados** de Cloudinary, como `cv_url`; ninguna respuesta los expone.
   - `rechazada` sin `revisado_at` no es un rechazo (un admin siempre deja la fecha): la ONG estaba validada y cambió el nombre o el CUIT. `motivo` dice qué cambió y la API la muestra como `outdated`.
@@ -79,7 +80,7 @@ Notación: `FK→tabla` con su `ON DELETE` (CASCADE si no se dice otra cosa). To
 - **`enrollments`** (upd): id · user_id FK→users · project_id FK→projects · status (`pending`/`approved`/`rejected`/`cancelled`) · mensaje (en la API, `message`) · horas_realizadas (≥ 0) · telefono · `UNIQUE(user_id, project_id)`.
   - `telefono` es opcional y sale como `phone`. La ONG lo ve solo con la postulación `pending` o `approved`.
   - `rol_id` FK→roles SET NULL (§360): el rol que eligió o le asignó la ONG; `null` = "Donde haga falta". Cuenta solo si el rol sigue en `project_roles` del voluntariado.
-- **`reuniones`** (entrevistas): id · enrollment_id FK→enrollments · user_id, project_id FK (los llena el backend desde la postulación) · fecha (`YYYY-MM-DD`) · horario (`HH:MM`) · link · lugar · nota · estado (`programada`/`realizada`/`cancelada`) · empleado_id FK→empleados SET NULL (sin uso).
+- **`reuniones`** (entrevistas, upd): id · enrollment_id FK→enrollments · user_id, project_id FK (los llena el backend desde la postulación) · fecha (`YYYY-MM-DD`) · horario (`HH:MM`) · link · lugar · nota · estado (`programada`/`realizada`/`cancelada`) · empleado_id FK→empleados SET NULL (sin uso).
   - Índice único parcial: una sola `programada` por postulación.
 - **`comments`**: id · project_id FK · user_id FK · comment NOT NULL.
 - **`ratings`**: id · project_id FK · user_id FK · rating (1–5) · comment · `UNIQUE(user_id, project_id)`. El `INSERT … ON CONFLICT (user_id, project_id) DO UPDATE` de la API depende de ese UNIQUE: no sacarlo.
@@ -90,7 +91,7 @@ Notación: `FK→tabla` con su `ON DELETE` (CASCADE si no se dice otra cosa). To
 - **`notifications`**: id · user_id FK · type · title · body · read (BOOLEAN) · data (JSONB; se guarda con `JSON.stringify` y se lee como objeto).
 - **`push_subscriptions`** (§365): id · user_id FK (CASCADE) · endpoint UNIQUE · p256dh · auth. Un dispositivo con push por fila. Se borran al desactivar, al cerrar las sesiones de la cuenta (§358) y cuando el servicio de push responde 404/410.
 - **`posts`** (Momentos): id · user_id FK · project_id FK · caption (≤ 500 por la API).
-  - Pueden publicar quien tiene la inscripción aprobada, la ONG dueña y su comunicación. El límite de 10 por hora se impone en la ruta.
+  - Pueden publicar quien tiene la inscripción aprobada, la ONG dueña y su equipo activo (coordinación y comunicación). El límite de 10 por hora se impone en la ruta.
 - **`post_media`**: id · post_id FK · url (base de Cloudinary, sin transformaciones) · provider_id (nunca sale en la API) · position · width · height.
 - **`post_likes`**: PK (post_id, user_id); la API usa `ON CONFLICT DO NOTHING`.
 
@@ -124,12 +125,13 @@ Notación: `FK→tabla` con su `ON DELETE` (CASCADE si no se dice otra cosa). To
 ## 3. Borrado
 
 - **Todo es borrado físico en cascada,** sin soft-delete. Borrar un `user` elimina su perfil, sus proyectos (si es ONG, con sus postulaciones, comentarios, KPIs, etc.), sus postulaciones, mensajes, avisos, seguimientos y Momentos.
-- **Excepciones con `SET NULL`:** `donaciones.user_id`, `.project_id` y `.ngo_id`, `reuniones.empleado_id`, `ngo_validaciones.revisado_por`, y los `autor_id` / `invitado_por`.
+- **Excepciones con `SET NULL`:** `donaciones.user_id`, `.project_id`, `.ngo_id` y `.donacion_original_id`, `enrollments.rol_id`, `reuniones.empleado_id`, `ngo_validaciones.revisado_por`, `patrocinio_puntos.editor_id`, y los `autor_id` / `invitado_por`.
   - **Una donación no se borra con la cuenta de quien donó:** queda sin la persona, así `recaudado` se explica y una devolución posterior resta. Una base de antes de 2026-12-23 la borraba en cascada: `migrate.js` le cambia esa restricción una sola vez.
 - **Archivos de Cloudinary:** la base no los borra. Lo hacen las rutas: borrar un voluntariado borra su foto y las de sus Momentos; borrar la cuenta borra el CV, su foto de perfil, los Momentos y, si es ONG, las fotos de sus voluntariados y los PDF de su validación; cambiar la foto de perfil borra la anterior. Las de perfil subidas antes de `avatar_provider_id` quedan.
 
 ## 4. Índices
 
+- **users:** el único `idx_users_google_sub` sobre `google_sub` (los NULL no chocan).
 - **projects:** `ngo_id`, `status`, `tipo`, `ubicacion`.
 - **enrollments:** `user_id`, `project_id`, `status`.
 - **Del contenido de un proyecto:** `comments`, `ratings`, `requisitos`, `kpis`, `project_destinos`, `reuniones` (`project_id`, `user_id`, `enrollment_id` y el único parcial `idx_reuniones_una_programada`).
@@ -144,7 +146,7 @@ No hay índices de texto: las búsquedas `ILIKE` sobre título y descripción re
 
 ## 5. Seed (`backend/scripts/seed.js`)
 
-- Es idempotente, con ids legibles (`user-vol-1`, `ngo-1`, `project-…`) y contraseña `Password1` (las credenciales están en el `README.md` de la raíz). Carga voluntarios, ONG, una empresa, unos 12 proyectos con roles y requisitos, seguimientos y el equipo de Sustentando (`ngo_miembros`: Sofía, `user-vol-4`, coordinadora activa; Lucía, invitada a Comunicación). Sofía está solo para eso: los tests usan a María, Juan y Lucía como voluntarios sin acceso al equipo.
+- Es idempotente, con ids legibles (`user-vol-1`, `ngo-1`, `proj-1`) y contraseña `Password1` (las credenciales están en el `README.md` de la raíz). Carga voluntarios, ONG, una empresa, 12 proyectos con roles y requisitos, postulaciones, reseñas, seguimientos entre voluntarios y el equipo de Sustentando (`ngo_miembros`: Sofía, `user-vol-4`, coordinadora activa; Lucía, invitada a Comunicación). Sofía está solo para eso: los tests usan a María, Juan y Lucía como voluntarios sin acceso al equipo. No carga mensajes, Momentos, donaciones ni patrocinios.
 - **No corre en producción:** con `NODE_ENV=production` sale con código 1 antes de abrir la base. Para una base local con ese `.env`: `NODE_ENV=development npm run db:seed`.
 
 ## 6. Problemas conocidos

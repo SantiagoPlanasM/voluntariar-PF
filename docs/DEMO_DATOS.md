@@ -10,8 +10,8 @@
 ## 0. Antes de empezar
 
 - Despertá la API: abrí el sitio y esperá a que cargue la portada (en el plan gratuito, ~1 minuto la primera vez).
-- La base gratuita de Render **vence el 14 de noviembre**; la defensa es el 5. Cargá todo con tiempo, pero no antes de los
-  últimos cambios de esquema (hoy no hay ninguno pendiente).
+- La base está en Neon y no vence; la presentación final es después de febrero de 2027. Cargá todo con tiempo, pero no
+  antes de los últimos cambios de esquema.
 - Cada cuenta necesita un email distinto. Sirven alias tipo `tuemail+ong1@gmail.com`: los emails automáticos te llegan a vos
   igual, porque el remitente es de prueba (§177, "Limitaciones de esta demo" en `/privacidad`).
 - Para registrar una ONG o una empresa, elegí el rol en el formulario de registro.
@@ -37,7 +37,7 @@
 4. **Vincular Mercado Pago** (el aviso "Configurar" del Panel, o Configuración → "Cuenta de Mercado Pago"): sin cuenta vinculada la ONG no recibe donaciones y el botón "Donar" no aparece (§215). El botón OAuth no se probó en vivo; la ONG SANTI se vinculó a mano con `scripts/vincular-mp-manual.js`.
 5. **Panel → "Crear voluntariado"** (en el celular, "Crear"), dos por ONG:
    - uno **fugaz** y uno **sostenido**;
-   - con **imagen** (URL), **ubicación en el mapa** (paso Detalles: escribir la dirección, "Buscar en el mapa" y elegir el resultado, o tocar el mapa; el pin se arrastra. **Desde §260 es obligatoria en un presencial**: sin el pin no deja seguir), roles y requisitos;
+   - con **foto** (se sube el archivo y se elige el encuadre), **ubicación en el mapa** (paso "Cuándo y dónde": escribir la dirección, "Buscar en el mapa" y elegir el resultado, o tocar el mapa; el pin se arrastra. **Desde §260 es obligatoria en un presencial**: sin el pin no deja seguir), roles y requisitos;
    - en la ONG 1, con **meta de financiamiento** (por ejemplo $50.000), para que se vea la barra;
    - en la ONG 2, sin meta (para mostrar "Recaudado en donaciones").
 6. En un proyecto de la ONG 1, **KPIs**: dos indicadores con valor y fecha.
@@ -76,7 +76,7 @@ Para que en la defensa se vea el equipo sin armarlo en vivo:
 2. Como **Sofía**: en su **Inicio** aparece "ONG 1 te invitó a su equipo" → **"Aceptar"** → **"Abrir el panel"**.
 3. Como **ONG 1**: invitar a **Martín** con el rol **Comunicación** y dejar la invitación **pendiente** (Martín la acepta en vivo en la defensa).
 
-La invitación no manda mail: solo el aviso dentro de la app (campanita y el Inicio).
+La invitación no manda mail: solo el aviso dentro de la app (campanita y el Inicio) y el del celular, si activó las notificaciones.
 
 ## 3. Chequeo final (antes de la defensa)
 

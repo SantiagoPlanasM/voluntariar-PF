@@ -268,7 +268,8 @@ router.put('/me/photo', requireAuth, (req, res, next) => {
 //    voluntarios; cupos de sus inscripciones aprobadas) y borra el usuario: el resto cae por ON DELETE CASCADE (perfil,
 //    inscripciones, mensajes, notificaciones, Momentos, follows y, si es ONG, sus proyectos). Después del COMMIT se corta
 //    su chat, se les avisa a quienes contaban con esa persona o con esa ONG (lib/projectNotices) y se borran, en lo posible,
-//    sus archivos de Cloudinary (el CV, su foto y las de Momentos).
+//    sus archivos de Cloudinary: el CV, su foto, las de Momentos y, si es ONG, las de sus voluntariados y los PDF de su
+//    validación.
 const DELETION_TTL_MS = 60 * 60 * 1000;
 const DELETION_REQUESTS_PER_USER = createLimiter({ max: 3, windowMs: 60 * 60 * 1000 });
 const INVALID_LINK = 'El link no es válido o ya se usó. Pedí uno nuevo desde tu perfil.';

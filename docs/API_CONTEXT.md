@@ -47,7 +47,7 @@
 | GET, PUT | `/api/ngos/me` | Sí | ngo |
 | GET | `/api/ngos/:id/dashboard` | Sí | ngo dueña |
 | GET · PATCH | `/api/ngos/me/patrocinios` · `/me/patrocinios/:empresaId/:projectId` | Sí | ngo |
-| GET, POST, DELETE | `/api/ngos/me/mercadopago` (+ POST `/connect`, `/callback`) | Sí | ngo |
+| GET, DELETE | `/api/ngos/me/mercadopago` (+ POST `/connect`, `/callback`) | Sí | ngo |
 | GET, POST · GET | `/api/ngos/me/validacion` · `/me/validacion/documento/:tipo` | Sí | ngo |
 | GET · GET · POST | `/api/admin/validaciones` · `/:id/documento/:tipo` · `/:id/aprobar`, `/:id/rechazar` | Sí | mail en `ADMIN_EMAILS` y sesión iniciada con Google |
 | GET | `/api/empresas`, `/api/empresas/:id` | No | — |
@@ -66,7 +66,8 @@
 | GET | `/api/voluntarios/:userId` | No | — |
 | POST, DELETE | `/api/follows/ngo/:ngoId`, `/project/:projectId`, `/volunteer/:userId` | Sí | volunteer |
 | GET | `/api/follows/ngo`, `/project`, `/volunteer/following`, `/volunteer/followers`, `/feed` | Sí | volunteer |
-| GET | `/api/follows/ngo/:ngoId/status`, `/project/:projectId/status` (opcional), `/volunteer/:userId/status`, `/volunteer/:userId/followers`, `/volunteer/:userId/following` | No | — |
+| GET | `/api/follows/ngo/:ngoId/status`, `/project/:projectId/status`, `/volunteer/:userId/status` | Opcional (sin sesión, `{ following: false }`) | — |
+| GET | `/api/follows/volunteer/:userId/followers`, `/volunteer/:userId/following` | No | — |
 | GET · POST | `/api/posts/eligible-projects` · `/api/posts` | Sí | volunteer, ngo (y su equipo) |
 | GET | `/api/posts`, `/api/posts/:id` | Opcional | — |
 | POST, DELETE · DELETE | `/api/posts/:id/like` · `/api/posts/:id` | Sí | cualquiera · autor u ONG dueña |
@@ -99,7 +100,7 @@
 - **Errores:** 400 validación · 409 "Ya existe una cuenta con ese email" (también si llegan dos a la vez, por el UNIQUE) · 429 pasados 20 registros por IP por hora (cuentan todos los intentos).
 
 ### `POST /login`
-- **Body:** `{ email, password }` → **200** `{ token, user }`.
+- **Body:** `{ email, password }` → **200** `{ message, token, user }`.
 - **Errores:** 400 si faltan datos · 401 "Email o contraseña incorrectos", igual exista o no el email y con el mismo trabajo (compara contra un hash fijo).
 - **Límite:** cuentan solo los 401: 10 por email+IP y 50 por IP cada 15 minutos → 429. Un login correcto limpia el contador.
 - El tope de 72 bytes solo se aplica al registrarse.
@@ -275,9 +276,9 @@
   - `tipo_valor` es `numero` (por defecto), `porcentaje` o `booleano`;
   - `valor` es un número que entre en la columna (REAL: ni `1e39` ni `1e-50`) o vacío; `fecha` es una fecha `YYYY-MM-DD` que exista.
   - **201:** `{ kpi }`.
-- **`PUT /:id/kpis/:kpiId`:** **no es parcial**: pisa todo con el body. **200:** `{ kpi }`.
+- **`PUT /:id/kpis/:kpiId`:** **no es parcial**: pisa todo con el body y vacía lo que no viene, también `tipo_valor` (acá no tiene valor por defecto). **200:** `{ kpi }`.
 - **`DELETE /:id/kpis/:kpiId`** → `{ message: "KPI eliminado" }`.
-- **Errores:** 403 "Sin permiso sobre este proyecto" si el proyecto no es suyo; 404 si el KPI no es de ese proyecto.
+- **Errores:** 403 si el proyecto no es suyo ("Sin permiso sobre este proyecto" al crear, "Sin permiso" al editar o borrar); 404 si el KPI no es de ese proyecto.
 
 ---
 

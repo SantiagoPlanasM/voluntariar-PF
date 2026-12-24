@@ -20,7 +20,7 @@ Cualquier visitante puede explorar sin cuenta (`optionalAuth`).
 
 ## Arquitectura
 
-Monorepo con dos paquetes npm (`backend/`, `frontend/`), `render.yaml` para Render y `compose.yaml` para levantar todo con Docker.
+Monorepo con tres paquetes npm (`backend/`, `frontend/` y `e2e/`, las pruebas desde un navegador), `render.yaml` para Render y `compose.yaml` para levantar todo con Docker.
 
 ```
 React 18 SPA (Vite, React Router 7, Tailwind 4) ── lib/api.ts (fetch + JWT) ──► Express 4 (Node ≥22)
@@ -46,7 +46,7 @@ Express ── src/db/index.js (pg) ──► PostgreSQL 18 (Docker en una PC y 
 ## Convenciones
 
 - **DB en español, API y frontend en inglés.** El puente son `fmt()` / `fmtNgo()` / `fmtEmpresa()`, listas blancas: un campo nuevo que no se agregue ahí no llega al frontend.
-- **IDs:** `TEXT` con UUID; las altas lo generan con `crypto.randomUUID()` y releen por id.
+- **IDs:** `TEXT` con UUID. Las altas lo generan con `crypto.randomUUID()` y releen por id; las que no lo necesitan usan el default de la base (`DATABASE_CONTEXT.md` §0).
 - **SQL:** parámetros `$1, $2...` siempre; nunca un valor pegado en el texto de la consulta.
 - **Errores:** `{ error: "mensaje en español" }` con su código HTTP; nunca stack traces. Si la pantalla tiene que reconocer cuál es, van con `code` (`{ error, code }`). El cliente los relanza como `ApiError` con `status` y `code`.
 - **Esquema:** solo aditivo (`CREATE TABLE IF NOT EXISTS`, `addColumnIfNotExists`).
@@ -65,5 +65,5 @@ Express ── src/db/index.js (pg) ──► PostgreSQL 18 (Docker en una PC y 
 - **Sin paginación real:** los listados usan un `limit` alto (Explorar pide 500).
 - **Escala horizontal:** las conexiones del chat y el limitador de intentos viven en memoria.
 - **Validaciones duplicadas** en los dos lados (regex de auth, palabras prohibidas). Un test exige que `backend/src/lib/badWords.js` y `frontend/src/lib/badWords.ts` sean iguales.
-- En `projects.js`, `ngos.js` y `empresas.js` hay rutas registradas después de `module.exports`: es el patrón para exportar helpers (`fmt`, `validateProject`, `hasBadWord`).
+- En `projects.js`, las rutas de los KPIs se registran después de `module.exports`. Andan igual: es el mismo objeto.
 - **Render gratis:** la API se duerme a los 15 minutos. La base está en Neon: se suspende sin uso y se despierta sola.

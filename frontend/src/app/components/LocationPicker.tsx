@@ -1,4 +1,4 @@
-// src/app/components/LocationPicker.tsx — el lugar del voluntariado en el mapa (alta, paso Detalles).
+// src/app/components/LocationPicker.tsx — el lugar del voluntariado en el mapa (alta, paso "Cuándo y dónde").
 //
 // Antes el alta mandaba solo el texto de la ubicación y el mapa de Explorar ponía esos voluntariados en un punto
 // inventado. Acá se busca la dirección (Nominatim, vía `geocodeAddress`) o se toca el mapa, y el pin se arrastra para
