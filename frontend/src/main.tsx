@@ -8,12 +8,10 @@ import { UiProvider } from './app/ui/UiProvider';
 import { PwaNotices } from './app/layout/PwaNotices';
 import { RouteProgress } from './app/layout/RouteProgress';
 import { watchInstall } from './pwa/install';
-import { registerSw } from './pwa/registerSw';
+import { OfflineCopy } from './pwa/OfflineCopy';
 import './styles/index.css';
 
 watchInstall();
-// Solo en el sitio compilado: en desarrollo guardaría archivos viejos entre recargas.
-if (import.meta.env.PROD) void registerSw((path) => void router.navigate(path));
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -23,6 +21,8 @@ createRoot(document.getElementById('root')!).render(
           <RouteProgress router={router} />
           <RouterProvider router={router} />
           <PwaNotices />
+          {/* Solo en el sitio compilado: en desarrollo guardaría archivos viejos entre recargas. */}
+          {import.meta.env.PROD && <OfflineCopy navigate={(path) => void router.navigate(path)} />}
         </UiProvider>
       </ChatProvider>
     </AuthProvider>

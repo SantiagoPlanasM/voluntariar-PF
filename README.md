@@ -370,7 +370,7 @@ Cada ruta, con su autenticación, cuerpo, respuestas y errores, está en [`docs/
 | `/api/donaciones` | `routes/donaciones.js` | Donar con Mercado Pago, la vuelta del pago y el aviso (webhook) |
 | `/api/faqs` | `routes/faqs.js` | El Asistente de preguntas frecuentes |
 | `/api/categorias`, `/api/roles`, `/api/habilidades`, `/api/stats` | `src/index.js` | Catálogos y cifras de la portada |
-| `/health` | `src/index.js` | Estado y commit desplegado |
+| `/health` | `src/index.js` | Estado y commit desplegado (`?db=1`: también la base) |
 
 ---
 

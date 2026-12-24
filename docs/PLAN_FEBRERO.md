@@ -101,7 +101,7 @@
 - [ ] Mercado Pago, Webhooks: activar los eventos **Contracargos** y **Vinculación de aplicaciones**.
 
 **Probar en producción**
-- [ ] En un celular real, Android y iPhone: instalar la app, notificaciones push, entrar con Google, volver de Mercado Pago,
+- [ ] En un celular real, Android y iPhone: instalar la app y abrirla en modo avión, notificaciones push, entrar con Google, volver de Mercado Pago,
   inscribirse con el teclado abierto y, con un chat abierto, quedarse sin internet y volver.
 - [ ] Validación de ONG: pedirla, y aprobarla o rechazarla como admin. Ya validada, cambiarle el nombre: avisa, la pierde y se puede volver a mandar.
 - [ ] Postulaciones: filtros, decisión en lote y cupos por rol. Después, cargar horas y finalizar: a la persona le llegan los

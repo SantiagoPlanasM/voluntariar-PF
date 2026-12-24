@@ -3,6 +3,7 @@ import { safePath } from './swHandlers';
 
 const CHECK_EVERY_MS = 60 * 60 * 1000;
 
+let started = false;
 let waiting: ServiceWorker | null = null;
 let reloadOnChange = false;
 const listeners = new Set<() => void>();
@@ -22,10 +23,12 @@ function found(worker: ServiceWorker) {
   listeners.forEach(fn => fn());
 }
 
-/** `navigate`: a dónde ir al tocar una notificación con la app ya abierta. `reload` se reemplaza en los tests. */
+/** Una vez por carga de la página. `navigate`: a dónde ir al tocar una notificación con la app ya abierta. `reload` se
+ *  reemplaza en los tests. */
 export async function registerSw(navigate: (path: string) => void, reload = () => window.location.reload()) {
   const container = navigator.serviceWorker;
-  if (!container) return;
+  if (!container || started) return;
+  started = true;
   container.addEventListener('message', (e: MessageEvent) => {
     if (e.data?.type === 'OPEN') navigate(safePath(e.data.url));
   });

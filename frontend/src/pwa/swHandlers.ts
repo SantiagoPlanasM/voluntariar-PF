@@ -1,7 +1,7 @@
 // src/pwa/swHandlers.ts — qué hace el service worker (PWA, §365). sw.ts lo instala; acá está la lógica, con tests.
 //
-//  - Guarda los archivos de la app (el "cascarón": index.html, JS, CSS, fuentes e íconos), una caché por versión.
-//  - Abrir una pantalla: primero la red; si no hay o tarda, el cascarón guardado. Así, con conexión, siempre entra la
+//  - Guarda los archivos de la app, con todas sus pantallas (index.html, JS, CSS, fuentes e íconos), una caché por versión.
+//  - Abrir una pantalla: primero la red; si no hay o tarda, el index.html guardado. Así, con conexión, siempre entra la
 //    última versión desplegada.
 //  - La API NUNCA se guarda: está en otro origen y acá no se toca. Cupos o donaciones viejas serían datos falsos.
 //  - Una versión nueva espera a que la persona toque "Actualizar" (mensaje SKIP_WAITING): no cambia sola a mitad de uso.
@@ -41,10 +41,22 @@ export function installHandlers(sw: SwScope, files: string[], version: string, w
   const name = CACHE_PREFIX + version;
   const saved = async (path: string) => (await sw.caches.open(name)).match(path);
 
+  /** Un archivo entero, con sus cabeceras. `no-cache`: pregunta si cambió, y lo que la página ya bajó no se baja de nuevo. */
+  async function download(file: string): Promise<Response> {
+    const res = await sw.fetch(new Request(new URL(file, sw.location.origin), { cache: 'no-cache' }));
+    // Si justo hubo otro deploy, el archivo ya no está y el sitio contesta index.html con un 200. Guardado con ese nombre
+    // dejaría la app en blanco: esta versión no se instala y sigue la que estaba.
+    const isPage = res.headers.get('content-type')?.startsWith('text/html');
+    if (!res.ok || (isPage && file !== SHELL)) throw new Error(`el sitio no tiene ${file}`);
+    return new Response(await res.blob(), res);
+  }
+
   sw.addEventListener('install', (e: Extendable) => {
-    // `reload`: sin la caché HTTP del navegador, que podría tener un archivo de la versión anterior.
-    e.waitUntil(sw.caches.open(name).then(c =>
-      c.addAll(files.map(f => new Request(new URL(f, sw.location.origin), { cache: 'reload' })))));
+    e.waitUntil((async () => {
+      const all = await Promise.all(files.map(download));
+      const cache = await sw.caches.open(name);
+      await Promise.all(files.map((f, i) => cache.put(f, all[i])));
+    })());
   });
 
   sw.addEventListener('activate', (e: Extendable) => {
