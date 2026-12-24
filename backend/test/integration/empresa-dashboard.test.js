@@ -176,7 +176,7 @@ describe('Dashboard de Empresa (KPIs de patrocinio)', () => {
 
     const p = r.body.projects[0];
     assert.deepEqual(Object.keys(p).sort(), [
-      'current_volunteers', 'decided_at', 'hours_logged', 'image', 'ngo_id', 'ngo_logo',
+      'current_volunteers', 'decided_at', 'hours_logged', 'image', 'my_accepted', 'ngo_id', 'ngo_logo',
       'ngo_name', 'project_id', 'project_status', 'sponsorship_status', 'title',
       'volunteers_count', 'volunteers_needed',
     ]);

@@ -6,6 +6,7 @@ import { SPONSORSHIP_BADGE, SPONSORSHIP_LABEL } from '../../lib/sponsorship';
 import { Button, ButtonLink } from '../ui/Button';
 import { Photo } from '../ui/Photo';
 import { ShortcutCard } from './ShortcutCard';
+import { SponsorshipTurn } from './SponsorshipTurn';
 // Estados de proyecto (projects.status). 'active' no se rotula: es el caso normal.
 import { PROJECT_STATUS_LABEL } from '../volunteering/status';
 
@@ -106,13 +107,12 @@ export function CompanyDashboard() {
                   )}
                 </div>
                 <p className="text-[13px] text-ink-muted truncate">{p.ngo_name}</p>
-                {p.sponsorship_status === 'aceptado' ? (
+                {p.sponsorship_status === 'aceptado' && (
                   <p className="text-[13px] text-ink-muted mt-1">
                     {formatHours(p.hours_logged)} h verificadas · {p.volunteers_count} {p.volunteers_count === 1 ? 'voluntario' : 'voluntarios'} · {p.current_volunteers}/{p.volunteers_needed} cupos
                   </p>
-                ) : p.sponsorship_status === 'propuesto' ? (
-                  <p className="text-[13px] text-ink-muted mt-1">Esperando respuesta de la ONG</p>
-                ) : null}
+                )}
+                {p.sponsorship_status === 'propuesto' && <SponsorshipTurn side="company" accepted={p.my_accepted} projectStatus={p.project_status} />}
               </div>
               <span className={`text-xs font-bold px-2.5 py-1 rounded-full flex-shrink-0 ${SPONSORSHIP_BADGE[p.sponsorship_status]}`}>
                 {SPONSORSHIP_LABEL[p.sponsorship_status]}

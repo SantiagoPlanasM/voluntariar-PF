@@ -22,7 +22,7 @@ const project = (over: Partial<CompanyDashboardProject> = {}): CompanyDashboardP
   project_id: 'proj-1', title: 'Reforestación Urbana', image: null, project_status: 'active',
   volunteers_needed: 50, current_volunteers: 23,
   ngo_id: 'ngo-1', ngo_name: 'Sustentando', ngo_logo: null,
-  sponsorship_status: 'aceptado', decided_at: '2026-09-01 10:00:00',
+  sponsorship_status: 'aceptado', my_accepted: true, decided_at: '2026-09-01 10:00:00',
   hours_logged: 10, volunteers_count: 1,
   ...over,
 });
@@ -72,16 +72,28 @@ describe('<CompanyDashboard />', () => {
     expect(within(row).getByText('Sustentando')).toBeInTheDocument();
   });
 
-  test('proyecto pendiente: sin horas (no aplican todavía) y con aviso de espera', async () => {
+  // Decía "Esperando respuesta de la ONG" en todos: con la ONG ya de acuerdo, cada parte esperaba a la otra.
+  test('proyecto pendiente: sin horas (no aplican todavía), y dice a quién le toca aceptar', async () => {
     vi.mocked(api.empresas.dashboard).mockResolvedValue(dashboard({
-      projects: [project({ sponsorship_status: 'propuesto', hours_logged: 99, volunteers_count: 9 })],
+      projects: [
+        project({ sponsorship_status: 'propuesto', my_accepted: false, hours_logged: 99, volunteers_count: 9 }),
+        project({ project_id: 'proj-2', title: 'Huerta', sponsorship_status: 'propuesto', my_accepted: true }),
+        project({ project_id: 'proj-3', title: 'Pintada', sponsorship_status: 'propuesto', my_accepted: false, project_status: 'cancelled' }),
+      ],
     }));
     renderIt();
 
     const row = (await screen.findByText('Reforestación Urbana')).closest('a') as HTMLAnchorElement;
     expect(within(row).getByText('Pendiente')).toBeInTheDocument();
-    expect(within(row).getByText('Esperando respuesta de la ONG')).toBeInTheDocument();
+    expect(within(row).getByText('Te toca aceptar')).toBeInTheDocument();
+    expect(within(row).queryByText(/Falta que acepte/)).not.toBeInTheDocument();
     expect(within(row).queryByText(/h verificadas/)).not.toBeInTheDocument();
+    const waiting = screen.getByText('Huerta').closest('a') as HTMLAnchorElement;
+    expect(within(waiting).getByText('Falta que acepte la ONG')).toBeInTheDocument();
+    expect(within(waiting).queryByText('Te toca aceptar')).not.toBeInTheDocument();
+    const cancelled = screen.getByText('Pintada').closest('a') as HTMLAnchorElement;
+    expect(within(cancelled).getByText('El voluntariado está cancelado: ya no se puede aceptar')).toBeInTheDocument();
+    expect(within(cancelled).queryByText('Te toca aceptar')).not.toBeInTheDocument();
   });
 
   test('proyecto rechazado: solo el badge, sin horas ni aviso de espera', async () => {
@@ -93,7 +105,7 @@ describe('<CompanyDashboard />', () => {
     const row = (await screen.findByText('Reforestación Urbana')).closest('a') as HTMLAnchorElement;
     expect(within(row).getByText('Rechazado')).toBeInTheDocument();
     expect(within(row).queryByText(/h verificadas/)).not.toBeInTheDocument();
-    expect(within(row).queryByText(/Esperando respuesta/)).not.toBeInTheDocument();
+    expect(within(row).queryByText(/Te toca aceptar|Falta que acepte/)).not.toBeInTheDocument();
   });
 
   test('horas decimales con coma, plural de voluntarios y contador de rechazadas', async () => {

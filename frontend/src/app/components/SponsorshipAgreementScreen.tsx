@@ -12,12 +12,16 @@ import { useLocation, useParams, Link } from 'react-router';
 import { ArrowLeft, Check, History, Loader2, Pencil, Plus, Trash2, Undo2 } from 'lucide-react';
 import { api, ApiError, SponsorshipAgreement, SponsorshipPoint, SponsorshipVersion } from '../../lib/api';
 import { formatMoney, formatTime, timeAgo, userMessage } from '../../lib/format';
-import { POINT_TYPE_LABEL, PointFormValue, SPONSORSHIP_LABEL, changesSince, editPointForm, formFields, newPointForm } from '../../lib/sponsorship';
+import {
+  POINT_TYPE_LABEL, PointFormValue, SPONSORSHIP_LABEL, acceptBlocked, changesSince, editPointForm, formFields, newPointForm,
+} from '../../lib/sponsorship';
 import { Draft, addPoint, draftCount, editPoint, emptyDraft, newId, removePoint, toChanges, undoRemove } from '../../lib/sponsorshipDraft';
 import { useLatestRequest } from '../../lib/useLatestRequest';
-import { useConfirm } from '../ui/UiProvider';
+import { useLiveRefresh } from '../../lib/useLiveRefresh';
+import { useConfirm, useToast } from '../ui/UiProvider';
 import { LoadError, describeLoadError } from './LoadError';
 import { SponsorshipPointForm } from './SponsorshipPointForm';
+import { SponsorshipTurn } from './SponsorshipTurn';
 
 /** El formulario de un punto: `id` null es uno nuevo; si no, el id del punto (guardado o `new:<clave>`). */
 type Form = PointFormValue;
@@ -32,6 +36,7 @@ export function SponsorshipAgreementScreen() {
   const { empresaId, projectId } = useParams();
   const { pathname } = useLocation();
   const confirm = useConfirm();
+  const toast = useToast();
   const latest = useLatestRequest();
   const [a, setA] = useState<SponsorshipAgreement | null>(null);
   const [loadError, setLoadError] = useState<{ message: string; retry: boolean } | null>(null);
@@ -43,18 +48,29 @@ export function SponsorshipAgreementScreen() {
   const [error, setError] = useState('');
   const [filter, setFilter] = useState<'all' | Side>('all');
   const [versions, setVersions] = useState<SponsorshipVersion[] | null>(null);
+  /** Cuándo cambió sola la versión que se estaba mirando (un aviso en vivo). */
+  const changedAt = useRef(0);
 
-  const load = async () => {
+  /** `silent`: llegó un aviso en vivo, con el acuerdo a la vista. Cambia solo el acuerdo: el borrador, el punto que se está
+   *  editando y el mensaje a medio escribir quedan. Si no se puede traer, queda lo que se ve. */
+  const load = async (silent = false) => {
     const req = latest.start();
-    setLoadError(null);
+    if (!silent) setLoadError(null);
     try {
       const { agreement } = await api.sponsorships.get(empresaId!, projectId!);
-      if (latest.isLatest(req)) setA(agreement);
+      if (!latest.isLatest(req)) return;
+      if (silent && agreement.version !== a?.version) {
+        changedAt.current = Date.now();
+        toast(`El acuerdo cambió: ahora es la versión ${agreement.version}`);
+      }
+      setLoadError(null);
+      setA(agreement);
     } catch (e) {
-      if (latest.isLatest(req)) setLoadError(describeLoadError(e, 'No encontramos este acuerdo'));
+      if (!silent && latest.isLatest(req)) setLoadError(describeLoadError(e, 'No encontramos este acuerdo'));
     }
   };
   useEffect(() => { void load(); }, [empresaId, projectId]);
+  useLiveRefresh(a !== null && !busy, () => void load(true));
 
   // §325: el historial solo hace falta si acepté una versión anterior a la vigente y el acuerdo sigue abierto. Si
   // falla, la pantalla sigue sin marcas (es una ayuda, no el acuerdo).
@@ -84,11 +100,12 @@ export function SponsorshipAgreementScreen() {
     setError('');
     try {
       const { agreement } = await call();
+      latest.start();   // lo que se había pedido antes de este cambio trae el acuerdo sin él: no vale
       setA(agreement);
       after?.();
     } catch (e) {
       setError(userMessage(e, 'No pudimos guardar el cambio. Revisá tu conexión y probá de nuevo.'));
-      if (e instanceof ApiError && e.status === 409) void load();
+      if (e instanceof ApiError && e.status === 409) await load();
     } finally {
       setBusy(false);
     }
@@ -96,11 +113,13 @@ export function SponsorshipAgreementScreen() {
 
   const back = a?.my_side === 'ngo' ? '/ngo/patrocinios' : '/company/profile';
   const historyUrl = `${pathname.replace(/\/$/, '')}/historial`;   // §326: misma URL + /historial, bajo /ngo o /company
-  if (loadError) return <LoadError message={loadError.message} onRetry={loadError.retry ? load : undefined} home={back} />;
+  if (loadError) return <LoadError message={loadError.message} onRetry={loadError.retry ? () => void load() : undefined} home={back} />;
   if (!a) return <div className="flex justify-center py-20"><Loader2 className="w-6 h-6 animate-spin text-ink-muted" aria-label="Cargando" /></div>;
 
   const open = a.status === 'propuesto';
   const mine = a.my_side;
+  const blocked = acceptBlocked(a.project_status);
+  const canAccept = !blocked && !a.accepted[mine];
   const e = a.company_id, p = a.project_id;
   const partyName = (side: Side) => (side === 'company' ? a.company_name : a.ngo_name);
   const sideLabel = (side: Side) => (side === 'company' ? `Aporta ${a.company_name}` : `Ofrece ${a.ngo_name}`);
@@ -130,7 +149,15 @@ export function SponsorshipAgreementScreen() {
       : addPoint(d, String(++nextKey.current), fields)));
     setForm(null);
   };
-  const save = () => void run(() => api.sponsorships.saveChanges(e, p, a.version, toChanges(pending)), () => setPending(emptyDraft()));
+  const save = () => void run(() => api.sponsorships.saveChanges(e, p, a.version, toChanges(pending)), () => {
+    setPending(emptyDraft());
+    toast(`Guardaste la versión ${a.version + 1}. Falta que la acepten las dos partes, vos también.`);
+  });
+  const accept = () => {
+    // Nadie acepta lo que no vio: ese toque era para la versión que estaba en la pantalla hace un instante.
+    if (Date.now() - changedAt.current < 1000) { setError('El acuerdo cambió: revisalo de nuevo'); return; }
+    void run(() => api.sponsorships.accept(e, p, a.version));
+  };
   const discard = async () => {
     const ok = await confirm({
       title: '¿Descartar los cambios?', body: 'Se pierden los cambios que no guardaste.',
@@ -259,6 +286,7 @@ export function SponsorshipAgreementScreen() {
             <h1 className="text-[22px] font-bold tracking-[-0.3px]">Acuerdo de patrocinio</h1>
             <p className="text-[15px] font-semibold">{a.project_title}</p>
             <p className="text-sm text-ink-soft">{a.company_name} · {a.ngo_name} · versión {a.version}</p>
+            {open && <SponsorshipTurn side={mine} accepted={a.accepted[mine]} projectStatus={a.project_status} />}
           </div>
           {/* §326: el historial de versiones */}
           <Link to={historyUrl} className={`${btn} bg-surface border border-hairline text-ink`}>
@@ -270,7 +298,7 @@ export function SponsorshipAgreementScreen() {
           <section aria-label="Cambios desde tu aceptación" className={`${card} px-4 py-3 flex flex-col gap-1`}>
             <p className="text-sm font-bold">{headline} desde que aceptaste la versión {myAccepted}.</p>
             {partial && <p className="text-[13px] text-ink-soft">Los cambios de antes de la versión {oldest} no se guardaban.</p>}
-            <p className="text-[13px] text-ink-soft">Están marcados abajo. Revisalos y, si estás de acuerdo, aceptá la versión {a.version}.</p>
+            <p className="text-[13px] text-ink-soft">Están marcados abajo.{!blocked && ` Revisalos y, si estás de acuerdo, aceptá la versión ${a.version}.`}</p>
             {removed.length > 0 && (
               <p className="text-[13px] text-ink-soft">
                 {removed.length === 1 ? 'Se quitó' : 'Se quitaron'}: {removed.map(r => r.detail).join(', ')}
@@ -333,15 +361,16 @@ export function SponsorshipAgreementScreen() {
                 <>
                   {status('company')}
                   {status('ngo')}
-                  <p className="text-xs text-ink-muted">El acuerdo se cierra cuando las dos partes aceptan la misma versión. Cuando alguien guarda cambios en los puntos, hay que volver a aceptar.</p>
+                  <p className="text-xs text-ink-muted">{blocked ?? 'El acuerdo se cierra cuando las dos partes aceptan la misma versión. Cuando alguien guarda cambios en los puntos, hay que volver a aceptar.'}</p>
                   <div className="flex flex-wrap gap-2 mt-1">
-                    {a.accepted[mine]
-                      ? <p className="text-sm font-semibold text-people-text">Ya aceptaste esta versión</p>
-                      : <button type="button" disabled={busy || unsaved > 0} onClick={() => void run(() => api.sponsorships.accept(e, p, a.version))}
-                          className={`${btn} bg-ink text-on-ink`}>Estoy de acuerdo</button>}
+                    {a.accepted[mine] && <p className="text-sm font-semibold text-people-text">Ya aceptaste esta versión</p>}
+                    {canAccept && (
+                      <button type="button" disabled={busy || unsaved > 0} onClick={accept}
+                        className={`${btn} bg-ink text-on-ink`}>Aceptar</button>
+                    )}
                     <button type="button" disabled={busy} onClick={() => void reject()} className={`${btn} bg-surface-soft text-critical`}>Rechazar acuerdo</button>
                   </div>
-                  {unsaved > 0 && !a.accepted[mine] && <p className="text-xs text-ink-soft">Guardá o descartá tus cambios antes de aceptar.</p>}
+                  {unsaved > 0 && canAccept && <p className="text-xs text-ink-soft">Guardá o descartá tus cambios antes de aceptar.</p>}
                 </>
               ) : (
                 <p className="text-sm font-semibold">Acuerdo cerrado: {SPONSORSHIP_LABEL[a.status]}</p>

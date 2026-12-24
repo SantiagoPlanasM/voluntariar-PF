@@ -42,7 +42,7 @@ const activeProject: Project = {
 } as Project;
 
 const patrocinioAceptado: Patrocinio = {
-  empresa_id: 'emp-1', project_id: 'proj-9', estado: 'aceptado', version: 1, aporte: 0,
+  empresa_id: 'emp-1', project_id: 'proj-9', estado: 'aceptado', version: 1, my_accepted: true, aporte: 0,
   created_at: '', updated_at: '', project_title: 'Banco de Alimentos', ngo_name: 'Sustentando',
 };
 
@@ -111,6 +111,23 @@ describe('<CompanyOwnProfile />', () => {
     expect(screen.getByText('Aceptado')).toBeInTheDocument();
     // §265: cada patrocinio lleva a su acuerdo.
     expect(screen.getByRole('link', { name: 'Ver acuerdo' })).toHaveAttribute('href', '/company/patrocinios/emp-1/proj-9');
+  });
+
+  test('en cada propuesta pendiente dice a quién le toca aceptar; en las decididas, nada', async () => {
+    vi.mocked(api.empresas.me).mockResolvedValue({ empresa: baseEmpresa });
+    vi.mocked(api.empresas.patrocinios.list).mockResolvedValue({ patrocinios: [
+      { ...patrocinioAceptado, estado: 'propuesto', my_accepted: true, project_id: 'proj-7', project_title: 'Huerta' },
+      { ...patrocinioAceptado, estado: 'propuesto', my_accepted: false, project_id: 'proj-8', project_title: 'Pintada' },
+      { ...patrocinioAceptado, estado: 'propuesto', my_accepted: false, project_id: 'proj-6', project_title: 'Censo', project_status: 'completed' },
+      patrocinioAceptado,
+    ] });
+    renderWithProviders(<CompanyOwnProfile />);
+
+    const nextTo = async (title: string) => (await screen.findByText(title)).parentElement as HTMLElement;
+    expect(within(await nextTo('Huerta')).getByText('Falta que acepte la ONG')).toBeInTheDocument();
+    expect(within(await nextTo('Pintada')).getByText('Te toca aceptar')).toBeInTheDocument();
+    expect(within(await nextTo('Censo')).getByText('El voluntariado está finalizado: ya no se puede aceptar')).toBeInTheDocument();
+    expect(within(await nextTo('Banco de Alimentos')).queryByText(/Te toca aceptar|Falta que acepte/)).not.toBeInTheDocument();
   });
 
   test('proponer patrocinio: envía project_id y mensaje, y refresca la lista', async () => {

@@ -198,10 +198,8 @@ export const api = {
       disconnect: () => req<{ disconnected: boolean }>('/ngos/me/mercadopago', { method: 'DELETE' }),
     },
     patrocinios: {
+      // Solo para verlas: aceptar y rechazar es en el acuerdo (`sponsorships`), con los puntos a la vista.
       list: () => req<{ patrocinios: Patrocinio[] }>('/ngos/me/patrocinios'),
-      // `version`: la que mostraba la lista. Se acepta esa y ninguna otra: si el acuerdo cambió, 409.
-      decide: (empresaId: string, projectId: string, estado: 'aceptado' | 'rechazado', version: number) =>
-        req<{ message: string }>(`/ngos/me/patrocinios/${empresaId}/${projectId}`, { method: 'PATCH', body: JSON.stringify({ estado, version }) }),
     },
     // Validación de la ONG (§317): `submit` es multipart (cuit, legal_type, statute y registration en PDF). `document`
     // devuelve un link firmado que vence: pedirlo cada vez.
@@ -657,7 +655,7 @@ export interface SponsorshipVersion {
 /** Lo que manda el formulario de un punto (`amount` solo en `money`). */
 export interface SponsorshipPointInput { type: SponsorshipPoint['type']; detail: string; amount?: number }
 export interface SponsorshipAgreement {
-  company_id: string; project_id: string; company_name: string; ngo_name: string; project_title: string;
+  company_id: string; project_id: string; company_name: string; ngo_name: string; project_title: string; project_status: string;
   status: 'propuesto' | 'aceptado' | 'rechazado'; version: number; message: string | null;
   my_side: 'company' | 'ngo'; points: SponsorshipPoint[];
   /** §264: si cada parte aceptó la versión VIGENTE. */
@@ -675,12 +673,16 @@ export interface Patrocinio {
   estado: 'propuesto' | 'aceptado' | 'rechazado';
   /** La versión del acuerdo que muestra la lista. */
   version: number;
+  /** Si quien mira (la empresa o la ONG) ya aceptó esa versión. */
+  my_accepted: boolean;
   mensaje?: string; aporte: number; created_at: string; updated_at: string;
   project_title: string; project_image?: string; project_status?: string;
   // Presentes cuando lo devuelve GET /api/empresas/me/patrocinios (vista empresa)
   ngo_id?: string; ngo_name?: string; ngo_logo?: string;
   // Presentes cuando lo devuelve GET /api/ngos/me/patrocinios (vista ONG)
   empresa_name?: string; empresa_logo?: string; empresa_industry?: string;
+  /** Lo que ofrece la empresa: el dinero, sumado, y cuántos puntos más. */
+  offer_money?: number; offer_points?: number;
 }
 // Momentos (publicaciones con fotos). `created_at` es siempre ISO 8601 UTC; `can_delete` lo calcula el
 // servidor según quién mira (el autor, o la ONG dueña del proyecto).
@@ -706,6 +708,8 @@ export interface CompanyDashboardProject {
   ngo_id: string; ngo_name: string; ngo_logo: string | null;
   // Mismos valores que Patrocinio['estado']
   sponsorship_status: Patrocinio['estado'];
+  /** Si la empresa ya aceptó la versión vigente del acuerdo. */
+  my_accepted: boolean;
   decided_at: string;
   // Horas verificadas y voluntarios aprobados del proyecto (se muestran solo si está aceptado)
   hours_logged: number; volunteers_count: number;

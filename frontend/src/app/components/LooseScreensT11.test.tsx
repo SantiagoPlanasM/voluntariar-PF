@@ -76,7 +76,7 @@ const proyecto = {
   funding_goal: 0, current_funding: 0, cost_per_person: 0,
 } as Project;
 const pendiente: Patrocinio = {
-  empresa_id: 'emp-1', project_id: 'proj-7', estado: 'propuesto', version: 1, aporte: 0, created_at: '', updated_at: '',
+  empresa_id: 'emp-1', project_id: 'proj-7', estado: 'propuesto', version: 1, my_accepted: true, aporte: 0, created_at: '', updated_at: '',
   project_title: 'Banco de Alimentos', ngo_name: 'Sustentando',
 };
 

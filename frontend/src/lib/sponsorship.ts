@@ -7,6 +7,8 @@
 // Cualquier pantalla nueva importa de acá en vez de copiar los mapas.
 import type { Patrocinio, SponsorshipPoint, SponsorshipPointSnapshot, SponsorshipVersion } from './api';
 import type { PointFields } from './sponsorshipDraft';
+import { formatMoney } from './format';
+import { PROJECT_STATUS_LABEL } from '../app/volunteering/status';
 
 /** Los tipos de un punto del acuerdo, como se leen (acuerdo, historial y propuesta). */
 export const POINT_TYPE_LABEL: Record<SponsorshipPoint['type'], string> = {
@@ -35,6 +37,19 @@ export const SPONSORSHIP_LABEL: Record<SponsorshipState, string> = {
   aceptado:  'Aceptado',
   rechazado: 'Rechazado',
 };
+
+/** Lo que ofrece la empresa en una propuesta, en una línea: el dinero y cuántos puntos más. */
+export function offerText({ offer_money = 0, offer_points = 0 }: Pick<Patrocinio, 'offer_money' | 'offer_points'>): string {
+  const points = `${offer_points} ${offer_points === 1 ? 'punto' : 'puntos'}`;
+  if (offer_money > 0) return `Ofrece ${formatMoney(offer_money)}${offer_points > 0 ? ` y ${points} más` : ''}`;
+  return offer_points > 0 ? `Ofrece ${points}, sin dinero` : 'Todavía no cargó qué aporta';
+}
+
+/** Por qué ya no se puede aceptar un acuerdo abierto: la API solo deja con el voluntariado activo. null si se puede. */
+export function acceptBlocked(projectStatus?: string): string | null {
+  const status = PROJECT_STATUS_LABEL[projectStatus ?? ''];
+  return status ? `El voluntariado está ${status.toLowerCase()}: ya no se puede aceptar` : null;
+}
 
 /** Qué le pasó a un punto que sigue en el acuerdo desde la versión aceptada: nuevo, o editado (con cómo estaba). */
 export type PointChangeSince = { kind: 'add' } | { kind: 'edit'; before: SponsorshipPointSnapshot | null };

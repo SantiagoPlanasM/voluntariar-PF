@@ -1288,9 +1288,11 @@ izquierda del título (en el acuerdo y el historial, "Volver" es texto con flech
   - Con cambios pendientes aparece una franja pegada abajo del bloque con "Descartar" (secundario)
     y "Guardar cambios" (primario): todos los cambios juntos son una versión.
   - Aceptación: una línea que explica que se cierra cuando las dos partes aceptan la misma versión,
-    "Estoy de acuerdo" (primario, deshabilitado con cambios sin guardar) o "Ya aceptaste esta
+    "Aceptar" (primario, deshabilitado con cambios sin guardar) o "Ya aceptaste esta
     versión" en `people-text`, y "Rechazar acuerdo" (texto `critical`).
   - Charla: lista de mensajes, un campo de dos renglones y "Enviar".
+  - Lo que hace la otra parte aparece solo, sin tocar lo que se está escribiendo. Si cambió la versión, un aviso al pie
+    lo dice; al guardar, otro recuerda que la versión nueva la tienen que aceptar las dos partes.
   - Formulario de un punto (`SponsorshipPointForm`, también en "Proponer" del perfil de la empresa):
     tipo, detalle y monto si es dinero; "Listo" (primario) y "Cancelar".
 - **Historial de versiones** (`…/historial`): desde 1024px, la lista de versiones en una columna de

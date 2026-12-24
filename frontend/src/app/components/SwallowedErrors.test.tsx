@@ -2,7 +2,7 @@
 //
 // REVISION.md F9: errores tragados en silencio. Si la carga fallaba se mostraba el estado VACÍO ("Todavía
 // no recibiste propuestas", "Sin indicadores todavía", "Sin notificaciones", un panel de ONG sin proyectos), y si
-// una acción fallaba (aceptar un patrocinio, retirar una propuesta, marcar como leídas) no pasaba nada.
+// una acción fallaba (retirar una propuesta, marcar como leídas) no pasaba nada.
 // Ahora: el error se ve, con "Reintentar" en las cargas.
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
@@ -25,7 +25,7 @@ vi.mock('../../lib/api', async () => {
     ...actual,
     api: {
       ...actual.api,
-      ngos: { ...actual.api.ngos, me: vi.fn(), patrocinios: { list: vi.fn(), decide: vi.fn() } },
+      ngos: { ...actual.api.ngos, me: vi.fn(), patrocinios: { list: vi.fn() } },
       projects: { ...actual.api.projects, get: vi.fn(), list: vi.fn(), kpis: { list: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn() } },
       // Resuelve por defecto: desde §173 el panel de la ONG lo pide para la campanita (los tests de Notificaciones lo redefinen).
       notifications: { ...actual.api.notifications, list: vi.fn().mockResolvedValue({ notifications: [], unread: 0 }), unreadCount: vi.fn().mockResolvedValue({ unread: 0 }), markAllRead: vi.fn() },
@@ -65,15 +65,6 @@ describe('NGOPatrocinios', () => {
     expect(screen.queryByText(/Todavía no recibiste propuestas/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Reintentar/ }));
     await waitFor(() => expect(screen.getByText('TechCorp')).toBeInTheDocument());
-  });
-
-  test('si aceptar falla, se muestra el error', async () => {
-    vi.mocked(api.ngos.patrocinios.list).mockReset().mockResolvedValue({ patrocinios: [pendiente] } as never);
-    vi.mocked(api.ngos.patrocinios.decide).mockReset().mockRejectedValue(new ApiError('Esta propuesta ya fue decidida', 409));
-    mount(<NGOPatrocinios />);
-    await waitFor(() => expect(screen.getByText('TechCorp')).toBeInTheDocument());
-    fireEvent.click(screen.getByText('Aceptar'));
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Esta propuesta ya fue decidida'));
   });
 });
 

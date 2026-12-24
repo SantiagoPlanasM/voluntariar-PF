@@ -1,56 +1,35 @@
 // Propuestas de patrocinio de la ONG (/ngo/patrocinios). Pantalla de panel (DESIGN.md → Paneles de gestión):
-// fondo `canvas-soft`, bloques `surface` con borde `hairline`, sin sombras. Las pendientes arriba, con el acceso al
-// acuerdo y "Aceptar" / "Rechazar"; abajo, el historial con el estado como chip.
+// fondo `canvas-soft`, bloques `surface` con borde `hairline`, sin sombras. Las pendientes arriba, con lo que ofrece la
+// empresa y "Ver acuerdo"; abajo, el historial con el estado como chip. Acá no se acepta ni se rechaza: cerrar un acuerdo
+// no tiene vuelta, y se hace adentro, con los puntos a la vista.
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router';
-import { api, ApiError, Patrocinio } from '../../lib/api';
+import { api, Patrocinio } from '../../lib/api';
 import { userMessage } from '../../lib/format';
-import { SPONSORSHIP_BADGE, SPONSORSHIP_LABEL } from '../../lib/sponsorship';
+import { SPONSORSHIP_BADGE, SPONSORSHIP_LABEL, offerText } from '../../lib/sponsorship';
 import { Avatar } from '../ui/Avatar';
-import { Button } from '../ui/Button';
+import { ButtonLink } from '../ui/Button';
 import { InlineError } from './LoadError';
+import { SponsorshipTurn } from './SponsorshipTurn';
 
 const BLOCK = 'rounded-xl bg-surface border border-hairline';
 const SECTION_TITLE = 'text-[13px] font-semibold text-ink-soft';
 
 export function NGOPatrocinios() {
   const [patrocinios, setPatrocinios] = useState<Patrocinio[] | null>(null);
-  const [decidingKey, setDecidingKey] = useState<string | null>(null);
   const [loadError, setLoadError] = useState('');
-  const [actionError, setActionError] = useState('');
-  const [notice, setNotice] = useState('');
 
   useEffect(() => { void load(); }, []);
-
-  const refresh = async () => { const { patrocinios: p } = await api.ngos.patrocinios.list(); setPatrocinios(p); };
 
   // Solo corre con la lista todavía sin cargar (al entrar y en "Reintentar"): por eso se ve el esqueleto.
   const load = async () => {
     setLoadError('');
-    try { await refresh(); }
-    // Antes se tragaba y se veía "Todavía no recibiste propuestas" (REVISION F9).
-    catch (e) { setLoadError(userMessage(e, 'No pudimos cargar las propuestas. Revisá tu conexión.')); }
-  };
-
-  // Va con la versión de la tarjeta: se acepta lo que se vio, no lo que el acuerdo diga en ese momento.
-  const decide = async (p: Patrocinio, estado: 'aceptado' | 'rechazado') => {
-    setDecidingKey(`${p.empresa_id}-${p.project_id}`);
-    setActionError('');
     try {
-      const { message } = await api.ngos.patrocinios.decide(p.empresa_id, p.project_id, estado, p.version);
-      // §264: si los puntos cambiaron, aceptar no cierra el acuerdo: falta la empresa. Se avisa en vez de no mostrar nada.
-      setNotice(estado === 'aceptado' && message.startsWith('Aceptaste esta versión') ? message : '');
+      const { patrocinios: p } = await api.ngos.patrocinios.list();
+      setPatrocinios(p);
     } catch (e) {
-      setActionError(userMessage(e, 'No se pudo guardar tu decisión. Revisá tu conexión y probá de nuevo.'));
-      // 409: la propuesta ya no es la que se ve (cambió, o alguien la decidió). Si no se puede traer, queda el mensaje.
-      if (e instanceof ApiError && e.status === 409) await refresh().catch(() => {});
-      setDecidingKey(null);
-      return;
+      // Antes se tragaba y se veía "Todavía no recibiste propuestas" (REVISION F9).
+      setLoadError(userMessage(e, 'No pudimos cargar las propuestas. Revisá tu conexión.'));
     }
-    // La decisión ya está guardada: la lista se vuelve a pedir sin vaciar la pantalla.
-    try { await refresh(); }
-    catch { setActionError('Tu decisión se guardó, pero no pudimos actualizar la lista. Recargá la página para verla.'); }
-    finally { setDecidingKey(null); }
   };
 
   const pendientes = (patrocinios ?? []).filter(p => p.estado === 'propuesto');
@@ -61,13 +40,10 @@ export function NGOPatrocinios() {
       <div className="w-full max-w-[880px] mx-auto px-4 pt-2 md:pt-8 flex flex-col gap-4">
         <h1 className="text-[22px] font-bold tracking-[-0.3px] min-h-11 flex items-center">Propuestas de patrocinio</h1>
 
-        {notice && <p role="status" className={`${BLOCK} p-3 text-[13px] text-ink`}>{notice}</p>}
-        {actionError && <p role="alert" className={`${BLOCK} p-3 text-[13px] text-critical`}>{actionError}</p>}
-
         {loadError ? (
           <InlineError message={loadError} onRetry={load} />
         ) : !patrocinios ? (
-          // Esqueleto con la forma de la lista: dos propuestas con su logo, dos renglones y los botones.
+          // Esqueleto con la forma de la lista: dos propuestas con su logo, dos renglones y el botón.
           <div role="status" aria-label="Cargando propuestas" className="flex flex-col gap-2">
             {[0, 1].map(i => (
               <div key={i} aria-hidden="true" className={`${BLOCK} p-4 flex flex-col gap-3`}>
@@ -86,35 +62,24 @@ export function NGOPatrocinios() {
             {pendientes.length > 0 && (
               <section className="flex flex-col gap-2">
                 <h2 className={SECTION_TITLE}>Pendientes ({pendientes.length})</h2>
-                {pendientes.map(p => {
-                  const key = `${p.empresa_id}-${p.project_id}`;
-                  const busy = decidingKey === key;
-                  return (
-                    <article key={key} className={`${BLOCK} p-4 flex flex-col gap-3`}>
-                      <div className="flex items-center gap-3">
-                        <Avatar src={p.empresa_logo} name={p.empresa_name ?? ''} kind="org" size={40} />
-                        <div className="min-w-0 flex-1">
-                          <p className="text-[15px] font-semibold truncate">{p.empresa_name}</p>
-                          <p className="text-[13px] text-ink-soft break-words">quiere patrocinar "{p.project_title}"</p>
-                        </div>
+                {pendientes.map(p => (
+                  <article key={`${p.empresa_id}-${p.project_id}`} className={`${BLOCK} p-4 flex flex-col gap-3`}>
+                    <div className="flex items-center gap-3">
+                      <Avatar src={p.empresa_logo} name={p.empresa_name ?? ''} kind="org" size={40} />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[15px] font-semibold truncate">{p.empresa_name}</p>
+                        <p className="text-[13px] text-ink-soft break-words">quiere patrocinar "{p.project_title}"</p>
+                        <SponsorshipTurn side="ngo" accepted={p.my_accepted} projectStatus={p.project_status} />
                       </div>
-                      {p.mensaje && <p className="text-[15px] leading-[1.45] text-ink-soft bg-surface-soft rounded-xl px-3 py-2 break-words">{p.mensaje}</p>}
-                      <Link to={`/ngo/patrocinios/${p.empresa_id}/${p.project_id}`} className="text-[13px] font-semibold text-ink underline self-start min-h-11 inline-flex items-center">
-                        Ver acuerdo: puntos y charla
-                      </Link>
-                      <div className="flex gap-2">
-                        <Button variant="primary" className="flex-1" busy={busy} busyLabel="Guardando…"
-                          onClick={() => decide(p, 'aceptado')}>
-                          Aceptar
-                        </Button>
-                        <Button variant="secondary" className="flex-1" disabled={busy}
-                          onClick={() => decide(p, 'rechazado')}>
-                          Rechazar
-                        </Button>
-                      </div>
-                    </article>
-                  );
-                })}
+                    </div>
+                    {p.mensaje && <p className="text-[15px] leading-[1.45] text-ink-soft bg-surface-soft rounded-xl px-3 py-2 break-words">{p.mensaje}</p>}
+                    <p className="text-[15px] font-semibold">{offerText(p)}</p>
+                    <ButtonLink variant="primary" to={`/ngo/patrocinios/${p.empresa_id}/${p.project_id}`}
+                      aria-label={`Ver acuerdo: ${p.project_title}`} className="md:self-start">
+                      Ver acuerdo
+                    </ButtonLink>
+                  </article>
+                ))}
               </section>
             )}
 

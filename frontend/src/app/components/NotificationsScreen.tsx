@@ -33,6 +33,7 @@ export const KIND: Record<string, { icon: typeof Bell; badge: string }> = {
   interview_rescheduled: { icon: CalendarClock, badge: 'bg-ink text-on-ink' },
   interview_cancelled:   { icon: CalendarClock, badge: 'bg-ink-muted text-on-ink' },
   sponsorship_message:           { icon: Handshake, badge: 'bg-ink text-on-ink' },
+  sponsorship_changed:           { icon: Handshake, badge: 'bg-ink text-on-ink' },
   sponsorship_accepted_by_other: { icon: Handshake, badge: 'bg-ink text-on-ink' },
   sponsorship_closed:            { icon: Handshake, badge: 'bg-ink text-on-ink' },
   sponsorship_rejected:          { icon: Handshake, badge: 'bg-ink-muted text-on-ink' },
@@ -94,6 +95,7 @@ export function notificationHref(n: Pick<AppNotification, 'type' | 'data'>, role
     case 'project_completed':    // terminó: a su certificado
       return id('enrollment_id') ? `/certificado/${id('enrollment_id')}` : '/participation';
     case 'sponsorship_message':  // a la otra parte del acuerdo de patrocinio (§264): al acuerdo
+    case 'sponsorship_changed':
     case 'sponsorship_accepted_by_other':
     case 'sponsorship_closed':
     case 'sponsorship_rejected': {

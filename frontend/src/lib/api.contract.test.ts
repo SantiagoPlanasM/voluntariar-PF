@@ -93,7 +93,6 @@ const CASES: Case[] = [
   ['ngos.update', () => api.ngos.update({ name: 'ONG' }), 'PUT', '/ngos/me', { name: 'ONG' }],
   ['ngos.update (acepta perder la insignia)', () => api.ngos.update({ name: 'ONG', accept_badge_loss: true }), 'PUT', '/ngos/me', { name: 'ONG', accept_badge_loss: true }],
   ['ngos.patrocinios.list', () => api.ngos.patrocinios.list(), 'GET', '/ngos/me/patrocinios'],
-  ['ngos.patrocinios.decide (campo "estado", y la versión que se vio)', () => api.ngos.patrocinios.decide('emp1', 'p1', 'aceptado', 3), 'PATCH', '/ngos/me/patrocinios/emp1/p1', { estado: 'aceptado', version: 3 }],
   // validación de la ONG y panel de admin (§317): el motivo va en "reason", como lo lee routes/admin.js
   ['ngos.validation.get', () => api.ngos.validation.get(), 'GET', '/ngos/me/validacion'],
   ['ngos.validation.document', () => api.ngos.validation.document('statute'), 'GET', '/ngos/me/validacion/documento/statute'],
