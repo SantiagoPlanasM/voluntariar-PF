@@ -151,3 +151,9 @@ Medido en local con 300 ONG, 3.000 voluntariados, 99.200 mensajes y 200.000 avis
 - **Una base que acepta la conexión y se calla da el error a los 10 s.** `/health` sigue sin consultarla, a propósito: es el `healthCheckPath` de Render, y una caída de la base haría que reinicie la API sin parar. Para mirarla, `/health?db=1`.
 - **Cada mensaje del chat lleva un id de envío** (`messages.client_id`): si la respuesta se pierde y se manda de nuevo, la API contesta con el que ya tenía.
 - **⚠️ NO verificado:** un deploy de verdad con una pestaña abierta (se probó cambiando la versión del sitio en local).
+
+## 382. Los tests no ven tu .env
+
+- **La suite del backend fallaba en una PC con `backend/.env` y pasaba en el CI:** dotenv carga lo que falta, y `EMAIL_REDIRECT_TO` llegaba a los tests. Con las claves de Cloudinary pasaba lo mismo: uno le pedía a la cuenta de verdad que borre una imagen inventada.
+- **`test/integration/helpers.js` deja vacía toda variable de `.env.example` que el test no haya puesto,** así se corre igual en cualquier PC que en el CI. Una variable nueva queda cubierta al agregarla ahí; lo controla `test-database.test.js`.
+- **El log de arranque miraba la clave equivocada de Mercado Pago:** desde §217, para donar hace falta `MP_TOKEN_KEY`, no `MP_ACCESS_TOKEN`.
