@@ -45,8 +45,8 @@
 ### 2.2 Empresa (cuenta 3)
 1. Registrarse como empresa, logo ("Cambiar foto"), industria y descripción.
 2. Desde el detalle de un proyecto de la ONG 1: **"Patrocinar este proyecto"** → proponer, con mensaje.
-3. **El acuerdo** (§263–§266): como empresa, Perfil → el patrocinio → **"Ver acuerdo"** y cargar puntos de su lado (uno de **Dinero** con monto, uno de **Voluntarios de la empresa**). Como ONG 1, **Patrocinios → "Ver acuerdo: puntos y charla"**: un punto de su lado (por ejemplo **Difusión**: el logo en las remeras) y un mensaje en la **charla**; la empresa contesta.
-4. **Cerrar el acuerdo:** la empresa toca **"Estoy de acuerdo"** y después la ONG también (en el acuerdo o con "Aceptar" en Patrocinios). Tiene que decir **"Acuerdo cerrado: Aceptado"**. Si alguien cambia un punto en el medio, hay que volver a aceptar. (Dejá otra propuesta **pendiente** en la ONG 2, para mostrar los dos estados.)
+3. **El acuerdo** (§263–§266): como empresa, Perfil → el patrocinio → **"Ver acuerdo"** y cargar puntos de su lado (uno de **Dinero** con monto, uno de **Voluntarios de la empresa**). Como ONG 1, **Patrocinios → "Ver acuerdo"**: un punto de su lado (por ejemplo **Difusión**: el logo en las remeras) y un mensaje en la **charla**; la empresa contesta.
+4. **Cerrar el acuerdo:** la empresa toca **"Aceptar"** en el acuerdo y después la ONG también. Tiene que decir **"Acuerdo cerrado: Aceptado"**. Si alguien cambia un punto en el medio, hay que volver a aceptar. (Dejá otra propuesta **pendiente** en la ONG 2, para mostrar los dos estados.)
 5. Mirar el **Panel** de la empresa: los KPIs de lo patrocinado.
 
 ### 2.3 Voluntarios (cuentas 4, 5 y 6)

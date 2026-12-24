@@ -8,7 +8,7 @@ const { sponsorDecisionEmail } = require('../lib/emailTemplates');
 // Mismo formateador que /api/projects, para no devolver filas crudas
 // (titulo/foto_perfil/etc.) en el listado de proyectos de la propia ONG.
 const { fmt: fmtProject } = require('./projects');
-const { acceptVersion, isVersion, STALE, AgreementError } = require('./patrocinios'); // aceptar por versión (§264)
+const { acceptVersion, hasAccepted, isVersion, STALE, AgreementError } = require('./patrocinios'); // aceptar por versión (§264)
 const { INTERVIEW_COLS, INTERVIEW_JOIN, withInterview } = require('./enrollments'); // la entrevista de cada postulación (§279)
 const { attachAssoc } = require('../lib/projectAssoc');
 const { BADGE_LOSS, verifiedSql, dropBadgeIfChanged } = require('../lib/ngoValidation');   // §317: la insignia
@@ -402,15 +402,20 @@ function fmtPatrocinioParaNgo(p) {
     empresa_id: p.empresa_id,
     project_id: p.project_id,
     estado: p.estado,
-    version: p.version,   // la que se está mostrando: "Aceptar" la manda de vuelta
+    version: p.version,   // la que se está mostrando: quien acepta desde la lista (el PATCH de abajo) la manda de vuelta
+    my_accepted: hasAccepted(p, 'ong'),
     mensaje: p.mensaje,
     aporte: p.aporte,
     created_at: p.created_at,
     updated_at: p.updated_at,
     project_title: p.project_title,
+    project_status: p.project_status,
     empresa_name: p.empresa_name,
     empresa_logo: p.empresa_logo,
     empresa_industry: p.empresa_industry,
+    // Lo que ofrece la empresa: el dinero, sumado, y cuántos puntos más.
+    offer_money: (p.montos || []).reduce((sum, amount) => sum + amount, 0),
+    offer_points: Number(p.otros),
   };
 }
 
@@ -423,11 +428,19 @@ router.get('/me/patrocinios', requireAuth, requireRole('ngo'), async (req, res) 
     if (!ngo) return res.status(404).json({ error: 'Perfil ONG no encontrado' });
 
     const patrocinios = await db.all(
-      `SELECT ev.*, p.titulo AS project_title,
-              e.nombre AS empresa_name, e.foto_perfil AS empresa_logo, e.industria AS empresa_industry
+      `SELECT ev.*, p.titulo AS project_title, p.status AS project_status,
+              e.nombre AS empresa_name, e.foto_perfil AS empresa_logo, e.industria AS empresa_industry,
+              oferta.montos, oferta.otros
        FROM empresa_voluntariados ev
        JOIN projects p ON p.id = ev.project_id
        JOIN empresas e ON e.id = ev.empresa_id
+       -- Los montos van sueltos: la columna es REAL, y SUM() la redondea a otro total que el que muestra el acuerdo.
+       CROSS JOIN LATERAL (
+         SELECT array_agg(pp.monto) FILTER (WHERE pp.tipo = 'dinero') AS montos,
+                COUNT(*) FILTER (WHERE pp.tipo <> 'dinero') AS otros
+         FROM patrocinio_puntos pp
+         WHERE pp.empresa_id = ev.empresa_id AND pp.project_id = ev.project_id AND pp.lado = 'empresa'
+       ) oferta
        WHERE p.ngo_id=$1
        ORDER BY ev.updated_at DESC`,
       [ngo.id]

@@ -449,7 +449,7 @@ Una por ONG (tabla `ngo_validaciones`). Estados en la API: `none` (sin pedido) �
 - **`GET /me`** (company): 404 si no tiene perfil.
 - **`PUT /me`** (company): `{ name?, description?, mission?, location?, logo?, cover_image?, industry? (≤ 100), category? }`, parcial y con los mismos topes que la ONG → `{ empresa }`.
 - **`GET /me/dashboard`** (company): 4 consultas fijas.
-  - **200:** `{ stats: { sponsored_projects, pending_proposals, rejected_proposals }, impact: { total_hours, volunteers_reached }, projects: [{ project_id, title, image, project_status, volunteers_needed, current_volunteers, ngo_id, ngo_name, ngo_logo, sponsorship_status, decided_at, hours_logged, volunteers_count }] }`.
+  - **200:** `{ stats: { sponsored_projects, pending_proposals, rejected_proposals }, impact: { total_hours, volunteers_reached }, projects: [{ project_id, title, image, project_status, volunteers_needed, current_volunteers, ngo_id, ngo_name, ngo_logo, sponsorship_status, my_accepted, decided_at, hours_logged, volunteers_count }] }`. `my_accepted`: si la empresa ya aceptó la versión vigente del acuerdo.
   - Solo cuenta como patrocinado lo `aceptado`. El impacto son las horas y personas distintas de los proyectos aceptados.
   - No hay `aporte_total`, porque `aporte` siempre vale 0.
   - Todos los números pasan por `Number()`.
@@ -468,15 +468,15 @@ Una por ONG (tabla `ngo_validaciones`). Estados en la API: `none` (sin pedido) �
   - Avisa a la ONG en la app y por mail. **201:** `{ message }`.
 - **Solo con el voluntariado activo:** proponer y aceptar (por `PATCH` o por `…/aceptar`) con uno cancelado o finalizado es 409 "El voluntariado está cancelado: no se puede acordar un patrocinio" ("finalizado", si es el caso) y no cambia nada. Se mira en la misma transacción, con la fila del voluntariado tomada (`requireActiveProject`). Rechazar, retirar y charlar siguen andando.
 - **`DELETE /api/empresas/me/patrocinios/:projectId`:** retira la propuesta solo si está `propuesto` (si no, 404). Borra el acuerdo con sus puntos, su charla y su historial; queda solo hasta qué versión llegó (`patrocinio_retiros`).
-- **`GET /api/empresas/me/patrocinios`** y **`GET /api/ngos/me/patrocinios`:** todas las propuestas, con la `version` de cada una y los datos del otro lado.
-- **`PATCH /api/ngos/me/patrocinios/:empresaId/:projectId`** `{ estado: 'aceptado'|'rechazado', version }`:
+- **`GET /api/empresas/me/patrocinios`** y **`GET /api/ngos/me/patrocinios`:** todas las propuestas, con la `version` de cada una, `my_accepted` (si quien pide ya aceptó esa versión), el `project_status` del voluntariado y los datos del otro lado. La de la ONG suma lo que ofrece la empresa: `offer_money` (el total de sus puntos de dinero, el mismo que muestra el acuerdo) y `offer_points` (cuántos puntos más).
+- **`PATCH /api/ngos/me/patrocinios/:empresaId/:projectId`** `{ estado: 'aceptado'|'rechazado', version }`: decidir desde la lista. El sitio decide adentro del acuerdo (`…/aceptar` y `…/rechazar`); queda para las apps instaladas que todavía no se actualizaron.
   - `aceptado` acepta `version`, la que mostraba la lista (`acceptVersion`); rechazar no la mira. Si la empresa ya la había aceptado, se cierra ("Propuesta aceptada", aviso `sponsor_accepted` y mail). Si no, responde "Aceptaste esta versión del acuerdo; falta que la empresa la acepte".
   - Usa compare-and-swap.
   - **Errores:** 400 "Recargá la página para ver el acuerdo como está ahora y volvé a aceptarlo" (aceptar sin `version`: una pantalla abierta desde antes de que la lista la mandara) · 404 si no es de un proyecto propio · 409 si ya se decidió, si el voluntariado no está activo, o "El acuerdo cambió: revisalo de nuevo" si `version` no es la vigente.
 
 ### Acuerdo negociado (`routes/patrocinios.js`)
 - **Quién:** solo las dos partes. Para cualquier otro, 404 "Acuerdo no encontrado".
-- **Forma:** `agreement = { company_id, project_id, company_name, ngo_name, project_title, status, version, first_version, message, my_side, accepted: { company, ngo }, accepted_versions: { company, ngo }, accepted_at: { company, ngo }, points[], messages[] }`.
+- **Forma:** `agreement = { company_id, project_id, company_name, ngo_name, project_title, project_status, status, version, first_version, message, my_side, accepted: { company, ngo }, accepted_versions: { company, ngo }, accepted_at: { company, ngo }, points[], messages[] }`.
   - `points[] = { id, side, type, detail, amount, created_at, updated_at, created_by_name, edited_by_name, edited_at }`, con `type` igual a `money`, `supplies`, `volunteers`, `outreach` u `other`.
   - §324: `created_by_name` es quién lo agregó; `edited_by_name`/`edited_at`, quién y cuándo lo editó por última vez (null si nadie lo editó desde §324). Los nombres, también los del historial, son los del perfil de cada parte; null si la cuenta ya no existe.
   - `first_version`: en qué versión arrancó esta propuesta (1, o la que sigue a la última que la empresa retiró).
@@ -486,12 +486,13 @@ Una por ONG (tabla `ngo_validaciones`). Estados en la API: `none` (sin pedido) �
 - **`GET`** → `{ agreement }`.
 - **Reglas de un punto** (las mismas en `POST …/cambios` y al proponer):
   - **400:** "Tipo de punto inválido", "El detalle es obligatorio", "El detalle no puede estar vacío", "El detalle puede tener hasta 300 caracteres", "Un punto de dinero necesita un monto mayor a 0", "El monto puede ser hasta 1.000.000.000", "Solo un punto de dinero lleva monto".
-  - Solo la parte dueña cambia sus puntos. Solo con el acuerdo `propuesto`; si no, 409 "El acuerdo ya está cerrado: no se puede cambiar". No avisan.
+  - Solo la parte dueña cambia sus puntos. Solo con el acuerdo `propuesto`; si no, 409 "El acuerdo ya está cerrado: no se puede cambiar".
   - §324: cada cambio queda en `patrocinio_cambios` con su versión, quién, cuándo y el punto antes y después, en la misma transacción. Editar guarda quién editó.
 - **`POST …/cambios`** (§327) `{ version, changes[] }` → 200 `{ agreement }`: el borrador de una parte como **una** versión. Es la única forma de cambiar los puntos de un acuerdo abierto (no hay rutas de a un punto).
   - `changes[]` (1 a 60): `{ action: "add", type, detail, amount? }`, `{ action: "edit", point_id, type?, detail?, amount? }` (parcial: lo que no viene queda; pasar de `money` a otro tipo borra el monto) o `{ action: "remove", point_id }`.
   - `version` es la versión sobre la que se armó: en una transacción, primero `version = version + 1 … AND version = $version AND estado = 'propuesto'` y después cada cambio con su registro en `patrocinio_cambios`. De dos lotes sobre la misma versión, entra uno.
   - Una edición que no cambia nada no cuenta. El tope de 20 por lado se mira después del lote (quitar uno y agregar otro entra).
+  - La versión nueva no la aceptó nadie todavía: se le avisa a la otra parte (`sponsorship_changed`, con la versión), una vez por guardado y sin mail.
   - **400:** "No hay cambios para guardar" (vacío o sin cambios reales), "version inválida", "Hasta 60 cambios por vez", "Cambio inválido", "Un punto aparece dos veces en los cambios" y los de un punto. **404:** "Punto no encontrado" (del otro lado o inexistente). **409:** "El acuerdo cambió: revisalo de nuevo", cerrado, "Hasta 20 puntos por lado". Cualquier error: no se aplica nada.
 - **`POST …/aceptar`** `{ version }`:
   - **Errores:** 400 "version inválida" · 409 "El acuerdo cambió: revisalo de nuevo" · 409 si está cerrado o si el voluntariado no está activo.

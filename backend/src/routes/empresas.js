@@ -18,7 +18,9 @@ const { notify } = require('../lib/notify');
 const { createLimiter, take } = require('../lib/rateLimit');
 const { tooMany } = require('../lib/authCommon');
 // §324: proponer queda registrado como aceptación. §329: y puede llevar puntos.
-const { recordAcceptance, proposalPointsError, addProposalPoints, requireActiveProject, AgreementError } = require('./patrocinios');
+const {
+  recordAcceptance, hasAccepted, proposalPointsError, addProposalPoints, requireActiveProject, AgreementError,
+} = require('./patrocinios');
 
 const APP_URL = process.env.APP_URL || 'http://localhost:5173';
 
@@ -202,6 +204,7 @@ function fmtPatrocinio(p) {
     project_id: p.project_id,
     estado: p.estado,
     version: p.version,
+    my_accepted: hasAccepted(p, 'empresa'),
     mensaje: p.mensaje,
     aporte: p.aporte,
     created_at: p.created_at,
@@ -420,7 +423,8 @@ router.get('/me/dashboard', requireAuth, requireRole('company'), async (req, res
       // Un proyecto por fila, con sus horas/voluntarios ya agregados (LEFT JOIN a una
       // subquery agrupada, acotada a los proyectos de esta empresa) — sin N+1.
       db.all(
-        `SELECT ev.project_id, ev.estado, COALESCE(ev.updated_at, ev.created_at) AS decided_at,
+        `SELECT ev.project_id, ev.estado, ev.version, ev.acepta_empresa_version,
+                COALESCE(ev.updated_at, ev.created_at) AS decided_at,
                 p.titulo, p.foto_perfil, p.status, p.cupos, p.cupos_ocupados,
                 p.ngo_id, n.nombre AS ngo_name, n.foto_perfil AS ngo_logo,
                 COALESCE(h.horas, 0) AS horas, COALESCE(h.voluntarios, 0) AS voluntarios
@@ -474,6 +478,7 @@ router.get('/me/dashboard', requireAuth, requireRole('company'), async (req, res
         ngo_logo:           r.ngo_logo || null,
         // Mismos valores que Patrocinio.estado ('propuesto' | 'aceptado' | 'rechazado').
         sponsorship_status: r.estado,
+        my_accepted:        hasAccepted(r, 'empresa'),
         decided_at:         r.decided_at,
         hours_logged:       num(r.horas),
         volunteers_count:   num(r.voluntarios),

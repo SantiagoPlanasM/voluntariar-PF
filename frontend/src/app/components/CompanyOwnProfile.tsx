@@ -10,6 +10,7 @@ import {
 import { Draft, addPoint, editPoint, emptyDraft, newId, removePoint, toPoints } from '../../lib/sponsorshipDraft';
 import { InlineError } from './LoadError';
 import { SponsorshipPointForm } from './SponsorshipPointForm';
+import { SponsorshipTurn } from './SponsorshipTurn';
 import { ProfilePhotoPicker } from './ProfilePhotoPicker';
 import { ProfileHeader } from '../ui/ProfileHeader';
 import { Button, IconButton } from '../ui/Button';
@@ -367,6 +368,7 @@ export function CompanyOwnProfile() {
                         <span className={`mt-1 text-xs font-bold px-2 py-1 rounded-full ${SPONSORSHIP_BADGE[p.estado]}`}>
                           {SPONSORSHIP_LABEL[p.estado]}
                         </span>
+                        {p.estado === 'propuesto' && <SponsorshipTurn side="company" accepted={p.my_accepted} projectStatus={p.project_status} />}
                         <Link to={`/company/patrocinios/${p.empresa_id}/${p.project_id}`} className="min-h-11 inline-flex items-center text-[13px] font-semibold text-ink underline">
                           Ver acuerdo
                         </Link>

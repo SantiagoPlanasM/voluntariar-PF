@@ -37,6 +37,8 @@ const TOO_MANY = `Hasta ${MAX_POINTS} puntos por lado`;
 const ACCEPT_COL = { empresa: 'acepta_empresa_version', ong: 'acepta_ong_version' };
 /** Un número de versión como lo manda una pantalla (hasta lo que entra en la columna INTEGER). */
 const isVersion = (v) => Number.isInteger(v) && v >= 1 && v <= 2147483647;
+/** ¿`side` aceptó la versión VIGENTE? Una aceptación de una versión anterior ya no vale. `row`: de empresa_voluntariados. */
+const hasAccepted = (row, side) => Number(row[ACCEPT_COL[side]]) === Number(row.version);
 
 const INACTIVE = { cancelled: 'cancelado', completed: 'finalizado' };
 
@@ -58,7 +60,7 @@ async function loadAgreement(q, empresaId, projectId, userId) {
     `SELECT ev.empresa_id, ev.project_id, ev.estado, ev.version, ev.mensaje,
             ev.acepta_empresa_version, ev.acepta_ong_version,
             e.user_id AS empresa_user_id, e.nombre AS empresa_name,
-            n.user_id AS ngo_user_id, n.nombre AS ngo_name, p.titulo,
+            n.user_id AS ngo_user_id, n.nombre AS ngo_name, p.titulo, p.status AS project_status,
             COALESCE((SELECT r.version FROM patrocinio_retiros r
                       WHERE r.empresa_id = ev.empresa_id AND r.project_id = ev.project_id), 0) + 1 AS first_version
      FROM empresa_voluntariados ev
@@ -102,14 +104,11 @@ async function formatAgreement(a) {
   const acceptedAt = (lado) => acceptances.find((r) => r.lado === lado)?.at ?? null;
   return {
     company_id: a.empresa_id, project_id: a.project_id, company_name: a.empresa_name, ngo_name: a.ngo_name,
-    project_title: a.titulo, status: a.estado, version, message: a.mensaje,
+    project_title: a.titulo, project_status: a.project_status, status: a.estado, version, message: a.mensaje,
     // En qué versión arrancó esta propuesta: 1, o la que sigue a la última que la empresa retiró.
     first_version: Number(a.first_version),
     my_side: SIDE[a.side],
-    // Quién aceptó la versión VIGENTE: una aceptación de una versión anterior ya no vale.
-    accepted: {
-      company: Number(a.acepta_empresa_version) === version, ngo: Number(a.acepta_ong_version) === version,
-    },
+    accepted: { company: hasAccepted(a, 'empresa'), ngo: hasAccepted(a, 'ong') },
     accepted_versions: acceptedVersions,
     accepted_at: { company: acceptedAt('empresa'), ngo: acceptedAt('ong') },
     points: points.map((p) => ({
@@ -445,6 +444,9 @@ router.post('/:empresaId/:projectId/cambios', requireAuth, agreementParty, async
       if (applied === 0) throw new AgreementError(400, NO_CHANGES);
       await checkPointLimit(tx, a);
     });
+    // La versión nueva le bajó la aceptación a la otra parte: sin este aviso, sigue creyendo que ya aceptó.
+    await notifyOther(a, 'sponsorship_changed', `${who(a)} cambió el acuerdo de "${a.titulo}"`,
+      `Revisá la versión ${version + 1}: la tienen que aceptar las dos partes.`);
     await respond(req, res);
   } catch (err) {
     if (err instanceof AgreementError) return res.status(err.status).json({ error: err.message });
@@ -506,6 +508,7 @@ router.get('/:empresaId/:projectId/historial', requireAuth, agreementParty, asyn
 module.exports = router;
 module.exports.acceptVersion = acceptVersion;
 module.exports.isVersion = isVersion;
+module.exports.hasAccepted = hasAccepted;
 module.exports.requireActiveProject = requireActiveProject;
 module.exports.STALE = STALE;
 module.exports.recordAcceptance = recordAcceptance;

@@ -19,7 +19,7 @@ const agreement = (over: Partial<SponsorshipAgreement> = {}): SponsorshipAgreeme
   company_id: 'e1', project_id: 'p1', company_name: 'TechCorp', ngo_name: 'Sustentando', project_title: 'Censo de árboles',
   status: 'propuesto', version: 3, message: 'Queremos acompañar el censo', my_side: 'ngo',
   accepted: { company: true, ngo: false }, accepted_versions: { company: 3, ngo: 2 }, accepted_at: { company: '2026-11-11T18:52:00.000Z', ngo: null },
-  points: [], messages: [], first_version: 1, ...over,
+  points: [], messages: [], first_version: 1, project_status: 'active', ...over,
 });
 const versions: SponsorshipVersion[] = [
   { version: 3, side: 'ngo', author_name: 'Ana Pérez', created_at: '2026-11-11T18:40:00.000Z',

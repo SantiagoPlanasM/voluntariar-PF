@@ -1,6 +1,6 @@
 // A dónde lleva cada notificación (lo que guarda el backend en `data` según el tipo).
 import { describe, it, expect } from 'vitest';
-import { notificationHref } from './NotificationsScreen';
+import { KIND, notificationHref } from './NotificationsScreen';
 
 const n = (type: string, data: Record<string, unknown> | null = null) => ({ type, data });
 
@@ -105,8 +105,9 @@ describe('notificationHref: entrevistas y acuerdo de patrocinio', () => {
       expect(notificationHref(n(t, { project_id: 'p1', enrollment_id: 'e1' }))).toBe('/participation');
   });
   it('los del acuerdo llevan a la pantalla del acuerdo, la de la ONG o la de la empresa según quién lo recibe', () => {
-    for (const t of ['sponsorship_message', 'sponsorship_accepted_by_other', 'sponsorship_closed', 'sponsorship_rejected']) {
+    for (const t of ['sponsorship_message', 'sponsorship_changed', 'sponsorship_accepted_by_other', 'sponsorship_closed', 'sponsorship_rejected']) {
       const data = { project_id: 'p1', empresa_id: 'e/1' };
+      expect(KIND[t], t).toBeDefined();   // con su ícono, no la campanita de los que no conoce
       expect(notificationHref(n(t, data), 'ngo')).toBe('/ngo/patrocinios/e%2F1/p1');
       expect(notificationHref(n(t, data), 'company')).toBe('/company/patrocinios/e%2F1/p1');
     }

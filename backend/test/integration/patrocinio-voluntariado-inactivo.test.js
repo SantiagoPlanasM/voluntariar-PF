@@ -80,6 +80,19 @@ for (const status of ['cancelled', 'completed']) {
       assert.equal((await row(id)).estado, 'propuesto');
     });
 
+    // Para que nadie lea "Te toca aceptar" en uno que ya no se puede.
+    test('las listas de las dos partes, el Panel y el acuerdo dicen cómo está el voluntariado', async () => {
+      const id = await newProject();
+      await ok(propose(id), 201);
+      await setStatus(id, status);
+      const row = async (path, token, rows) => (await ok(call(path, { token }))).body[rows].find((r) => r.project_id === id).project_status;
+      assert.deepEqual([
+        await row('/empresas/me/patrocinios', company, 'patrocinios'), await row('/empresas/me/dashboard', company, 'projects'),
+        await row('/ngos/me/patrocinios', ngo, 'patrocinios'),
+        (await ok(call(`/patrocinios/${empresaId}/${id}`, { token: ngo }))).body.agreement.project_status,
+      ], [status, status, status, status]);
+    });
+
     test('no se propone, ni de nuevo una que se había rechazado', async () => {
       const [fresh, rejected] = [await newProject(), await newProject()];
       await ok(propose(rejected), 201);

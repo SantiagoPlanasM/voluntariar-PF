@@ -1,6 +1,6 @@
 const { test, expect } = require('../app');
 
-test('Una empresa propone un patrocinio, la ONG lo acepta y el voluntariado muestra a la empresa', async ({ abrir, publicar }) => {
+test('Una empresa propone un patrocinio, la ONG lo mira y lo acepta, y el voluntariado muestra a la empresa', async ({ abrir, publicar }) => {
   const voluntariado = await publicar();
   const empresa = await abrir('empresa');
   const ong = await abrir('ong');
@@ -13,8 +13,9 @@ test('Una empresa propone un patrocinio, la ONG lo acepta y el voluntariado mues
   await ong.goto('/ngo/patrocinios');
   const propuesta = ong.getByRole('article').filter({ hasText: voluntariado.title });
   await expect(propuesta).toContainText('Queremos aportar las herramientas.');
-  await propuesta.getByRole('button', { name: 'Aceptar' }).click();
-  await expect(ong.getByRole('listitem').filter({ hasText: voluntariado.title })).toContainText('Aceptado');
+  await propuesta.getByRole('link', { name: 'Ver acuerdo' }).click();
+  await ong.getByRole('button', { name: 'Aceptar' }).click();
+  await expect(ong.getByText('Acuerdo cerrado: Aceptado')).toBeVisible();
 
   await empresa.goto('/company/dashboard');
   await empresa.getByRole('link', { name: voluntariado.title }).click();
