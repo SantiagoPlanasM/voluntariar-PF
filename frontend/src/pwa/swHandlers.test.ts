@@ -1,6 +1,7 @@
 // @vitest-environment node
 // El service worker (§365), con un scope de mentira. Criterio de aceptación:
-//  - instalar guarda los archivos salteando la caché HTTP; activar borra solo las versiones viejas de la app;
+//  - instalar guarda los archivos preguntando al sitio si cambiaron, y no guarda nada si alguno ya no está; activar borra solo
+//    las versiones viejas de la app;
 //  - abrir una pantalla: la red si responde (aunque sea un 404); sin red o si tarda, el index.html guardado;
 //  - la API (otro origen) y lo que no es GET no se tocan nunca;
 //  - push: siempre muestra algo; al tocarlo abre o enfoca la app, y solo en una ruta propia.
@@ -13,6 +14,12 @@ const FILES = ['/index.html', '/assets/a.js'];
 function setup({ windows = [] as SwClient[], waitMs = 30 } = {}) {
   const stores: Record<string, Record<string, Response>> = { 'app-vieja': {}, 'otra-cosa': {} };
   const added: Request[] = [];
+  /** Lo que contesta el sitio al instalar: cada archivo con su tipo y las cabeceras de seguridad. */
+  const file = (r: Request) => {
+    const path = new URL(r.url).pathname;
+    added.push(r);
+    return new Response(`guardado ${path}`, { headers: { 'Content-Type': path === '/index.html' ? 'text/html; charset=utf-8' : 'application/javascript', 'X-Frame-Options': 'DENY' } });
+  };
   const handlers: Record<string, (e: unknown) => void> = {};
   const sw = {
     location: { origin: ORIGIN },
@@ -20,7 +27,7 @@ function setup({ windows = [] as SwClient[], waitMs = 30 } = {}) {
       open: async (n: string) => {
         stores[n] ??= {};
         return {
-          addAll: async (reqs: Request[]) => { for (const r of reqs) { added.push(r); stores[n][new URL(r.url).pathname] = new Response(`guardado ${new URL(r.url).pathname}`); } },
+          put: async (p: string, r: Response) => { stores[n][p] = r; },
           match: async (p: string) => stores[n][p]?.clone(),
         };
       },
@@ -30,7 +37,7 @@ function setup({ windows = [] as SwClient[], waitMs = 30 } = {}) {
     clients: { claim: vi.fn(async () => {}), matchAll: vi.fn(async () => windows), openWindow: vi.fn(async () => null) },
     registration: { showNotification: vi.fn(async () => {}) },
     skipWaiting: vi.fn(async () => {}),
-    fetch: vi.fn<(r: Request) => Promise<Response>>(async () => new Response('de la red')),
+    fetch: vi.fn<(r: Request) => Promise<Response>>(async r => (r instanceof Request ? file(r) : new Response('de la red'))),
     addEventListener: (type: string, fn: (e: never) => void) => { handlers[type] = fn as (e: unknown) => void; },
   };
   installHandlers(sw as unknown as SwScope, FILES, 'v2', waitMs);
@@ -45,16 +52,30 @@ function setup({ windows = [] as SwClient[], waitMs = 30 } = {}) {
     handlers.fetch({ request: { url, mode, method }, respondWith: (x: Promise<Response>) => { r = x; } });
     return r === null ? null : (await (r as Promise<Response>)).text();
   };
-  return { sw, stores, added, handlers, extend, get };
+  return { sw, stores, added, file, handlers, extend, get };
 }
 
 describe('archivos guardados', () => {
-  test('instalar guarda la lista, sin la caché HTTP; no toma el control sola', async () => {
+  test('instalar guarda la lista, y lo que la página ya bajó no se baja de nuevo; no toma el control sola', async () => {
     const t = setup();
     await t.extend('install');
     expect(t.added.map(r => r.url)).toEqual(FILES.map(f => ORIGIN + f));
-    expect(t.added.every(r => r.cache === 'reload')).toBe(true);
+    expect(Object.keys(t.stores['app-v2'])).toEqual(FILES);
+    expect(t.stores['app-v2']['/index.html'].headers.get('X-Frame-Options')).toBe('DENY');   // la copia sigue protegida
+    expect(t.added.every(r => r.cache === 'no-cache')).toBe(true);   // pregunta siempre: si no cambió, la respuesta viene vacía
     expect(t.sw.skipWaiting).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['por un archivo que ya no está, el sitio contesta index.html', () => new Response('<html>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } })],
+    ['un error del sitio', () => new Response('', { status: 503 })],
+    ['sin red', () => { throw new TypeError('Failed to fetch'); }],
+    ['la red se corta a mitad del archivo', () => new Response(new ReadableStream({ start: c => c.error(new TypeError('network error')) }))],
+  ])('si falta uno no se instala, y sigue la versión que estaba: %s', async (_, answer) => {
+    const t = setup();
+    t.sw.fetch.mockImplementation(async r => (r.url.endsWith('/assets/a.js') ? answer() : t.file(r)));
+    await expect(t.extend('install')).rejects.toThrow();
+    expect(t.stores).not.toHaveProperty('app-v2');
   });
 
   test('activar borra las versiones viejas de la app y nada más', async () => {
