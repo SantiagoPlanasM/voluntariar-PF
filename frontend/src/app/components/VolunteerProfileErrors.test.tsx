@@ -7,7 +7,7 @@
 // habilidades bajo el nombre y el contenido en pestañas (Publicaciones, Voluntariados, ONGs). El criterio no cambia:
 // un solo aviso con "Reintentar"; lo que falló dice "—" o "No se pudo cargar.", nunca el vacío.
 import { describe, test, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 
 vi.mock('../../lib/AuthContext', () => {
@@ -163,6 +163,23 @@ describe('perfil propio: errores de carga (REVISION S1)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Guardar cambios/ }));
     await vi.waitFor(() => expect(api.auth.updateMe).toHaveBeenCalled());
     expect(api.voluntarios.habilidades.update).not.toHaveBeenCalled();
+  });
+
+  test('mientras cargan tus habilidades no se puede elegir otra: al guardar borraba las que ya tenías', async () => {
+    let arrive!: (v: { habilidades: (typeof skill)[] }) => void;
+    m.catalog.mockReset().mockResolvedValue({ habilidades: [{ id: 'h1', nombre: 'Primeros auxilios' }, { id: 'h2', nombre: 'Cocina' }] });
+    m.skills.mockReset().mockReturnValue(new Promise(r => { arrive = r; }) as never);
+    mount();
+    fireEvent.click(screen.getByRole('button', { name: 'Editar perfil' }));
+    await act(async () => {});   // ya llegó todo lo demás, también el catálogo
+    expect(screen.queryByRole('button', { name: 'Cocina' })).toBeNull();
+    expect(screen.getByText('Cargando tus habilidades…')).toBeInTheDocument();
+
+    await act(async () => arrive({ habilidades: [skill] }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cocina' }));
+    fireEvent.click(screen.getByRole('button', { name: /Guardar cambios/ }));
+    await vi.waitFor(() => expect(api.voluntarios.habilidades.update).toHaveBeenCalledWith([
+      { habilidad_id: 'h1', nivel: 'basico' }, { habilidad_id: 'h2', nivel: 'basico' }]));
   });
 
   test('con todo cargado, guardar sí manda las habilidades', async () => {

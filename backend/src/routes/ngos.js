@@ -497,8 +497,8 @@ router.patch('/me/patrocinios/:empresaId/:projectId', requireAuth, requireRole('
         await notify(patrocinio.empresa_user_id, 'sponsorship_accepted_by_other', `Acuerdo de "${patrocinio.titulo}"`,
           `${ngoRow.nombre} aceptó esta versión. Falta que la aceptes vos.`,
           { project_id: patrocinio.project_id, empresa_id: patrocinio.empresa_id }).catch(() => {});
-        return res.json({ message: 'Aceptaste esta versión del acuerdo; falta que la empresa la acepte' });
       }
+      if (result !== 'closed') return res.json({ message: 'Aceptaste esta versión del acuerdo; falta que la empresa la acepte' });
     } else {
       // Compare-and-swap: solo decide quien todavía la encuentra 'propuesto'. Dos
       // decisiones simultáneas pasan el chequeo de arriba; la segunda queda en 0

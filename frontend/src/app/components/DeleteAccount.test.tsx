@@ -155,10 +155,13 @@ describe('/cuenta/borrar (DeleteAccountPage)', () => {
     expect(screen.queryByRole('button', { name: 'Sí, borrar mi cuenta' })).toBeNull();
   });
 
-  test('mientras se borra: botón deshabilitado ("Borrando…")', async () => {
-    vi.spyOn(api.auth, 'deleteAccount').mockReturnValue(new Promise(() => {}));
+  test('mientras se borra dice "Borrando…" y no se manda dos veces', async () => {
+    const del = vi.spyOn(api.auth, 'deleteAccount').mockReturnValue(new Promise(() => {}));
     mount();
     fireEvent.click(screen.getByRole('button', { name: 'Sí, borrar mi cuenta' }));
-    expect(await screen.findByRole('button', { name: 'Borrando…' })).toBeDisabled();
+    const busy = await screen.findByRole('button', { name: 'Borrando…' });
+    expect(busy).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(busy);
+    expect(del).toHaveBeenCalledTimes(1);
   });
 });

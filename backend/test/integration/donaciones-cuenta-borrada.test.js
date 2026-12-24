@@ -141,6 +141,19 @@ describe('Quien donó borra su cuenta', () => {
     assert.equal(await recaudado(), 1500);
   });
 
+  test('la borra mientras vuelve de pagar: la donación ya no es suya (404) y el pago se acredita igual', async () => {
+    const donor = await newDonor();
+    const id = await donation(donor);
+    payments.getPayment.mock.mockImplementationOnce(async (paymentId) => {
+      await deleteAccount(donor);
+      return { id: paymentId, status: 'approved', statusDetail: null, externalReference: id, amount: 1500, currency: 'ARS' };
+    });
+    const r = await call(`/api/donaciones/${id}?payment_id=8701`, { token: donor.token });
+    assert.deepEqual([r.status, r.body.error], [404, 'Donación no encontrada']);
+    assert.deepEqual((await rows(id)).map((d) => [d.user_id, d.estado, d.external_payment_id]), [[null, 'completada', '8701']]);
+    assert.equal(await recaudado(), 1500);
+  });
+
   describe('un pago a la vez que un borrado: los dos salen bien, llegue primero el que llegue', () => {
     const account = async (role) => {
       const user = { id: crypto.randomUUID(), name: 'Zulema Donante', email: `cruce-${++seq}@example.com`, role };

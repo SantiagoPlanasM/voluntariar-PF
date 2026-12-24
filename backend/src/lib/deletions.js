@@ -1,4 +1,5 @@
-// src/lib/deletions.js — que una transacción y un borrado que se cruzan se esperen, y no se traben.
+// src/lib/deletions.js — lo que acompaña al borrado de una cuenta: que quien se cruza con él espere y no se trabe, y que su
+// nombre no quede en los avisos de otra gente.
 //
 // Dos transacciones que toman las mismas filas en distinto orden pueden quedar esperándose: al segundo Postgres corta una, y esa
 // persona ve un error. El orden de todas es el del borrado de una cuenta (POST /auth/delete-account): la cuenta, las
@@ -15,9 +16,14 @@ async function waitForDeletions(tx, { user_id = null, ngo_id = null, project_id 
   if (project_id) await tx.get('SELECT 1 AS x FROM projects WHERE id=$1 FOR KEY SHARE', [project_id]);
 }
 
+/** Lo primero en el borrado de una cuenta: de a uno. Cada borrado toca filas de otra gente (los seguidores de quien seguía, los
+ *  avisos que la nombran) y después las propias: dos personas que se siguen y se van a la vez se trabarían. El turno es de este
+ *  esquema (el número de una tabla suya): los tests comparten la base. */
+const takeTurn = (tx) => tx.get(`SELECT pg_advisory_xact_lock('account_deletion_tokens'::regclass::oid::bigint)`);
+
 /** En el borrado de una cuenta, justo antes de borrarla: toma sus acuerdos de patrocinio. Borrarla suelta primero lo que esa
- *  persona firmó y después borra el acuerdo; sin esto, si la otra parte también se va o la ONG borra el voluntariado, cada uno
- *  puede quedar con lo que le falta al otro. */
+ *  persona firmó y después borra el acuerdo; sin esto, si la ONG borra el voluntariado en ese momento, cada uno puede quedar
+ *  con lo que le falta al otro. */
 async function takeAgreements(tx, userId) {
   await tx.all(
     `SELECT 1 FROM empresa_voluntariados
@@ -26,4 +32,13 @@ async function takeAgreements(tx, userId) {
      ORDER BY empresa_id, project_id FOR UPDATE`, [userId]);
 }
 
-module.exports = { waitForDeletions, takeAgreements };
+/** En el borrado de una cuenta: los avisos de otra gente que la nombran (llevan su id en `data`) se van con ella. El de una
+ *  baja queda, sin decir quién era: avisa que hay un lugar libre. */
+async function forgetPerson(tx, userId) {
+  await tx.run(
+    `UPDATE notifications SET title = 'Una persona se dio de baja', data = data - 'user_id'
+     WHERE type = 'enrollment_cancelled' AND data->>'user_id' = $1`, [userId]);
+  await tx.run(`DELETE FROM notifications WHERE data->>'user_id' = $1 OR data->>'follower_id' = $1`, [userId]);
+}
+
+module.exports = { waitForDeletions, takeTurn, takeAgreements, forgetPerson };

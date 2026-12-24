@@ -6,7 +6,8 @@ export type ButtonVariant = 'join' | 'donate' | 'primary' | 'secondary' | 'text'
 
 const BASE =
   'inline-flex items-center justify-center gap-1.5 font-bold text-[15px] leading-none whitespace-nowrap ' +
-  'transition-[transform,background-color,opacity] duration-[120ms] active:scale-[.97] disabled:active:scale-100 disabled:cursor-not-allowed';
+  'transition-[transform,background-color,opacity] duration-[120ms] active:scale-[.97] disabled:active:scale-100 disabled:cursor-not-allowed ' +
+  'aria-disabled:active:scale-100 aria-disabled:cursor-not-allowed';
 
 export const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   join: 'h-12 px-5 rounded-[12px] bg-people text-white hover:bg-people-pressed',
@@ -23,22 +24,24 @@ export const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
-  /** Mientras la acción está en curso: conserva el ancho y dice qué pasa. */
+  /** Mientras la acción está en curso: conserva el ancho y el foco, dice qué pasa y no la manda de nuevo. */
   busy?: boolean;
   busyLabel?: string;
   block?: boolean;
 }
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant = 'primary', busy, busyLabel, block, className = '', children, disabled, type = 'button', ...rest }, ref,
+  { variant = 'primary', busy, busyLabel, block, className = '', children, type = 'button', onClick, ...rest }, ref,
 ) {
-  const dimmed = variant === 'status' ? '' : 'disabled:opacity-40';
+  const dimmed = variant === 'status' ? '' : 'disabled:opacity-40 aria-disabled:opacity-40';
   return (
     <button
       ref={ref}
       type={type}
       aria-busy={busy || undefined}
-      disabled={disabled || busy}
+      // Con `disabled` el navegador le saca el foco, y con el teclado se vuelve a empezar desde arriba.
+      aria-disabled={busy || undefined}
+      onClick={busy ? (e) => { e.preventDefault(); e.stopPropagation(); } : onClick}
       className={`${BASE} ${dimmed} ${BUTTON_VARIANTS[variant]} ${block ? 'w-full' : ''} ${className}`}
       {...rest}
     >

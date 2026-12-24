@@ -10,6 +10,7 @@
 // Sin proveedor (por ejemplo en un test de un componente suelto) caen en `window.confirm` y en la consola,
 // así ningún componente se rompe por no estar dentro de <UiProvider>.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { Modal } from '../components/Modal';
 import { Button } from './Button';
 
@@ -46,7 +47,9 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const cancelRef = useRef<HTMLButtonElement>(null);
 
   const confirm = useCallback<ConfirmFn>((o) => new Promise<boolean>((resolve) => setPending({ ...o, resolve })), []);
-  const answer = (v: boolean) => { pending?.resolve(v); setPending(null); };
+  // Primero se cierra y después contesta: al cerrarse, el foco vuelve al botón que preguntó, y con la respuesta ese botón suele
+  // deshabilitarse (ahí ya no lo puede recibir).
+  const answer = (v: boolean) => { flushSync(() => setPending(null)); pending?.resolve(v); };
 
   const toast = useCallback<ToastFn>((text, opts) => {
     const id = ++seq.current;

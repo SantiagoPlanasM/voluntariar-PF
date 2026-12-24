@@ -191,7 +191,7 @@ describe('<NGOValidationScreen />: sin pedido', () => {
     fill();
     fireEvent.click(screen.getByRole('button', { name: 'Enviar para revisión' }));
     const busy = await screen.findByRole('button', { name: 'Enviando…' });
-    expect(busy).toBeDisabled();
+    expect(busy).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(busy);
     expect(submit).toHaveBeenCalledTimes(1);
     resolve({ validation: sent('pending') });

@@ -135,7 +135,8 @@
   - **200:** `{ sent: true }`.
   - **Errores:** 429 (más de 3 por hora) · 503 sin Resend · 502 si falla el mail. En los dos últimos casos no queda ningún link.
 - **`POST /delete-account`** (sin sesión): body `{ token }`.
-  - En una transacción toma sus postulaciones, corrige los contadores (seguidores y `cupos_ocupados`, un lugar por cada aprobada) y borra el usuario. El resto cae en cascada, también las postulaciones y sus entrevistas, menos sus donaciones, que quedan sin la persona (`user_id` NULL). Bloquea en el mismo orden que una decisión de la ONG (la postulación, el voluntariado y después la entrevista), también cuando la que se borra es la ONG: si coinciden, una espera a la otra. Lo mismo un pago que se acredita o se revierte, y lo que se haga en un acuerdo de patrocinio.
+  - En una transacción toma sus postulaciones, corrige los contadores (seguidores y `cupos_ocupados`, un lugar por cada aprobada) y borra el usuario. El resto cae en cascada, también las postulaciones y sus entrevistas, menos sus donaciones, que quedan sin la persona (`user_id` NULL). Bloquea en el mismo orden que una decisión de la ONG (la postulación, el voluntariado y después la entrevista), también cuando la que se borra es la ONG: si coinciden, una espera a la otra. Lo mismo un pago que se acredita o se revierte, y lo que se haga en un acuerdo de patrocinio. Dos borrados van de a uno (`takeTurn`).
+  - En la misma transacción se van los avisos de otra gente que la nombran, los que llevan su id en `data` (`user_id` o `follower_id`): se postuló, entró o salió del equipo o de la empresa, empezó a seguir a alguien. El de una baja (`enrollment_cancelled`) queda, porque dice que hay un lugar libre: "Una persona se dio de baja", sin el id.
   - Después del COMMIT avisa a quienes contaban con esa cuenta, según lo que quedó en esa transacción (si un aviso falla, la respuesta no cambia):
     - **Una persona:** a la dueña de la ONG, por cada voluntariado `active` donde estaba aprobada (`enrollment_cancelled`, con `data: { project_id }`). No dice quién era. Por una pendiente, nada.
     - **Una ONG:** a las personas aprobadas y pendientes de sus voluntariados `active` (`project_cancelled` con `data: {}`, porque el voluntariado ya no existe) y un mail a las aprobadas, de a uno y sin que la respuesta los espere.
@@ -472,7 +473,7 @@ Una por ONG (tabla `ngo_validaciones`). Estados en la API: `none` (sin pedido) �
 - **`DELETE /api/empresas/me/patrocinios/:projectId`:** retira la propuesta solo si está `propuesto` (si no, 404). Borra el acuerdo con sus puntos, su charla y su historial; queda solo hasta qué versión llegó (`patrocinio_retiros`).
 - **`GET /api/empresas/me/patrocinios`** y **`GET /api/ngos/me/patrocinios`:** todas las propuestas, con la `version` de cada una, `my_accepted` (si quien pide ya aceptó esa versión), el `project_status` del voluntariado y los datos del otro lado. La de la ONG suma lo que ofrece la empresa: `offer_money` (el total de sus puntos de dinero, el mismo que muestra el acuerdo) y `offer_points` (cuántos puntos más).
 - **`PATCH /api/ngos/me/patrocinios/:empresaId/:projectId`** `{ estado: 'aceptado'|'rechazado', version }`: decidir desde la lista. El sitio decide adentro del acuerdo (`…/aceptar` y `…/rechazar`); queda para las apps instaladas que todavía no se actualizaron.
-  - `aceptado` acepta `version`, la que mostraba la lista (`acceptVersion`); rechazar no la mira. Si la empresa ya la había aceptado, se cierra ("Propuesta aceptada", aviso `sponsor_accepted` y mail). Si no, responde "Aceptaste esta versión del acuerdo; falta que la empresa la acepte".
+  - `aceptado` acepta `version`, la que mostraba la lista (`acceptVersion`); rechazar no la mira. Si la empresa ya la había aceptado, se cierra ("Propuesta aceptada", aviso `sponsor_accepted` y mail). Si no, responde "Aceptaste esta versión del acuerdo; falta que la empresa la acepte" y le avisa como `…/aceptar`.
   - Usa compare-and-swap.
   - **Errores:** 400 "Recargá la página para ver el acuerdo como está ahora y volvé a aceptarlo" (aceptar sin `version`: una pantalla abierta desde antes de que la lista la mandara) · 404 si no es de un proyecto propio · 409 si ya se decidió, si el voluntariado no está activo, o "El acuerdo cambió: revisalo de nuevo" si `version` no es la vigente.
 
@@ -496,10 +497,10 @@ Una por ONG (tabla `ngo_validaciones`). Estados en la API: `none` (sin pedido) �
   - `version` es la versión sobre la que se armó: en una transacción, primero `version = version + 1 … AND version = $version AND estado = 'propuesto'` y después cada cambio con su registro en `patrocinio_cambios`. De dos lotes sobre la misma versión, entra uno.
   - Una edición que no cambia nada no cuenta. El tope de 20 por lado se mira después del lote (quitar uno y agregar otro entra).
   - La versión nueva no la aceptó nadie todavía: se le avisa a la otra parte (`sponsorship_changed`, con la versión), una vez por guardado y sin mail.
-  - **400:** "No hay cambios para guardar" (vacío o sin cambios reales), "version inválida", "Hasta 60 cambios por vez", "Cambio inválido", "Un punto aparece dos veces en los cambios" y los de un punto. **404:** "Punto no encontrado" (del otro lado o inexistente). **409:** "El acuerdo cambió: revisalo de nuevo", cerrado, "Hasta 20 puntos por lado". Cualquier error: no se aplica nada.
+  - **400:** "No hay cambios para guardar" (vacío o sin cambios reales), "version inválida", "Hasta 60 cambios por vez", "Cambio inválido", "Un punto aparece dos veces en los cambios" y los de un punto. **404:** "Punto no encontrado" (del otro lado o inexistente). **409:** "El acuerdo cambió: revisalo de nuevo", cerrado, "Hasta 20 puntos por lado". **429:** el mismo tope que los mensajes (abajo). Cualquier error: no se aplica nada.
 - **`POST …/aceptar`** `{ version }`:
   - **Errores:** 400 "version inválida" · 409 "El acuerdo cambió: revisalo de nuevo" · 409 si está cerrado o si el voluntariado no está activo.
-  - Si cierra el acuerdo, avisa `sponsorship_closed`; si no, `sponsorship_accepted_by_other`.
+  - Si cierra el acuerdo, avisa `sponsorship_closed`; si no, `sponsorship_accepted_by_other`, una sola vez por versión: aceptarla de nuevo responde igual y no repite el aviso.
 - **`POST …/rechazar`:** pasa de `propuesto` a `rechazado` → aviso `sponsorship_rejected`.
 - **`GET …/historial`** (§324) → `{ versions[] }`, de la más nueva a la más vieja. Solo las partes (404 para el resto), también con el acuerdo cerrado.
   - `versions[] = { version, side, author_name, created_at, changes[], accepted_by[] }`. Una versión sin cambios de puntos (una propuesta sin puntos) tiene `side`/`author_name` null y la fecha de su primera aceptación.
@@ -507,7 +508,7 @@ Una por ONG (tabla `ngo_validaciones`). Estados en la API: `none` (sin pedido) �
   - `accepted_by[] = { side, author_name, accepted_at }`. Quedan registradas las aceptaciones de `…/aceptar`, del `PATCH` de la ONG y de proponer (la empresa, en la misma transacción que la propuesta).
   - Una propuesta con puntos (§329) es una versión con `side: company`, su autor y esos `add`.
   - Los acuerdos de antes de §324 no tienen el historial previo.
-- **`POST …/mensajes`** `{ body (≤ 1000) }`: solo con el acuerdo `propuesto`, y no cambia la versión → aviso `sponsorship_message`, 201. 429 pasados 60 en un minuto por cuenta.
+- **`POST …/mensajes`** `{ body (≤ 1000) }`: solo con el acuerdo `propuesto`, y no cambia la versión → aviso `sponsorship_message`, 201. 429 pasados 60 en un minuto por cuenta, contados junto con los `…/cambios`.
 
 ---
 
@@ -529,7 +530,7 @@ Solo cuentan los activos. Editar voluntariados, KPIs, Mercado Pago, patrocinios 
 - **`GET /mias`** (volunteer) → `{ memberships: [{ ngo_id, ngo_name, ngo_logo, role, status }] }`.
 - **`POST /mias/:ngoId/aceptar`:** compare-and-swap; avisa `team_joined` una sola vez. Sin invitación, 404.
 - **`DELETE /mias/:ngoId`:** rechaza la invitación o sale del equipo (404 si no hay nada). Le avisa al dueño: `team_declined`, con el mail que escribió y sin decir quién es, o `team_left`, con el nombre.
-- Los avisos de estos cambios van con `data: { ngo_id }`, solo por la app, y una sola vez aunque el pedido llegue dos veces.
+- Los avisos de estos cambios van con `data: { ngo_id }` (el de `team_left`, también con `user_id`), solo por la app, y una sola vez aunque el pedido llegue dos veces.
 - **`GET /:ngoId/panel`** (miembro activo) → `{ ngo: { id, name, logo }, role, projects: [{ id, title, status, image, volunteers_needed, current_volunteers, pending }] }`. La coordinación recibe además `pending_enrollments`.
   - **Errores:** 403 para el invitado, el miembro de otra ONG y el dueño.
 
@@ -547,7 +548,7 @@ Solo cuentan los activos. Editar voluntariados, KPIs, Mercado Pago, patrocinios 
 - **`GET /api/empleados/mias`** (volunteer) → `{ employments: [{ company_id, company_name, company_logo, position, status }] }`.
 - **`POST /api/empleados/mias/:empresaId/aceptar`** (volunteer): compare-and-swap sobre el estado; la empresa recibe `company_joined` (`data: { empresa_id, user_id }`) una sola vez. Sin invitación: 404. → `{ employment }`.
 - **`DELETE /api/empleados/mias/:empresaId`** (volunteer): rechaza la invitación o deja de ser empleado. → `{ removed: true }` o 404. Le avisa a la empresa: `company_declined`, con el mail que escribió y sin decir quién es, o `company_left`, con el nombre.
-- Los avisos de sacar, rechazar y salir van con `data: { empresa_id }`, solo por la app, y una sola vez aunque el pedido llegue dos veces.
+- Los avisos de sacar, rechazar y salir van con `data: { empresa_id }` (el de salir, también con `user_id`), solo por la app, y una sola vez aunque el pedido llegue dos veces.
 
 ## Voluntarios (`routes/voluntarios.js`)
 

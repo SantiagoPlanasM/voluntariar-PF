@@ -205,6 +205,28 @@ describe('Topes de intentos con pedidos simultáneos', () => {
     assert.equal((await send('De la otra parte', ngo)).status, 201);
   });
 
+  // Cada guardado también le avisa a la otra parte.
+  test('cambios de un acuerdo: gastan del mismo tope que los mensajes', async () => {
+    const greencba = (await login('admin@greencba.org')).body.token;
+    const { id } = await db.get(`SELECT id FROM empresas WHERE user_id='user-comp-1'`);
+    const { id: project } = await db.get(`SELECT id FROM projects WHERE ngo_id='ngo-2' AND status='active' ORDER BY id LIMIT 1`);
+    await db.run(`INSERT INTO empresa_voluntariados (empresa_id, project_id, estado) VALUES ($1,$2,'propuesto')`, [id, project]);
+    const post = (what, json) => call(`/api/patrocinios/${id}/${project}/${what}`, { token: greencba, json });
+    const save = (version, change) => post('cambios', { version, changes: [change] });
+
+    assert.equal((await save(1, { action: 'add', type: 'other' })).status, 400, 'uno mal escrito no cuenta');
+    const { agreement } = (await save(1, { action: 'add', type: 'other', detail: 'Agua' })).body;
+    const edit = (version) => save(version, { action: 'edit', point_id: agreement.points[0].id, detail: `Agua ${version}` });
+    for (let version = 2; version < 60; version++) assert.equal((await edit(version)).status, 200, `versión ${version}`);
+    assert.equal((await post('mensajes', { body: 'Listo' })).status, 201);
+
+    const r = await edit(60);
+    assert.deepEqual([r.status, r.body.error], [429, 'Guardaste muchos cambios seguidos. Esperá un momento e intentá de nuevo.']);
+    assert.ok(Number(r.retryAfter) > 0);
+    const notices = await db.all(`SELECT 1 FROM notifications WHERE type='sponsorship_changed' AND data->>'project_id'=$1`, [project]);
+    assert.equal(notices.length, 59, 'un aviso por guardado, y ninguno más');
+  });
+
   test('pedir el link para borrar la cuenta: 3 por hora', async () => {
     const answers = await together(8, () => call('/api/auth/me/delete-request', { token: maria }));
     assert.deepEqual(answers, { 200: 3, 429: 5 });

@@ -85,6 +85,18 @@ describe('ProjectDetails: hoja para inscribirse en el celular (§364)', () => {
     expect(within(b).queryByText('El rol "Guía" está completo')).toBeNull();
   });
 
+  // Los botones eran un componente definido adentro de la pantalla: se volvía a montar en cada render, y al cerrar la hoja
+  // el botón que la había abierto ya no existía.
+  test('al cerrarla con Escape, el foco vuelve a "Inscribirme"', async () => {
+    mount();
+    const join = within(await bar()).getByRole('button', { name: 'Inscribirme' });
+    join.focus();
+    fireEvent.click(join);
+    fireEvent.keyDown(await screen.findByRole('dialog', { name: 'Inscribirte' }), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Inscribirte' })).toBeNull());
+    expect(within(await bar()).getByRole('button', { name: 'Inscribirme' })).toHaveFocus();
+  });
+
   test('sin sesión, "Inscribirme" pide entrar y no abre la hoja', async () => {
     as(null);
     mount();

@@ -275,7 +275,8 @@ const who = (a) => (a.side === 'empresa' ? a.empresa_name : a.ngo_name);
  * `side` acepta la versión `version`. En una transacción: guarda la aceptación solo si esa sigue siendo la vigente y
  * el acuerdo sigue `propuesto`; después lo cierra si las dos partes aceptaron la vigente (compare-and-swap: con dos
  * aceptaciones a la vez se cierra una sola vez). Devuelve 'closed' (lo cerró este pedido), 'accepted' (falta la otra
- * parte), 'stale' (versión vieja) o 'already_closed'. Lo usa también "Aceptar" de la lista de la ONG (routes/ngos.js).
+ * parte), 'repeated' (falta la otra parte, y `side` ya la había aceptado: no se avisa de nuevo), 'stale' (versión vieja) o
+ * 'already_closed'. Lo usa también "Aceptar" de la lista de la ONG (routes/ngos.js).
  * Si el voluntariado no está activo, lanza AgreementError.
  */
 async function acceptVersion(empresaId, projectId, side, version, userId) {
@@ -290,14 +291,15 @@ async function acceptVersion(empresaId, projectId, side, version, userId) {
       const row = await tx.get('SELECT estado FROM empresa_voluntariados WHERE empresa_id = $1 AND project_id = $2', [empresaId, projectId]);
       return row && row.estado === 'propuesto' ? 'stale' : 'already_closed';
     }
-    await recordAcceptance(tx, empresaId, projectId, side, version, userId);
+    const recorded = await recordAcceptance(tx, empresaId, projectId, side, version, userId);
     const close = await tx.run(
       `UPDATE empresa_voluntariados SET estado = 'aceptado', updated_at = CURRENT_TIMESTAMP
        WHERE empresa_id = $1 AND project_id = $2 AND estado = 'propuesto'
          AND acepta_empresa_version = version AND acepta_ong_version = version`,
       [empresaId, projectId]
     );
-    return close.changes === 1 ? 'closed' : 'accepted';
+    if (close.changes === 1) return 'closed';
+    return recorded.changes === 1 ? 'accepted' : 'repeated';
   });
 }
 
@@ -318,7 +320,7 @@ router.post('/:empresaId/:projectId/aceptar', requireAuth, agreementParty, async
     if (result === 'stale') return res.status(409).json({ error: STALE });
     if (result === 'closed') {
       await notifyOther(a, 'sponsorship_closed', `Acuerdo cerrado: "${a.titulo}"`, `${who(a)} aceptó y el patrocinio quedó acordado.`);
-    } else {
+    } else if (result === 'accepted') {
       await notifyOther(a, 'sponsorship_accepted_by_other', `Acuerdo de "${a.titulo}"`, `${who(a)} aceptó esta versión. Falta que la aceptes vos.`);
     }
     await respond(req, res);
@@ -348,7 +350,8 @@ router.post('/:empresaId/:projectId/rechazar', requireAuth, agreementParty, asyn
 });
 
 // ── POST /api/patrocinios/:empresaId/:projectId/mensajes ──────────────────
-const MESSAGES_PER_USER = createLimiter({ max: 60, windowMs: 60 * 1000 });   // como el chat (routes/messages.js)
+// Como el chat (routes/messages.js). Los cambios gastan del mismo tope: cada guardado también le avisa a la otra parte.
+const MESSAGES_PER_USER = createLimiter({ max: 60, windowMs: 60 * 1000 });
 router.post('/:empresaId/:projectId/mensajes', requireAuth, agreementParty, async (req, res) => {
   try {
     const { body } = req.body || {};
@@ -410,6 +413,8 @@ router.post('/:empresaId/:projectId/cambios', requireAuth, agreementParty, async
     const { version, changes } = req.body || {};
     const error = batchError(version, changes);
     if (error) return res.status(400).json({ error });
+    const { wait } = take([MESSAGES_PER_USER, req.user.id]);
+    if (wait) return tooMany(res, wait, 'Guardaste muchos cambios seguidos. Esperá un momento e intentá de nuevo.');
     const a = req.agreement;
     await db.transaction(async (tx) => {
       await waitForDeletions(tx, { user_id: req.user.id });

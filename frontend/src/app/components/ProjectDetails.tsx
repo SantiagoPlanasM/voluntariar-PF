@@ -232,9 +232,10 @@ export function ProjectDetails() {
   const calendarEvent = projectEvent(project, `${window.location.origin}/project/${project.id}`);
   const actions = cardActions(project, project.my_enrollment?.status ?? null, user?.role ?? null);
 
-  /** Los botones de acción: se dibujan en la barra fija de abajo (`mobile`) y en la caja de la derecha. */
-  // §364: en la barra, "Inscribirme" abre la hoja con el rol y el teléfono (sin sesión, pide entrar como siempre).
-  const ActionButtons = ({ mobile = false }: { mobile?: boolean }) => {
+  // Los botones de acción: se dibujan en la caja de escritorio y en la barra del celular. Son una función y no un componente,
+  // igual que los campos de abajo: un componente definido acá se vuelve a montar en cada render, y el botón o el campo
+  // pierde el foco. §364: en la barra, "Inscribirme" abre la hoja con el rol y el teléfono (sin sesión, pide entrar).
+  const actionButtons = (where: 'escritorio' | 'movil') => {
     if (user?.role === 'company') {
       const sponsor = sponsorLink(project);
       return (
@@ -258,7 +259,7 @@ export function ProjectDetails() {
     return (
       <div className="flex flex-wrap gap-2 w-full">
         <JoinButton action={actions.join} busy={enrolling} roleName={project.my_enrollment?.role_name}
-          onJoin={() => { if (mobile && user) { setEnrollMsg(''); setEnrollSheet(true); } else void handleEnroll(); }} />
+          onJoin={() => { if (where === 'movil' && user) { setEnrollMsg(''); setEnrollSheet(true); } else void handleEnroll(); }} />
         {canDonate && (
           <DonateButton action={{ kind: goalMet ? 'goal-met' : 'donate' }}
             onDonate={() => (user ? setShowDonate(true) : openAuthModal('Iniciá sesión para donar'))} />
@@ -267,9 +268,8 @@ export function ProjectDetails() {
     );
   };
 
-  // §291: teléfono opcional, solo para un voluntario que todavía puede postularse. Se dibuja en la caja de escritorio y
-  // en la barra del celular con el mismo estado. Es una función (no un componente como ActionButtons): un componente
-  // definido acá se volvería a montar en cada render y el campo perdería el foco con cada tecla.
+  // §291: teléfono opcional, solo para un voluntario que todavía puede postularse. En la caja de escritorio y en la hoja del
+  // celular, con el mismo estado.
   const phoneField = (where: 'escritorio' | 'movil') => user?.role === 'volunteer' && actions.join.kind === 'join' && (
     <div className="flex flex-col gap-1">
       <label htmlFor={`enroll-phone-${where}`} className="text-xs font-semibold text-ink-soft">Teléfono de contacto (opcional)</label>
@@ -281,7 +281,7 @@ export function ProjectDetails() {
   );
 
   // §360: con roles, quien se postula elige uno o "Donde haga falta" (la ONG lo puede asignar después). Un rol completo no
-  // se puede elegir, salvo que la ONG reciba postulaciones aunque esté completo. Función, por lo mismo que phoneField.
+  // se puede elegir, salvo que la ONG reciba postulaciones aunque esté completo.
   const roleField = (where: 'escritorio' | 'movil') => user?.role === 'volunteer' && actions.join.kind === 'join'
     && !!project.roles?.length && (
     <div className="flex flex-col gap-1">
@@ -611,7 +611,7 @@ export function ProjectDetails() {
             {enrollNotice}
             {roleField('escritorio')}
             {phoneField('escritorio')}
-            <ActionButtons />
+            {actionButtons('escritorio')}
             {noDonations}
           </aside>
         </div>
@@ -624,7 +624,7 @@ export function ProjectDetails() {
         <section aria-label="Cómo sumarte" className="min-[1160px]:hidden fixed left-0 md:left-[72px] lg:left-[244px] right-0 bottom-[calc(56px+env(safe-area-inset-bottom,0px))] md:bottom-0 z-20 bg-surface border-t border-hairline px-4 py-3">
           <div className="max-w-[640px] mx-auto flex flex-col gap-2">
             {!enrollSheet && enrollNotice}
-            <ActionButtons mobile />
+            {actionButtons('movil')}
           </div>
         </section>
       )}

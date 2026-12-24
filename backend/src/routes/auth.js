@@ -15,7 +15,7 @@ const storage = require('../lib/storage');   // por propiedad (storage.uploadIma
 const email = require('../lib/email');       // por propiedad (email.sendEmail), ídem
 const { accountDeletionEmail } = require('../lib/emailTemplates');
 const { closingNotices, vacatedProjects, notifyPeople, notifyOwners, emailsOf } = require('../lib/projectNotices');
-const { takeAgreements } = require('../lib/deletions');
+const { takeTurn, takeAgreements, forgetPerson } = require('../lib/deletions');
 const { sendSpaced } = require('./enrollments');
 const { forLog } = require('../lib/logSafe');   // S5145 (§202)
 const { EMAIL_RE, validateEmail, validateName, validatePassword, tooMany, sha256, appUrl } = require('../lib/authCommon');   // §290
@@ -340,6 +340,7 @@ router.post('/delete-account', async (req, res) => {
     let closing;   // si es una ONG: los avisos para las personas anotadas en sus voluntariados
     let vacated;   // si es una persona: los voluntariados que contaban con ella
     await db.transaction(async (tx) => {
+      await takeTurn(tx);
       // La cuenta primero: nadie le ata nada nuevo (otra postulación, una entrevista) mientras se borra. Después sus
       // postulaciones y recién ahí los voluntariados, el mismo orden que una decisión de la ONG (applyDecision en
       // routes/enrollments.js): si hay una en curso, la espera y lee cómo quedó. Se toman y no se borran: se van al final, con
@@ -359,6 +360,7 @@ router.post('/delete-account', async (req, res) => {
       await tx.run('UPDATE projects SET cupos_ocupados = cupos_ocupados - 1 WHERE cupos_ocupados > 0 AND id = ANY($1)', [approvedIn]);
       vacated = await vacatedProjects(tx, approvedIn);
       await takeAgreements(tx, userId);
+      await forgetPerson(tx, userId);
       const del = await tx.run('DELETE FROM users WHERE id=$1', [userId]);
       deleted = del.changes === 1;
     });

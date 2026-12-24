@@ -67,7 +67,7 @@ validaciones; lo controla `test/unit/async-handlers.test.js`. Por lo mismo, el W
 | `badWords.js` | `hasBadWord`: palabras completas, sin mayúsculas ni acentos; igual a `frontend/src/lib/badWords.ts` (lo controla un test) |
 | `errorHandler.js` | 400/413/415/403 con mensaje fijo en español; el resto, 500 genérico |
 | `dbErrors.js` | `isUniqueViolation(err)` → 409; `isForeignKeyViolation(err)`, lo que se nombra ya no está → 404; `connectionMessage(err)`, qué mostrar si no se puede usar la base |
-| `deletions.js` | El orden en que se toman las filas que un borrado de cuenta también toca: `waitForDeletions` (un pago, un acuerdo) y `takeAgreements` (el borrado) |
+| `deletions.js` | El orden en que se toman las filas que un borrado de cuenta también toca: `waitForDeletions` (un pago, un acuerdo) y `takeAgreements` (el borrado). `takeTurn`: los borrados van de a uno. `forgetPerson`: los avisos de otra gente que nombran a esa cuenta |
 | `rateLimit.js` | Limitador en memoria (ventana deslizante): login, registro, contraseñas, donaciones, propuestas de patrocinio, postulaciones, CV, fotos, Momentos, invitaciones, comentarios y mensajes (el chat y los acuerdos). `take([tope, clave], …)` mira y cuenta en el mismo paso, antes de cualquier `await`: si no, los pedidos que llegan juntos pasan todos. `countFailures` es lo mismo para los topes que cuentan solo los fallidos |
 | `clientIp.js` | `clientIp(req)`: la dirección de quien pide, para los topes por IP. En Render (variable `RENDER`, la pone Render) es `CF-Connecting-IP`; si no, `req.ip`. Nadie más usa `req.ip` (lo controla un test) |
 | `time.js` | `toMillis()`: fecha (`Date` o string) → ms |
@@ -200,7 +200,7 @@ Con `onboarding@resend.dev`, Resend solo entrega a la casilla de la cuenta (403 
 
 ## 6. Notificaciones
 
-Todas se crean con `notify(userId, type, title, body, data)` de `lib/notify.js`: guarda la fila y, ya guardada, manda `{ type: 'notification', kind: type }` por el WebSocket a las conexiones abiertas del destinatario (`sendToUser`). Ningún otro archivo inserta en `notifications` (lo controla `notifications-push.test.js`).
+Todas se crean con `notify(userId, type, title, body, data)` de `lib/notify.js`: guarda la fila y, ya guardada, manda `{ type: 'notification', kind: type }` por el WebSocket a las conexiones abiertas del destinatario (`sendToUser`). Ningún otro archivo inserta en `notifications` (lo controla `notifications-push.test.js`). Un aviso que nombra a una persona lleva su id en `data` (`user_id`): así se va si ella borra su cuenta.
 
 - Se llama después de la operación principal y del COMMIT (regla 21), nunca dentro de `db.transaction()`.
 - Si el alta falla, `notify` rechaza y no avisa. Casi todos los que llaman lo ignoran con `.catch(() => {})`: no se registra y no se reintenta.

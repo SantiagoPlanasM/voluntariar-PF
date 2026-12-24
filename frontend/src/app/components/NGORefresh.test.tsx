@@ -87,7 +87,8 @@ describe.each(DECIDE)('La ONG decide desde %s', (_, p) => {
     expect(await screen.findByText('Aprobaste a Juan Pérez')).toBeInTheDocument();
     expect(screen.queryByRole('status', { name: p.cargando })).toBeNull();
     expect(titulo).toBeInTheDocument();   // el mismo elemento: no se volvió a montar
-    expect(aprobar(p)).toBeDisabled();
+    fireEvent.click(aprobar(p));
+    expect(api.enrollments.updateStatus).toHaveBeenCalledTimes(1);
 
     await contestar(0, p.con([]));
     expect(screen.queryByRole('button', { name: p.aprobar })).toBeNull();

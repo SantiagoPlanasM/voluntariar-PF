@@ -104,6 +104,23 @@ describe('Acuerdo de patrocinio: aceptación por versión', () => {
     assert.deepEqual([c.body.agreement.status, c.body.agreement.accepted], ['propuesto', { company: true, ngo: false }]);
   });
 
+  test('aceptar otra vez la misma versión no le avisa de nuevo a la otra parte, ni varias juntas ni desde la lista', async () => {
+    const url = await acuerdoNuevo();
+    assert.equal((await punto(url, ngo1)).status, 200); // v2
+    const avisados = async () => (await db.all(
+      `SELECT user_id FROM notifications WHERE type = 'sponsorship_accepted_by_other' AND data->>'project_id' = $1`, [projectId])).map((n) => n.user_id);
+
+    const juntas = await Promise.all(Array.from({ length: 5 }, () => aceptar(url, ngo1, 2)));
+    assert.deepEqual(juntas.map((r) => [r.status, r.body.agreement?.accepted.ngo]), Array(5).fill([200, true]));
+    const lista = await ongDecide('aceptado', 2);
+    assert.deepEqual([lista.status, lista.body.message], [200, 'Aceptaste esta versión del acuerdo; falta que la empresa la acepte']);
+    assert.deepEqual(await avisados(), ['user-comp-1']);
+
+    assert.equal((await punto(url, company, 'Bolsas')).status, 200); // v3: hay que aceptarla de nuevo, y eso sí se avisa
+    for (let i = 0; i < 2; i++) assert.equal((await ongDecide('aceptado', 3)).status, 200);
+    assert.deepEqual(await avisados(), ['user-comp-1', 'user-comp-1']);
+  });
+
   test('rechazar: cualquiera de las dos; cerrado, no se acepta, no se cambia ni se escribe (409)', async () => {
     for (const quien of ['company', 'ngo']) {
       const url = await acuerdoNuevo();

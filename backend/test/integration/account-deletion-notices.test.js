@@ -3,6 +3,7 @@
 //   - Una persona: a la dueña de la ONG, por cada voluntariado activo donde la habían aceptado. No dice quién era.
 //   - Una ONG: a las personas aceptadas y pendientes de sus voluntariados activos, y un mail a las aceptadas. El voluntariado ya
 //     no existe: el aviso no lleva a él ni promete volver a avisar.
+//   - Los avisos que ya nombraban a la persona se van con su cuenta; el de una baja queda, sin decir quién era.
 //   - A la vez que la ONG decide o que alguien se postula: nadie recibe un 500, no queda nada a medias y el aviso dice cómo
 //     quedó cada persona.
 const { test, describe, before, after, beforeEach, mock } = require('node:test');
@@ -46,6 +47,17 @@ describe('Borrar la cuenta le avisa a quien contaba con esa persona o esa ONG', 
     return () => call('POST', '/api/auth/delete-account', { token: raw });
   }
   const deleteAccount = async (who) => (await deletionOf(who))();
+  /** Lo mismo, con una falla de la base en el último paso. */
+  async function failToDelete(who) {
+    const logged = mock.method(console, 'error', () => {});
+    const transaction = db.transaction;
+    mock.method(db, 'transaction', (fn) => transaction((tx) => fn({ ...tx,
+      run: (sql, params) => (sql.startsWith('DELETE FROM users') ? Promise.reject(new Error('falla simulada')) : tx.run(sql, params)) })));
+    const r = await deleteAccount(who);
+    db.transaction.mock.restore();
+    logged.mock.restore();
+    return r;
+  }
   const leftOf = async (ngo) => (await db.get(
     `SELECT (SELECT COUNT(*) FROM users WHERE id=$2) + (SELECT COUNT(*) FROM ngos WHERE id=$1) + (SELECT COUNT(*) FROM projects WHERE ngo_id=$1) AS n`,
     [ngo.id, ngo.owner.id])).n;
@@ -94,6 +106,54 @@ describe('Borrar la cuenta le avisa a quien contaba con esa persona o esa ONG', 
       assert.deepEqual([r.status, await noticesOf(ngo.owner)], [200, []]);
       assert.match(logged.mock.calls.map((c) => c.arguments.join(' ')).join('\n'), /enrollment_cancelled: no se pudo avisar: falla simulada/);
       assert.equal(await db.get('SELECT 1 AS x FROM users WHERE id=$1', [p.id]), undefined);
+    });
+
+    test('los avisos que ya la nombraban se borran; los de sus bajas quedan, sin decir quién era', async () => {
+      const ngo = await newNgo();
+      const company = await account('Dueña de la empresa', 'company');
+      await db.run('INSERT INTO empresas (user_id, nombre) VALUES ($1,$2)', [company.id, 'Librería']);
+      const friend = await account('Persona que siguen');
+      const [merienda, ropero] = [await project({ ngo: ngo.id, title: 'Merienda' }), await project({ ngo: ngo.id, title: 'Ropero' })];
+      const ok = async (...request) => {
+        const r = await call(...request);
+        assert.ok(r.status === 200 || r.status === 201, JSON.stringify([request.slice(0, 2), r]));
+        return r.body;
+      };
+      const [gone, stays] = [await account('Zulema Paz'), await account('Otra Persona')];
+      for (const { token, email } of [gone, stays]) {
+        const [accepted, waiting] = [
+          await ok('POST', '/api/enrollments', { project_id: merienda }, token), await ok('POST', '/api/enrollments', { project_id: ropero }, token)];
+        await ok('PATCH', `/api/enrollments/${accepted.enrollment.id}`, { status: 'approved' }, ngo.owner.token);
+        for (const { enrollment } of [accepted, waiting]) await ok('DELETE', `/api/enrollments/${enrollment.id}`, undefined, token);
+        await ok('POST', '/api/equipo/miembros', { email, role: 'coordinator' }, ngo.owner.token);
+        await ok('POST', '/api/empleados', { email }, company.token);
+        const { employments: [{ company_id }] } = await ok('GET', '/api/empleados/mias', undefined, token);
+        for (const mine of [`/api/equipo/mias/${ngo.id}`, `/api/empleados/mias/${company_id}`]) {
+          await ok('POST', `${mine}/aceptar`, undefined, token);
+          await ok('DELETE', mine, undefined, token);
+        }
+        await ok('POST', `/api/follows/volunteer/${friend.id}`, undefined, token);
+      }
+      await require('../../src/lib/notify').notify(ngo.owner.id, 'donation_received', 'Recibiste una donación', 'Para "Merienda"', { project_id: merienda, donation_id: 'd-1' });
+      const all = async () => (await Promise.all([ngo.owner, company, friend].map(noticesOf))).flat();
+      const about = (person) => ({ title, body, data }) => `${title} ${body}`.includes(person.name) || Object.values(data).includes(person.id);
+      const before = await all();
+      const kinds = (person) => before.filter(about(person)).map((x) => x.type).sort();
+      assert.deepEqual(kinds(gone), ['company_joined', 'company_left', 'enrollment_cancelled', 'enrollment_cancelled',
+        'new_enrollment', 'new_enrollment', 'new_follower', 'team_joined', 'team_left']);
+      assert.deepEqual(kinds(stays), kinds(gone));
+
+      assert.equal((await failToDelete(gone)).status, 500);
+      assert.deepEqual(await all(), before, 'si la cuenta no se borra, no se toca ninguno');
+
+      assert.equal((await deleteAccount(gone)).status, 200);
+      const left = await all();
+      assert.deepEqual(left.filter(about(gone)), []);
+      const unnamed = (body, project_id) => ({ type: 'enrollment_cancelled', title: 'Una persona se dio de baja', body, data: { project_id } });
+      const withdrawals = [unnamed('Ya no va a "Merienda". Quedó un lugar libre.', merienda), unnamed('Se había postulado a "Ropero".', ropero)];
+      assert.deepEqual(left.filter((x) => x.title === 'Una persona se dio de baja'), withdrawals);
+      // Los de la otra persona y el de la donación, como estaban.
+      assert.deepEqual(left.filter((x) => x.title !== 'Una persona se dio de baja'), before.filter((x) => !about(gone)(x)));
     });
   });
 
@@ -151,13 +211,7 @@ describe('Borrar la cuenta le avisa a quien contaba con esa persona o esa ONG', 
     test('si la cuenta no se pudo borrar, no sale ningún aviso', async () => {
       const ngo = await newNgo();
       const p = await person(await project({ ngo: ngo.id }), 'approved');
-      const logged = mock.method(console, 'error', () => {});
-      const transaction = db.transaction;
-      mock.method(db, 'transaction', (fn) => transaction((tx) => fn({ ...tx,
-        run: (sql, params) => (sql.startsWith('DELETE FROM users') ? Promise.reject(new Error('falla simulada')) : tx.run(sql, params)) })));
-      const r = await deleteAccount(ngo.owner);
-      db.transaction.mock.restore();
-      logged.mock.restore();
+      const r = await failToDelete(ngo.owner);
       assert.deepEqual([r.status, await noticesOf(p), mails], [500, [], []]);
     });
   });
